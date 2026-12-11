@@ -163,7 +163,6 @@ export default function Dashboard(): JSX.Element {
         notes={notes}
         shortcut={shortcut}
         onNavigate={navigate}
-        onCreate={createNote}
         onSettings={openSettings}
       />
       <main className="vault-main" data-editor-open={editorOpen && !!selected}>

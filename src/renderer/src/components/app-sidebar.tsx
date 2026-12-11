@@ -5,13 +5,11 @@ import {
   Folder,
   LibraryBig,
   NotebookPen,
-  Plus,
   Settings,
   Star,
   Tags,
   Trash2
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import {
   Sidebar,
   SidebarContent,
@@ -33,7 +31,6 @@ interface AppSidebarProps {
   notes: Note[]
   shortcut: string
   onNavigate: (view: View) => void
-  onCreate: () => void
   onSettings: () => void
 }
 
@@ -42,7 +39,6 @@ export function AppSidebar({
   notes,
   shortcut,
   onNavigate,
-  onCreate,
   onSettings
 }: AppSidebarProps): JSX.Element {
   const [foldersOpen, setFoldersOpen] = useState(true)
@@ -78,16 +74,6 @@ export function AppSidebar({
               <span>Personal Vault</span>
             </span>
           </div>
-          <Button
-            className="vault-create"
-            onClick={onCreate}
-            aria-label="New note"
-            title="New note"
-          >
-            <Plus size={17} />
-            <span className="vault-create-label">New note</span>
-            <kbd>{shortcut}N</kbd>
-          </Button>
         </SidebarHeader>
 
         <SidebarContent

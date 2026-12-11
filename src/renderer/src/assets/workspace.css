@@ -110,11 +110,6 @@
 .vault-sidebar kbd {
   margin-left: auto;
 }
-.vault-create kbd {
-  padding: 3px 5px;
-  border: 1px solid #cbb789;
-  border-radius: 4px;
-}
 .vault-navigation {
   padding: 3px 10px 12px;
   gap: 5px;
@@ -200,13 +195,7 @@
 [data-collapsible='icon'] .vault-sidebar-header {
   padding-inline: 10px;
 }
-[data-collapsible='icon'] .vault-create {
-  width: 36px;
-  padding: 0;
-  justify-content: center;
-}
 [data-collapsible='icon'] .vault-brand-text,
-[data-collapsible='icon'] .vault-create-label,
 [data-collapsible='icon'] .vault-sidebar kbd,
 [data-collapsible='icon'] .vault-local,
 [data-collapsible='icon'] .vault-navigation [data-slot='sidebar-group-label'] {

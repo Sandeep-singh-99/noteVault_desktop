@@ -1,19 +1,22 @@
-import type { JSX } from 'react'
+import type { CSSProperties, JSX } from 'react'
 import { RouterProvider } from 'react-router-dom'
 import { router } from './routes'
-import { SidebarProvider, SidebarTrigger } from './components/ui/sidebar'
-import { AppSidebar } from './components/app-sidebar'
+import { SidebarProvider } from './components/ui/sidebar'
 import { ThemeProvider } from './components/theme-provider'
 
 function App(): JSX.Element {
   return (
-    <ThemeProvider defaultTheme='dark' storageKey='vite-ui-theme'>
-      <SidebarProvider>
-        <AppSidebar />
-        <main>
-          <SidebarTrigger />
-          <RouterProvider router={router} />
-        </main>
+    <ThemeProvider defaultTheme="light" storageKey="vite-ui-theme">
+      <SidebarProvider
+        className="vault-shell"
+        style={
+          {
+            '--sidebar-width': 'var(--vault-sidebar-width)',
+            '--sidebar-width-icon': '3.5rem'
+          } as CSSProperties
+        }
+      >
+        <RouterProvider router={router} />
       </SidebarProvider>
     </ThemeProvider>
   )

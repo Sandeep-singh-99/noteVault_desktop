@@ -5,9 +5,19 @@ import {
   useState,
   type CSSProperties,
   type JSX,
-  type KeyboardEvent
+  type KeyboardEvent,
+  type RefCallback
 } from 'react'
+import { focusEditorField, isSourceField, readEditorField, type EditorField } from './inline-field'
+import { InlineToolbar } from './inline-toolbar'
 import { blockAtCaret, markdownBlocks, type MarkdownBlock } from './markdown-blocks'
+import { formatInline, inlineHtml, type InlineFormat } from './markdown-inline'
+import { writeMarkdownCallout, writeMarkdownImage } from './markdown-media'
+import { writeMarkdownTable } from './markdown-table'
+import { MdxCallout } from './mdx-callout'
+import { MdxCodeFrame } from './mdx-code-frame'
+import { MdxImage } from './mdx-image'
+import { MdxTable } from './mdx-table'
 import {
   filterSlashCommands,
   getSlashQuery,
@@ -19,6 +29,13 @@ import { SlashMenu } from './slash-menu'
 interface MenuState {
   query: NonNullable<ReturnType<typeof getSlashQuery>>
   selected: number
+  position: CSSProperties
+}
+
+interface FormattingSelection {
+  blockStart: number
+  start: number
+  end: number
   position: CSSProperties
 }
 
@@ -43,11 +60,12 @@ export function MdxBlockEditor({
 }): JSX.Element {
   const id = useId()
   const scrollArea = useRef<HTMLDivElement>(null)
-  const fields = useRef(new Map<number, HTMLTextAreaElement>())
+  const fields = useRef(new Map<number, EditorField | HTMLInputElement>())
   const pendingCaret = useRef<number | null>(null)
   const activeBlock = useRef<MarkdownBlock | null>(null)
   const dismissed = useRef<number | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
+  const [formatting, setFormatting] = useState<FormattingSelection | null>(null)
   const blocks = markdownBlocks(value)
   const commands = menu ? filterSlashCommands(menu.query.text) : []
   const activeCommand = menu && commands[menu.selected]
@@ -67,8 +85,10 @@ export function MdxBlockEditor({
         Math.max(block.contentStart, Math.min(block.contentEnd, caret))
       )
     ).length
-    field.focus()
-    field.setSelectionRange(local, local)
+    if (field instanceof HTMLInputElement) {
+      field.focus()
+      field.select()
+    } else focusEditorField(field as EditorField, local)
   }, [blocks, value])
 
   function commit(next: string, caret: number): void {
@@ -76,14 +96,15 @@ export function MdxBlockEditor({
     onChange(next)
   }
 
-  function refreshMenu(field: HTMLTextAreaElement, block: MarkdownBlock, source: string): void {
+  function refreshMenu(field: EditorField, block: MarkdownBlock, source: string): void {
     const after = source.slice(block.contentStart)
+    const selection = readEditorField(field)
     const query =
       block.kind === 'text'
         ? getSlashQuery(
             source,
-            block.contentStart + sourceOffset(after, field.selectionStart),
-            block.contentStart + sourceOffset(after, field.selectionEnd)
+            block.contentStart + sourceOffset(after, selection.start),
+            block.contentStart + sourceOffset(after, selection.end)
           )
         : null
     if (query?.start !== dismissed.current) dismissed.current = null
@@ -120,11 +141,52 @@ export function MdxBlockEditor({
     commit(next.value, next.caret)
   }
 
-  function replaceBody(field: HTMLTextAreaElement, block: MarkdownBlock, composing: boolean): void {
-    let body = field.value.replace(/\n/g, lineEnding)
+  function showFormatting(field: EditorField, block: MarkdownBlock): void {
+    if (readOnly || isSourceField(field)) return
+    const { start, end, rect } = readEditorField(field)
+    const area = scrollArea.current
+    if (start === end || !rect || !area) {
+      setFormatting(null)
+      return
+    }
+    const bounds = area.getBoundingClientRect()
+    setMenu(null)
+    const above = rect.top - bounds.top > 46
+    setFormatting({
+      blockStart: block.start,
+      start,
+      end,
+      position: {
+        left: Math.max(4, Math.min(rect.left - bounds.left, area.clientWidth - 260)),
+        top: (above ? rect.top - 6 : rect.bottom + 6) - bounds.top + area.scrollTop,
+        transform: above ? 'translateY(-100%)' : undefined,
+        maxWidth: area.clientWidth - 8
+      }
+    })
+  }
+
+  function applyFormat(format: InlineFormat, url?: string): boolean {
+    if (!formatting) return false
+    const block = blocks.find(({ start }) => start === formatting.blockStart)
+    if (!block) return false
+    const raw = value.slice(block.contentStart, block.contentEnd)
+    const next = formatInline(raw, formatting.start, formatting.end, format, url)
+    if (!next) return false
+    setFormatting(null)
+    commit(
+      value.slice(0, block.contentStart) + next.value + value.slice(block.contentEnd),
+      block.contentStart + next.caret
+    )
+    return true
+  }
+
+  function replaceBody(field: EditorField, block: MarkdownBlock, composing: boolean): void {
+    setFormatting(null)
+    const selection = readEditorField(field)
+    let body = selection.text.replace(/\n/g, lineEnding)
     if (block.kind === 'code' && block.needsBreak && body) body += lineEnding
     const next = value.slice(0, block.contentStart) + body + value.slice(block.contentEnd)
-    const caret = block.contentStart + sourceOffset(body, field.selectionStart)
+    const caret = block.contentStart + sourceOffset(body, selection.start)
     if (composing) onChange(next)
     else {
       commit(next, caret)
@@ -132,13 +194,19 @@ export function MdxBlockEditor({
     }
   }
 
-  function handleKey(
-    event: KeyboardEvent<HTMLTextAreaElement>,
-    block: MarkdownBlock,
-    index: number
-  ): void {
+  function handleKey(event: KeyboardEvent<EditorField>, block: MarkdownBlock, index: number): void {
     if (readOnly || event.nativeEvent.isComposing) return
     const field = event.currentTarget
+    if (formatting && event.altKey && event.key === 'F10') {
+      event.preventDefault()
+      scrollArea.current?.querySelector<HTMLElement>('.vault-inline-toolbar button')?.focus()
+      return
+    }
+    if (formatting && event.key === 'Escape') {
+      event.preventDefault()
+      setFormatting(null)
+      return
+    }
     if (menu && event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
@@ -162,10 +230,12 @@ export function MdxBlockEditor({
     }
 
     const raw = value.slice(block.contentStart, block.contentEnd)
-    const start = block.contentStart + sourceOffset(raw, field.selectionStart)
-    const end = block.contentStart + sourceOffset(raw, field.selectionEnd)
+    const selection = readEditorField(field)
+    const start = block.contentStart + sourceOffset(raw, selection.start)
+    const end = block.contentStart + sourceOffset(raw, selection.end)
     if (event.key === 'Enter') {
       setMenu(null)
+      setFormatting(null)
       if (block.kind === 'code') {
         if (event.ctrlKey || event.metaKey) {
           event.preventDefault()
@@ -176,7 +246,11 @@ export function MdxBlockEditor({
         return
       }
       event.preventDefault()
-      const isList = block.kind === 'bullet' || block.kind === 'number'
+      const isList =
+        block.kind === 'bullet' ||
+        block.kind === 'number' ||
+        block.kind === 'quote' ||
+        block.kind === 'checklist'
       if (isList && !raw.trim()) {
         commit(value.slice(0, block.start) + value.slice(block.end), block.start)
         return
@@ -184,9 +258,13 @@ export function MdxBlockEditor({
       const prefix =
         block.kind === 'bullet'
           ? '- '
-          : block.kind === 'number'
-            ? `${(block.ordinal ?? 1) + 1}. `
-            : ''
+          : block.kind === 'checklist'
+            ? '- [ ] '
+            : block.kind === 'quote'
+              ? '> '
+              : block.kind === 'number'
+                ? `${(block.ordinal ?? 1) + 1}. `
+                : ''
       const inserted = lineEnding + prefix
       commit(value.slice(0, start) + inserted + value.slice(end), start + inserted.length)
       return
@@ -203,7 +281,10 @@ export function MdxBlockEditor({
         commit(value.slice(0, block.start) + value.slice(block.contentStart), block.start)
       } else {
         const previous = blocks[index - 1]
-        if (previous && previous.kind !== 'code') {
+        if (previous?.kind === 'divider') {
+          event.preventDefault()
+          commit(value.slice(0, previous.start) + value.slice(block.start), previous.start)
+        } else if (previous && !['code', 'table', 'callout', 'image'].includes(previous.kind)) {
           event.preventDefault()
           commit(value.slice(0, previous.end) + value.slice(block.start), previous.end)
         }
@@ -212,16 +293,19 @@ export function MdxBlockEditor({
     }
 
     if (start !== end) return
-    const up = event.key === 'ArrowUp' && field.selectionStart === 0
-    const down = event.key === 'ArrowDown' && field.selectionEnd === field.value.length
+    const up = event.key === 'ArrowUp' && selection.start === 0
+    const down = event.key === 'ArrowDown' && selection.end === selection.text.length
     if (!up && !down) return
     const neighbor = blocks[index + (up ? -1 : 1)]
     const target = neighbor && fields.current.get(neighbor.start)
     if (target) {
       event.preventDefault()
-      target.focus()
-      const caret = up ? target.value.length : 0
-      target.setSelectionRange(caret, caret)
+      if (neighbor.kind === 'table') target.focus()
+      else
+        focusEditorField(
+          target as EditorField,
+          up ? neighbor.contentEnd - neighbor.contentStart : 0
+        )
     } else if (down && block.kind === 'code') {
       event.preventDefault()
       commit(value + lineEnding, value.length + lineEnding.length)
@@ -229,7 +313,15 @@ export function MdxBlockEditor({
   }
 
   return (
-    <div className="vault-mdx-block-editor" ref={scrollArea} role="group" aria-label="Note body">
+    <div
+      className="vault-mdx-block-editor"
+      ref={scrollArea}
+      role="group"
+      aria-label="Note body"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFormatting(null)
+      }}
+    >
       {blocks.map((block, index) => {
         const active = !!menu && menu.query.start >= block.start && menu.query.end <= block.end
         const label =
@@ -240,53 +332,103 @@ export function MdxBlockEditor({
               : block.kind === 'text'
                 ? 'Paragraph'
                 : 'List item'
-        return (
-          <div
-            key={index}
-            className="vault-mdx-block"
-            data-kind={block.kind}
-            data-level={block.level}
-          >
-            {block.kind === 'bullet' && <span aria-hidden="true">•</span>}
-            {block.kind === 'number' && <span aria-hidden="true">{block.ordinal}.</span>}
-            {block.kind === 'code' && block.language && (
-              <span className="vault-mdx-block-language">{block.language}</span>
-            )}
-            <textarea
-              ref={(field) => {
-                if (field) fields.current.set(block.start, field)
-                else fields.current.delete(block.start)
+        if (block.kind === 'divider') return <hr className="vault-mdx-divider" key={index} />
+        const registerField: RefCallback<EditorField | HTMLInputElement> = (field) => {
+          if (field) fields.current.set(block.start, field)
+          else fields.current.delete(block.start)
+        }
+        if (block.image)
+          return (
+            <MdxImage
+              key={index}
+              image={block.image}
+              readOnly={readOnly}
+              inputRef={registerField}
+              onChange={(image) =>
+                onChange(
+                  value.slice(0, block.start) + writeMarkdownImage(image) + value.slice(block.end)
+                )
+              }
+            />
+          )
+        if (block.callout)
+          return (
+            <MdxCallout
+              key={index}
+              callout={block.callout}
+              readOnly={readOnly}
+              inputRef={registerField}
+              onChange={(callout) =>
+                onChange(
+                  value.slice(0, block.start) +
+                    writeMarkdownCallout(callout, lineEnding) +
+                    value.slice(block.end)
+                )
+              }
+              onExit={() => {
+                const next = blocks[index + 1]
+                if (next) fields.current.get(next.start)?.focus()
+                else commit(value + lineEnding, value.length + lineEnding.length)
               }}
+            />
+          )
+        if (block.table)
+          return (
+            <MdxTable
+              key={index}
+              table={block.table}
+              readOnly={readOnly}
+              firstCell={registerField}
+              onChange={(table) =>
+                onChange(
+                  value.slice(0, block.start) +
+                    writeMarkdownTable(table, lineEnding) +
+                    value.slice(block.end)
+                )
+              }
+            />
+          )
+        const raw = normalizeLines(value.slice(block.contentStart, block.contentEnd))
+        const placeholder =
+          block.kind === 'heading'
+            ? label
+            : block.kind === 'code'
+              ? 'Write code…'
+              : index === 0
+                ? 'Write something or type / for blocks…'
+                : undefined
+        const fieldProps = {
+          'aria-label': label,
+          'aria-autocomplete': block.kind === 'text' && !readOnly ? ('list' as const) : undefined,
+          'aria-controls': active ? id : undefined,
+          'aria-activedescendant':
+            active && activeCommand ? `${id}-${activeCommand.id}` : undefined,
+          onFocus: () => {
+            activeBlock.current = block
+          },
+          onBlur: () => {
+            activeBlock.current = null
+            setMenu(null)
+          },
+          onSelect: (event: React.SyntheticEvent<EditorField>) => {
+            if (menu && activeBlock.current) refreshMenu(event.currentTarget, block, value)
+            showFormatting(event.currentTarget, block)
+          },
+          onKeyDown: (event: KeyboardEvent<EditorField>) => handleKey(event, block, index),
+          onCompositionEnd: (event: React.CompositionEvent<EditorField>) =>
+            refreshMenu(event.currentTarget, block, value)
+        }
+        const content =
+          block.kind === 'code' || raw.includes('\n') ? (
+            <textarea
+              {...fieldProps}
+              ref={registerField}
               rows={1}
               readOnly={readOnly}
-              aria-label={label}
-              aria-autocomplete={block.kind === 'text' && !readOnly ? 'list' : undefined}
-              aria-controls={active ? id : undefined}
-              aria-activedescendant={
-                active && activeCommand ? `${id}-${activeCommand.id}` : undefined
-              }
-              placeholder={
-                block.kind === 'heading'
-                  ? label
-                  : block.kind === 'code'
-                    ? 'Write code…'
-                    : index === 0
-                      ? 'Write something or type / for blocks…'
-                      : undefined
-              }
+              placeholder={placeholder}
+              wrap={block.kind === 'code' ? 'off' : undefined}
               spellCheck={block.kind !== 'code'}
-              value={normalizeLines(value.slice(block.contentStart, block.contentEnd))}
-              onFocus={() => {
-                activeBlock.current = block
-              }}
-              onBlur={() => {
-                activeBlock.current = null
-                setMenu(null)
-              }}
-              onSelect={(event) => {
-                if (menu && activeBlock.current) refreshMenu(event.currentTarget, block, value)
-              }}
-              onKeyDown={(event) => handleKey(event, block, index)}
+              value={raw}
               onChange={(event) =>
                 replaceBody(
                   event.currentTarget,
@@ -294,8 +436,89 @@ export function MdxBlockEditor({
                   (event.nativeEvent as InputEvent).isComposing
                 )
               }
-              onCompositionEnd={(event) => refreshMenu(event.currentTarget, block, value)}
             />
+          ) : (
+            <div
+              {...fieldProps}
+              ref={registerField}
+              className="vault-mdx-inline-field"
+              role="textbox"
+              aria-readonly={readOnly || undefined}
+              contentEditable={!readOnly}
+              suppressContentEditableWarning
+              data-placeholder={placeholder}
+              dangerouslySetInnerHTML={{ __html: inlineHtml(raw) }}
+              onInput={(event) => {
+                if (!(event.nativeEvent as InputEvent).isComposing)
+                  replaceBody(event.currentTarget, block, false)
+              }}
+              onCompositionEnd={(event) => replaceBody(event.currentTarget, block, false)}
+              onMouseUp={(event) => showFormatting(event.currentTarget, block)}
+              onKeyUp={(event) => {
+                if (event.shiftKey) showFormatting(event.currentTarget, block)
+              }}
+              onDrop={(event) => event.preventDefault()}
+              onPaste={(event) => {
+                if (readOnly) return
+                event.preventDefault()
+                const selection = readEditorField(event.currentTarget)
+                const start = block.contentStart + selection.start
+                const end = block.contentStart + selection.end
+                const pasted = normalizeLines(event.clipboardData.getData('text/plain')).replace(
+                  /\n/g,
+                  lineEnding
+                )
+                setFormatting(null)
+                setMenu(null)
+                commit(value.slice(0, start) + pasted + value.slice(end), start + pasted.length)
+              }}
+            />
+          )
+        return (
+          <div
+            key={index}
+            className="vault-mdx-block"
+            data-kind={block.kind}
+            data-level={block.level}
+            data-checked={block.checked || undefined}
+          >
+            {block.kind === 'bullet' && <span aria-hidden="true">•</span>}
+            {block.kind === 'number' && <span aria-hidden="true">{block.ordinal}.</span>}
+            {block.checkOffset !== undefined && (
+              <input
+                type="checkbox"
+                aria-label={raw ? `Complete task: ${raw}` : 'Complete task'}
+                checked={block.checked}
+                disabled={readOnly}
+                onChange={(event) => {
+                  const offset = block.checkOffset ?? block.start
+                  onChange(
+                    value.slice(0, offset) +
+                      (event.target.checked ? 'x' : ' ') +
+                      value.slice(offset + 1)
+                  )
+                }}
+              />
+            )}
+            {block.kind === 'code' ? (
+              <MdxCodeFrame
+                value={raw}
+                language={block.language}
+                readOnly={readOnly}
+                onLanguageChange={(language) => {
+                  const offset = block.languageOffset ?? block.start + 3
+                  onChange(
+                    value.slice(0, offset) +
+                      language +
+                      value.slice(offset + (block.language?.length ?? 0))
+                  )
+                }}
+              >
+                {content}
+              </MdxCodeFrame>
+            ) : (
+              content
+            )}
           </div>
         )
       })}
@@ -306,6 +529,17 @@ export function MdxBlockEditor({
           activeIndex={menu.selected}
           position={menu.position}
           onChoose={choose}
+        />
+      )}
+      {formatting && (
+        <InlineToolbar
+          position={formatting.position}
+          onApply={applyFormat}
+          onClose={() => {
+            setFormatting(null)
+            const field = fields.current.get(formatting.blockStart)
+            if (field) focusEditorField(field as EditorField, formatting.end)
+          }}
         />
       )}
     </div>

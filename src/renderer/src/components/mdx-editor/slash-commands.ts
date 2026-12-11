@@ -4,7 +4,18 @@ export const slashCommands = [
   { id: 'heading-3', title: 'Heading 3', search: 'h3 subtitle small', prefix: '### ' },
   { id: 'bullet-list', title: 'Bulleted list', search: 'bullet unordered list', prefix: '- ' },
   { id: 'number-list', title: 'Numbered list', search: 'number ordered list', prefix: '1. ' },
-  { id: 'code-block', title: 'Code block', search: 'code snippet fence', prefix: '```' }
+  { id: 'code-block', title: 'Code block', search: 'code snippet fence', prefix: '```' },
+  { id: 'table', title: 'Table', search: 'table grid cells rows columns', prefix: '|' },
+  { id: 'quote', title: 'Quote', search: 'blockquote quote citation', prefix: '> ' },
+  { id: 'divider', title: 'Divider', search: 'divider separator horizontal rule', prefix: '---' },
+  { id: 'image', title: 'Image', search: 'image photo picture url', prefix: '![]()' },
+  {
+    id: 'checklist',
+    title: 'Checklist',
+    search: 'checklist checkbox task to-do',
+    prefix: '- [ ] '
+  },
+  { id: 'callout', title: 'Callout', search: 'callout note tip alert warning', prefix: '> [!NOTE]' }
 ] as const
 
 export type SlashCommand = (typeof slashCommands)[number]
@@ -51,6 +62,24 @@ export function insertSlashCommand(
 ): { value: string; caret: number } {
   const before = value.slice(0, query.start)
   const after = value.slice(query.end)
+  if (command.id === 'image' || command.id === 'callout') {
+    const newline = /\r\n|\n|\r/.exec(value)?.[0] ?? '\n'
+    const lead = before.trimEnd() && !before.endsWith(newline.repeat(2)) ? before + newline : before
+    const block = command.id === 'callout' ? command.prefix + newline + '> ' : command.prefix
+    return {
+      value: lead + block + newline.repeat(2) + after.replace(/^\r\n|^\n|^\r/, ''),
+      caret: lead.length
+    }
+  }
+  if (command.id === 'table' || command.id === 'divider') {
+    const lead = before.trimEnd() ? `${before}\n` : before
+    const block = command.id === 'table' ? '| Column 1 | Column 2 |\n| --- | --- |\n|  |  |' : '---'
+    const next = lead + block + '\n\n' + after.replace(/^\r?\n/, '')
+    return {
+      value: next,
+      caret: command.id === 'table' ? lead.length : lead.length + block.length + 2
+    }
+  }
   if (command.id === 'code-block') {
     const opening = `${command.prefix}\n${query.indent}`
     const closing = `\n${query.indent}${command.prefix}`

@@ -1,0 +1,122 @@
+import { fromMarkdown } from 'mdast-util-from-markdown'
+
+export type InlineFormat = 'bold' | 'italic' | 'link' | 'code'
+
+type InlineNode = {
+  type: string
+  position?: { start: { offset?: number }; end: { offset?: number } }
+  children?: InlineNode[]
+}
+
+const tags = { strong: 'strong', emphasis: 'em', link: 'span', inlineCode: 'code' } as const
+const escapeHtml = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+function paragraph(source: string): InlineNode[] {
+  const nodes = fromMarkdown(source).children
+  return nodes.length === 1 && nodes[0].type === 'paragraph' ? nodes[0].children : []
+}
+
+function offsets(node: InlineNode): [number, number] {
+  return [node.position?.start.offset ?? 0, node.position?.end.offset ?? 0]
+}
+
+function markOffsets(node: InlineNode, source: string): [number, number] {
+  const [start, end] = offsets(node)
+  if (node.type === 'inlineCode') {
+    const fence = /^`+/.exec(source.slice(start, end))?.[0].length ?? 0
+    return [start + fence, end - fence]
+  }
+  const children = node.children ?? []
+  return children.length
+    ? [offsets(children[0])[0], offsets(children[children.length - 1])[1]]
+    : [start, end]
+}
+
+export function inlineHtml(source: string): string {
+  if (!/[`*_[\]]/.test(source)) return escapeHtml(source)
+
+  function render(nodes: InlineNode[], start: number, end: number): string {
+    let cursor = start
+    let html = ''
+    for (const node of nodes) {
+      const [nodeStart, nodeEnd] = offsets(node)
+      html += escapeHtml(source.slice(cursor, nodeStart))
+      if (Object.hasOwn(tags, node.type)) {
+        const [innerStart, innerEnd] = markOffsets(node, source)
+        const tag = tags[node.type as keyof typeof tags]
+        const open = escapeHtml(source.slice(nodeStart, innerStart))
+        const close = escapeHtml(source.slice(innerEnd, nodeEnd))
+        html += `<${tag} data-mdx-format="${node.type}" data-mdx-open="${open}" data-mdx-close="${close}">${render(node.children ?? [], innerStart, innerEnd)}</${tag}>`
+      } else html += escapeHtml(source.slice(nodeStart, nodeEnd))
+      cursor = nodeEnd
+    }
+    return html + escapeHtml(source.slice(cursor, end))
+  }
+
+  return render(paragraph(source), 0, source.length)
+}
+
+export function formatInline(
+  source: string,
+  start: number,
+  end: number,
+  format: InlineFormat,
+  url?: string
+): { value: string; caret: number } | null {
+  const matchingType = { bold: 'strong', italic: 'emphasis', link: 'link', code: 'inlineCode' }[
+    format
+  ]
+  let matching: InlineNode | undefined
+  let crossesMark = false
+  function inspect(nodes: InlineNode[]): void {
+    for (const node of nodes) {
+      if (Object.hasOwn(tags, node.type)) {
+        const [from, to] = offsets(node)
+        const [insideStart, insideEnd] = markOffsets(node, source)
+        if ((start > from && start < to && end > to) || (end > from && end < to && start < from))
+          crossesMark = true
+        if (node.type === matchingType && start >= insideStart && end <= insideEnd) matching = node
+      }
+      if (node.children) inspect(node.children)
+    }
+  }
+  inspect(paragraph(source))
+  if (crossesMark) return null
+  if (matching) {
+    const [from, to] = offsets(matching)
+    const [innerStart, innerEnd] = markOffsets(matching, source)
+    // A selection strictly inside a mark already has the requested formatting.
+    if (start !== innerStart || end !== innerEnd) return null
+    if (format !== 'link')
+      return {
+        value: source.slice(0, from) + source.slice(innerStart, innerEnd) + source.slice(to),
+        caret: from + innerEnd - innerStart
+      }
+    start = from
+    end = to
+    const text = source.slice(innerStart, innerEnd)
+    const link = `[${text}](<${url}>)`
+    return { value: source.slice(0, start) + link + source.slice(end), caret: start + link.length }
+  }
+
+  const selected = source.slice(start, end)
+  const text = selected.trim()
+  if (!text) return null
+  start += selected.length - selected.trimStart().length
+  end = start + text.length
+  const delimiter = format === 'bold' ? (text.includes('**') ? '__' : '**') : '*'
+  const ticks = '`'.repeat(1 + Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length)))
+  const code = text.startsWith('`') || text.endsWith('`') ? ` ${text} ` : text
+  const linkLabel = text.replace(/(?<!\\)(?:\[|\])/g, '\\$&')
+  const formatted =
+    format === 'link'
+      ? `[${linkLabel}](<${url}>)`
+      : format === 'code'
+        ? `${ticks}${code}${ticks}`
+        : `${delimiter}${text}${delimiter}`
+  return {
+    value: source.slice(0, start) + formatted + source.slice(end),
+    caret: start + formatted.length
+  }
+}

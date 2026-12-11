@@ -1,4 +1,4 @@
-import { micromark } from 'micromark'
+import { markdownPreview } from './mdx-editor/markdown-preview'
 
 export function openPreviewLink(event) {
   const link = event.target.closest('a')
@@ -13,7 +13,7 @@ export function openPreviewLink(event) {
     <div
       onClick={openPreviewLink}
       onAuxClick={openPreviewLink}
-      dangerouslySetInnerHTML={{ __html: micromark(props.value) }}
+      dangerouslySetInnerHTML={{ __html: markdownPreview(props.value) }}
     />
   ) : (
     <p className="vault-mdx-preview-empty">Nothing to preview yet.</p>

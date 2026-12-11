@@ -1,5 +1,24 @@
+import { readMarkdownTable, type MarkdownTable } from './markdown-table'
+import {
+  readMarkdownImage,
+  type CalloutKind,
+  type MarkdownCallout,
+  type MarkdownImage
+} from './markdown-media'
+
 export interface MarkdownBlock {
-  kind: 'text' | 'heading' | 'bullet' | 'number' | 'code'
+  kind:
+    | 'text'
+    | 'heading'
+    | 'bullet'
+    | 'number'
+    | 'code'
+    | 'quote'
+    | 'divider'
+    | 'table'
+    | 'image'
+    | 'checklist'
+    | 'callout'
   start: number
   end: number
   contentStart: number
@@ -7,7 +26,13 @@ export interface MarkdownBlock {
   level?: number
   ordinal?: number
   language?: string
+  languageOffset?: number
   needsBreak?: boolean
+  table?: MarkdownTable
+  image?: MarkdownImage
+  callout?: MarkdownCallout
+  checkOffset?: number
+  checked?: boolean
 }
 
 export function markdownBlocks(source: string): MarkdownBlock[] {
@@ -48,24 +73,85 @@ export function markdownBlocks(source: string): MarkdownBlock[] {
         contentStart: next,
         contentEnd: Math.max(next, previous.end),
         language: fence[2].trim().split(/\s+/)[0],
+        languageOffset: end - fence[2].trimStart().length,
         needsBreak: closeIndex === index + 1
       })
       index = closeIndex
       continue
     }
 
+    const image = readMarkdownImage(text)
+    if (image) {
+      blocks.push({ kind: 'image', start, end, contentStart: start, contentEnd: end, image })
+      continue
+    }
+
+    const callout = /^ {0,3}>[ \t]*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i.exec(text)
+    if (callout) {
+      const body: string[] = []
+      while (index + 1 < lines.length) {
+        const line = /^ {0,3}>[ \t]?(.*)$/.exec(lines[index + 1].text)
+        if (!line || /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i.test(line[1])) break
+        body.push(line[1])
+        index++
+      }
+      const calloutEnd = lines[index].end
+      blocks.push({
+        kind: 'callout',
+        start,
+        end: calloutEnd,
+        contentStart: start,
+        contentEnd: calloutEnd,
+        callout: { kind: callout[1].toUpperCase() as CalloutKind, body: body.join('\n') }
+      })
+      continue
+    }
+
+    const tableBlock = readMarkdownTable(lines, index)
+    if (tableBlock) {
+      index = tableBlock.endIndex
+      const tableEnd = lines[index].end
+      blocks.push({
+        kind: 'table',
+        start,
+        end: tableEnd,
+        contentStart: start,
+        contentEnd: tableEnd,
+        table: tableBlock.table
+      })
+      continue
+    }
+
+    if (/^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(text)) {
+      blocks.push({ kind: 'divider', start, end, contentStart: start, contentEnd: end })
+      continue
+    }
     const heading = /^ {0,3}(#{1,6})[ \t]+/.exec(text)
+    const checklist = /^ {0,3}[-+*][ \t]+\[([ xX])\](?:[ \t]+|$)/.exec(text)
     const list = /^ {0,3}([-+*]|\d{1,9}[.)])[ \t]+/.exec(text)
-    const prefix = heading ?? list
+    const quote = /^ {0,3}>[ \t]?/.exec(text)
+    const prefix = heading ?? checklist ?? list ?? quote
     const numbered = !!list && /\d/.test(list[1])
     const previous = blocks.at(-1)
     blocks.push({
-      kind: heading ? 'heading' : numbered ? 'number' : list ? 'bullet' : 'text',
+      kind: heading
+        ? 'heading'
+        : checklist
+          ? 'checklist'
+          : numbered
+            ? 'number'
+            : list
+              ? 'bullet'
+              : quote
+                ? 'quote'
+                : 'text',
       start,
       end,
       contentStart: start + (prefix?.[0].length ?? 0),
       contentEnd: end,
       level: heading?.[1].length,
+      checkOffset: checklist ? start + checklist[0].indexOf('[') + 1 : undefined,
+      checked: checklist ? checklist[1].toLowerCase() === 'x' : undefined,
       ordinal: numbered
         ? previous?.ordinal === undefined
           ? parseInt(list[1], 10)

@@ -1,5 +1,18 @@
 import { useEffect, useRef, type CSSProperties, type JSX } from 'react'
-import { Code, Heading1, Heading2, Heading3, List, ListOrdered } from 'lucide-react'
+import {
+  Code,
+  Heading1,
+  Heading2,
+  Heading3,
+  Image as ImageIcon,
+  Info,
+  List,
+  ListOrdered,
+  Minus,
+  Quote,
+  SquareCheck,
+  Table2
+} from 'lucide-react'
 import type { SlashCommand } from './slash-commands'
 
 const icons = {
@@ -8,7 +21,13 @@ const icons = {
   'heading-3': Heading3,
   'bullet-list': List,
   'number-list': ListOrdered,
-  'code-block': Code
+  'code-block': Code,
+  table: Table2,
+  quote: Quote,
+  divider: Minus,
+  image: ImageIcon,
+  checklist: SquareCheck,
+  callout: Info
 }
 
 export function SlashMenu({

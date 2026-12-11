@@ -735,13 +735,15 @@ input:focus-visible + .vault-folder-swatch {
 }
 .vault-mdx-inline-field code,
 .vault-mdx-preview :not(pre) > code {
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--hover);
+  padding: 0.14em 0.42em;
+  border: 1px solid #dbd5e4;
+  border-radius: 5px;
+  background: #eae6f0;
   font:
-    0.9em 'Cascadia Mono',
+    500 0.875em / 1.4 'Cascadia Mono',
     Consolas,
     monospace;
+  word-break: break-word;
 }
 .vault-mdx-block[data-kind='quote'] {
   padding-inline-start: 12px;

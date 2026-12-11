@@ -1,3 +1,21 @@
-<section aria-label="Note preview">
-  {props.children}
+import { micromark } from 'micromark'
+
+export function openPreviewLink(event) {
+  const link = event.target.closest('a')
+  if (!link) return
+  event.preventDefault()
+  const url = link.getAttribute('href')
+  if (url && /^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+<section className="vault-mdx-preview" aria-label="Note preview">
+  {props.value.trim() ? (
+    <div
+      onClick={openPreviewLink}
+      onAuxClick={openPreviewLink}
+      dangerouslySetInnerHTML={{ __html: micromark(props.value) }}
+    />
+  ) : (
+    <p className="vault-mdx-preview-empty">Nothing to preview yet.</p>
+  )}
 </section>

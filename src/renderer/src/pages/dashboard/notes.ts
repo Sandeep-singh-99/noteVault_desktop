@@ -28,6 +28,7 @@ export interface Folder {
   id: FolderId
   title: string
   color: FolderColor
+  parentId?: FolderId
 }
 export type Tag = (typeof tags)[number]
 export type View = (typeof library)[number]['id'] | FolderId | Tag
@@ -35,6 +36,7 @@ export type View = (typeof library)[number]['id'] | FolderId | Tag
 export interface Note {
   id: string
   title: string
+  fileName?: string
   body: string
   folder: FolderId | null
   tags: Tag[]
@@ -46,19 +48,38 @@ export interface Note {
 export const storageKey = 'notevault.notes'
 export const foldersStorageKey = 'notevault.folders'
 
+export function mdxFileName(value: string): string | undefined {
+  const name = value
+    .trim()
+    .replace(/(?:\.mdx)+$/i, '')
+    .trim()
+  if (!name || /[\\/:*?"<>|]/.test(name)) return undefined
+  return `${name}.mdx`
+}
+
 export function loadFolders(): Folder[] {
   try {
     const saved = JSON.parse(localStorage.getItem(foldersStorageKey) ?? '[]')
     if (Array.isArray(saved)) {
-      return saved
-        .filter(
-          (folder): folder is Omit<Folder, 'color'> & { color?: unknown } =>
-            typeof folder?.id === 'string' &&
-            folder.id.startsWith('folder:') &&
-            typeof folder.title === 'string' &&
-            !!folder.title.trim()
-        )
-        .map(({ id, title, color }) => ({ id, title, color: readFolderColor(color) }))
+      const folders = saved.filter(
+        (
+          folder
+        ): folder is Omit<Folder, 'color' | 'parentId'> & { color?: unknown; parentId?: unknown } =>
+          typeof folder?.id === 'string' &&
+          folder.id.startsWith('folder:') &&
+          typeof folder.title === 'string' &&
+          !!folder.title.trim()
+      )
+      const byId = new Map<string, (typeof folders)[number]>(
+        folders.map((folder) => [folder.id, folder])
+      )
+      return Array.from(byId.values(), ({ id, title, color, parentId }) => ({
+        id,
+        title,
+        color: readFolderColor(color),
+        parentId:
+          typeof parentId === 'string' && parentId !== id ? byId.get(parentId)?.id : undefined
+      }))
     }
   } catch {
     // The workspace remains usable when browser storage is unavailable.

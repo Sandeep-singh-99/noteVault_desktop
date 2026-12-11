@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type JSX } from 'react'
 import {
   ArrowDownWideNarrow,
   ArrowLeft,
@@ -18,6 +18,8 @@ import {
   X
 } from 'lucide-react'
 import { AppSidebar } from '@/components/app-sidebar'
+import EditorMdx from '@/components/editor.mdx'
+import PreviewMdx from '@/components/preview.mdx'
 import { SettingsDialog } from '@/components/settings-dialog'
 import { Button } from '@/components/ui/button'
 import {
@@ -46,6 +48,7 @@ import {
   library,
   loadFolders,
   loadNotes,
+  mdxFileName,
   storageKey,
   tags,
   type FolderColor,
@@ -64,7 +67,39 @@ const shortcut = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 const noteName = (note: Note): string => note.title.trim() || 'Untitled note'
 const folderColorNames = Object.keys(folderColors) as FolderColor[]
 
-type FolderDialog = { mode: 'create' } | { mode: 'rename' | 'delete'; folder: NoteFolder }
+type FolderDialog =
+  | { mode: 'create'; parent?: NoteFolder }
+  | { mode: 'rename' | 'delete' | 'file'; folder: NoteFolder }
+
+function MdxNoteBody({
+  value,
+  readOnly,
+  onChange
+}: {
+  value: string
+  readOnly?: boolean
+  onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void
+}): JSX.Element {
+  const [preview, setPreview] = useState(false)
+
+  return (
+    <>
+      <div className="vault-mdx-modes" role="group" aria-label="MDX view">
+        <Button variant="ghost" size="sm" aria-pressed={!preview} onClick={() => setPreview(false)}>
+          Edit
+        </Button>
+        <Button variant="ghost" size="sm" aria-pressed={preview} onClick={() => setPreview(true)}>
+          Preview
+        </Button>
+      </div>
+      {preview ? (
+        <PreviewMdx value={value} />
+      ) : (
+        <EditorMdx value={value} readOnly={readOnly} onChange={onChange} />
+      )}
+    </>
+  )
+}
 
 export default function Dashboard(): JSX.Element {
   const [notes, setNotes] = useState(loadNotes)
@@ -102,7 +137,6 @@ export default function Dashboard(): JSX.Element {
     )
   const selected = visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
   const selectedFolder = folderOptions.find(({ id }) => id === selected?.folder)
-  const emptyFolderView = isFolderView && visibleNotes.length === 0
 
   const saveNotes = useCallback((nextNotes: Note[]): void => {
     setNotes(nextNotes)
@@ -151,7 +185,8 @@ export default function Dashboard(): JSX.Element {
     return true
   }
 
-  function saveFolder(title: string, color: FolderColor, existingFolder?: NoteFolder): void {
+  function saveFolder(title: string, color: FolderColor, dialog: FolderDialog | null): void {
+    const existingFolder = dialog?.mode === 'rename' ? dialog.folder : undefined
     const name = title.trim()
     if (!name) {
       setFolderError('Enter a folder name.')
@@ -176,14 +211,60 @@ export default function Dashboard(): JSX.Element {
       return
     }
 
-    saveFolders([...customFolders, { id: `folder:${crypto.randomUUID()}`, title: name, color }])
+    const parentId = dialog?.mode === 'create' ? dialog.parent?.id : undefined
+    saveFolders([
+      ...customFolders,
+      { id: `folder:${crypto.randomUUID()}`, title: name, color, parentId }
+    ])
   }
 
   function deleteFolder(folder: NoteFolder): void {
     // Notes refer to folders by ID. A missing folder is displayed as Unfiled.
-    if (saveFolders(customFolders.filter(({ id }) => id !== folder.id)) && view === folder.id) {
+    const remaining = customFolders
+      .filter(({ id }) => id !== folder.id)
+      .map((child) =>
+        child.parentId === folder.id ? { ...child, parentId: folder.parentId } : child
+      )
+    if (saveFolders(remaining) && view === folder.id) {
       navigate('all')
     }
+  }
+
+  function openFolderNote(note: Note): void {
+    setView(note.folder ?? 'all')
+    setQuery('')
+    setSelectedId(note.id)
+    setEditorOpen(true)
+    setOpenMobile(false)
+  }
+
+  function createFile(value: string, folder: NoteFolder): void {
+    const fileName = mdxFileName(value)
+    if (!fileName) {
+      setFolderError('Enter a file name without path separators or reserved filename characters.')
+      return
+    }
+    if (
+      notes.some(
+        (note) =>
+          note.folder === folder.id && note.fileName?.toLowerCase() === fileName.toLowerCase()
+      )
+    ) {
+      setFolderError('A file with this name already exists in this folder.')
+      return
+    }
+    const note: Note = {
+      id: crypto.randomUUID(),
+      title: fileName,
+      fileName,
+      body: '',
+      folder: folder.id,
+      tags: [],
+      updatedAt: Date.now()
+    }
+    saveNotes([note, ...notes])
+    openFolderNote(note)
+    setFolderDialog(null)
   }
 
   const createNote = useCallback((): void => {
@@ -249,6 +330,7 @@ export default function Dashboard(): JSX.Element {
   }
 
   const folderBeingRenamed = folderDialog?.mode === 'rename' ? folderDialog.folder : undefined
+  const makingFile = folderDialog?.mode === 'file'
   const folderAction = (
     <Dialog
       open={folderDialogOpen}
@@ -266,6 +348,8 @@ export default function Dashboard(): JSX.Element {
           <DialogTitle>Delete folder?</DialogTitle>
           <DialogDescription>
             “{folderDialog.folder.title}” will be removed. Its notes will become unfiled.
+            {customFolders.some(({ parentId }) => parentId === folderDialog.folder.id) &&
+              ' Its subfolders will move up one level.'}
           </DialogDescription>
           {folderError && (
             <p role="alert" className="text-destructive">
@@ -282,23 +366,39 @@ export default function Dashboard(): JSX.Element {
       ) : (
         <DialogContent>
           <DialogTitle className="flex items-center gap-2">
-            <Folder size={19} color="#302438" fill={folderColors[folderColor]} aria-hidden="true" />
-            {folderBeingRenamed ? 'Rename folder' : 'Create folder'}
+            {makingFile ? (
+              <FileText size={19} aria-hidden="true" />
+            ) : (
+              <Folder
+                size={19}
+                color="#302438"
+                fill={folderColors[folderColor]}
+                aria-hidden="true"
+              />
+            )}
+            {makingFile ? 'New MDX file' : folderBeingRenamed ? 'Rename folder' : 'Create folder'}
           </DialogTitle>
           <form
-            key={folderBeingRenamed?.id ?? 'create'}
+            key={
+              folderDialog?.mode === 'rename' || folderDialog?.mode === 'file'
+                ? `${folderDialog.mode}:${folderDialog.folder.id}`
+                : 'create'
+            }
             className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault()
               const fields = new FormData(event.currentTarget)
-              saveFolder(String(fields.get('name') ?? ''), folderColor, folderBeingRenamed)
+              const name = String(fields.get('name') ?? '')
+              if (folderDialog?.mode === 'file') createFile(name, folderDialog.folder)
+              else saveFolder(name, folderColor, folderDialog)
             }}
           >
             <div className="grid gap-2">
-              <Label htmlFor="folder-name">Folder name</Label>
+              <Label htmlFor="folder-name">{makingFile ? 'File name' : 'Folder name'}</Label>
               <Input
                 id="folder-name"
                 name="name"
+                placeholder={makingFile ? 'example.mdx' : undefined}
                 defaultValue={folderBeingRenamed?.title}
                 required
                 aria-invalid={!!folderError}
@@ -311,30 +411,32 @@ export default function Dashboard(): JSX.Element {
                 </p>
               )}
             </div>
-            <fieldset>
-              <legend className="mb-2 text-sm font-medium">Folder color</legend>
-              <div className="flex flex-wrap gap-2">
-                {folderColorNames.map((name) => (
-                  <label key={name} className="cursor-pointer" title={name}>
-                    <input
-                      type="radio"
-                      name="color"
-                      value={name}
-                      aria-label={name}
-                      checked={name === folderColor}
-                      onChange={() => setFolderColor(name)}
-                      className="sr-only"
-                    />
-                    <span
-                      className="vault-folder-swatch"
-                      style={{ backgroundColor: folderColors[name] }}
-                    >
-                      <Check size={15} aria-hidden="true" />
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            {!makingFile && (
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium">Folder color</legend>
+                <div className="flex flex-wrap gap-2">
+                  {folderColorNames.map((name) => (
+                    <label key={name} className="cursor-pointer" title={name}>
+                      <input
+                        type="radio"
+                        name="color"
+                        value={name}
+                        aria-label={name}
+                        checked={name === folderColor}
+                        onChange={() => setFolderColor(name)}
+                        className="sr-only"
+                      />
+                      <span
+                        className="vault-folder-swatch"
+                        style={{ backgroundColor: folderColors[name] }}
+                      >
+                        <Check size={15} aria-hidden="true" />
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
               <Button type="submit">{folderBeingRenamed ? 'Save' : 'Create'}</Button>
@@ -350,9 +452,13 @@ export default function Dashboard(): JSX.Element {
       <AppSidebar
         view={view}
         notes={notes}
+        selectedNoteId={selected?.id}
         folders={customFolders}
         folderAction={folderAction}
-        onFolderAction={(mode, folder) => openFolderDialog({ mode, folder })}
+        onFolderAction={(mode, folder) =>
+          openFolderDialog(mode === 'create' ? { mode, parent: folder } : { mode, folder })
+        }
+        onOpenNote={openFolderNote}
         shortcut={shortcut}
         onNavigate={navigate}
         onSettings={openSettings}
@@ -395,8 +501,8 @@ export default function Dashboard(): JSX.Element {
           </div>
         </header>
 
-        <div className="vault-panes" data-empty-folder={emptyFolderView || undefined}>
-          <section className="vault-list" aria-label="Notes list" hidden={emptyFolderView}>
+        <div className="vault-panes" data-folder-view={isFolderView || undefined}>
+          <section className="vault-list" aria-label="Notes list" hidden={isFolderView}>
             <div className="vault-list-header">
               <div>
                 <h1>{sectionName}</h1>
@@ -476,8 +582,11 @@ export default function Dashboard(): JSX.Element {
                     variant="ghost"
                     size="icon-sm"
                     className="vault-tool vault-back"
-                    aria-label="Back to notes"
-                    onClick={() => setEditorOpen(false)}
+                    aria-label={isFolderView ? 'Back to folders' : 'Back to notes'}
+                    onClick={() => {
+                      if (isFolderView) setOpenMobile(true)
+                      else setEditorOpen(false)
+                    }}
                   >
                     <ArrowLeft />
                   </Button>
@@ -581,16 +690,32 @@ export default function Dashboard(): JSX.Element {
                       </div>
                     )}
                     <div className="vault-document-divider" />
-                    <textarea
-                      className="vault-document-body"
-                      aria-label="Note body"
-                      placeholder="Start writing…"
-                      value={selected.body}
-                      readOnly={selected.trashed}
-                      onChange={(event) =>
-                        updateNote(selected.id, { body: event.target.value, updatedAt: Date.now() })
-                      }
-                    />
+                    {selected.fileName ? (
+                      <MdxNoteBody
+                        value={selected.body}
+                        readOnly={selected.trashed}
+                        onChange={(event) =>
+                          updateNote(selected.id, {
+                            body: event.target.value,
+                            updatedAt: Date.now()
+                          })
+                        }
+                      />
+                    ) : (
+                      <textarea
+                        className="vault-document-body"
+                        aria-label="Note body"
+                        placeholder="Start writing…"
+                        value={selected.body}
+                        readOnly={selected.trashed}
+                        onChange={(event) =>
+                          updateNote(selected.id, {
+                            body: event.target.value,
+                            updatedAt: Date.now()
+                          })
+                        }
+                      />
+                    )}
                   </article>
                 </div>
               </>

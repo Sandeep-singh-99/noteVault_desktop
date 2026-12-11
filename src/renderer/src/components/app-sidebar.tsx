@@ -1,7 +1,8 @@
-import type { JSX } from 'react'
+import type { JSX, ReactNode } from 'react'
 import {
   Clock,
   Ellipsis,
+  FileText,
   FolderIcon,
   LibraryBig,
   NotebookPen,
@@ -27,7 +28,8 @@ import {
   SidebarMenuAction,
   SidebarMenuBadge,
   SidebarMenuButton,
-  SidebarMenuItem
+  SidebarMenuItem,
+  SidebarMenuSub
 } from '@/components/ui/sidebar'
 import {
   folderColors,
@@ -44,48 +46,129 @@ const libraryIcons = { all: LibraryBig, favorites: Star, recent: Clock, trash: T
 interface AppSidebarProps {
   view: View
   notes: Note[]
+  selectedNoteId?: string
   folders: Folder[]
   folderAction: JSX.Element
   shortcut: string
   onNavigate: (view: View) => void
-  onFolderAction: (mode: 'rename' | 'delete', folder: Folder) => void
+  onFolderAction: (mode: 'create' | 'file' | 'rename' | 'delete', folder: Folder) => void
+  onOpenNote: (note: Note) => void
   onSettings: () => void
 }
 
 export function AppSidebar({
   view,
   notes,
+  selectedNoteId,
   folders,
   folderAction,
   shortcut,
   onNavigate,
   onFolderAction,
+  onOpenNote,
   onSettings
 }: AppSidebarProps): JSX.Element {
   const navItem = (
     id: View,
     title: string,
     icon: JSX.Element,
-    showCount = true,
-    actions?: JSX.Element
-  ): JSX.Element => (
-    <SidebarMenuItem key={id} className={actions ? 'vault-folder-row' : undefined}>
-      <SidebarMenuButton
-        className="vault-nav-button"
-        isActive={view === id}
-        aria-current={view === id ? 'page' : undefined}
-        tooltip={title}
-        onClick={() => onNavigate(id)}
-      >
-        {icon}
-        <span>{title}</span>
-      </SidebarMenuButton>
-      {showCount && (
-        <SidebarMenuBadge>{notes.filter((note) => inView(note, id)).length}</SidebarMenuBadge>
-      )}
-      {actions}
-    </SidebarMenuItem>
-  )
+    {
+      showCount = true,
+      actions,
+      children
+    }: { showCount?: boolean; actions?: JSX.Element; children?: ReactNode } = {}
+  ): JSX.Element => {
+    const row = (
+      <>
+        <SidebarMenuButton
+          className="vault-nav-button"
+          isActive={view === id}
+          aria-current={view === id ? 'page' : undefined}
+          tooltip={title}
+          onClick={() => onNavigate(id)}
+        >
+          {icon}
+          <span>{title}</span>
+        </SidebarMenuButton>
+        {showCount && (
+          <SidebarMenuBadge>{notes.filter((note) => inView(note, id)).length}</SidebarMenuBadge>
+        )}
+        {actions}
+      </>
+    )
+    return (
+      <SidebarMenuItem key={id}>
+        {actions ? <div className="vault-folder-row relative">{row}</div> : row}
+        {children}
+      </SidebarMenuItem>
+    )
+  }
+
+  function renderFolders(parentId?: Folder['id']): JSX.Element[] {
+    return folders
+      .filter((folder) => folder.parentId === parentId)
+      .map((folder) => {
+        const subfolders = renderFolders(folder.id)
+        const folderNotes = notes.filter((note) => note.folder === folder.id && !note.trashed)
+        return navItem(
+          folder.id,
+          folder.title,
+          <FolderIcon color={folderColors[folder.color]} aria-hidden="true" />,
+          {
+            actions: (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={<SidebarMenuAction className="vault-folder-menu" />}
+                  aria-label={`Actions for ${folder.title}`}
+                >
+                  <Ellipsis aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => onFolderAction('create', folder)}>
+                    New folder
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onFolderAction('file', folder)}>
+                    New file
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onFolderAction('rename', folder)}>
+                    Rename
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => onFolderAction('delete', folder)}
+                  >
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ),
+            children: (subfolders.length > 0 || folderNotes.length > 0) && (
+              <SidebarMenuSub className="mx-0 ms-2 ps-2 pe-0">
+                {subfolders}
+                {folderNotes.map((note) => {
+                  const isCurrent = view === folder.id && selectedNoteId === note.id
+                  const title = note.fileName ?? (note.title.trim() || 'Untitled note')
+                  return (
+                    <SidebarMenuItem key={note.id}>
+                      <SidebarMenuButton
+                        className="vault-nav-button"
+                        isActive={isCurrent}
+                        aria-current={isCurrent || undefined}
+                        tooltip={title}
+                        onClick={() => onOpenNote(note)}
+                      >
+                        <FileText aria-hidden="true" />
+                        <span>{title}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )
+                })}
+              </SidebarMenuSub>
+            )
+          }
+        )
+      })
+  }
 
   return (
     <Sidebar collapsible="icon">
@@ -112,46 +195,20 @@ export function AppSidebar({
             <SidebarMenu>
               {library.map(({ id, title }) => {
                 const Icon = libraryIcons[id]
-                return navItem(id, title, <Icon />, id !== 'recent')
+                return navItem(id, title, <Icon />, { showCount: id !== 'recent' })
               })}
             </SidebarMenu>
           </SidebarGroup>
           <SidebarGroup>
             <SidebarGroupLabel className="vault-folders-label">Folders</SidebarGroupLabel>
             {folderAction}
-            <SidebarMenu>
-              {folders.map((folder) =>
-                navItem(
-                  folder.id,
-                  folder.title,
-                  <FolderIcon color={folderColors[folder.color]} aria-hidden="true" />,
-                  true,
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={<SidebarMenuAction className="vault-folder-menu" />}
-                      aria-label={`Actions for ${folder.title}`}
-                    >
-                      <Ellipsis aria-hidden="true" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onFolderAction('rename', folder)}>
-                        Rename
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => onFolderAction('delete', folder)}
-                      >
-                        Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )
-              )}
-            </SidebarMenu>
+            <SidebarMenu>{renderFolders()}</SidebarMenu>
           </SidebarGroup>
           <SidebarGroup>
             <SidebarGroupLabel>Tags</SidebarGroupLabel>
-            <SidebarMenu>{tags.map((tag) => navItem(tag, tag, <Tags />, false))}</SidebarMenu>
+            <SidebarMenu>
+              {tags.map((tag) => navItem(tag, tag, <Tags />, { showCount: false }))}
+            </SidebarMenu>
           </SidebarGroup>
         </SidebarContent>
 

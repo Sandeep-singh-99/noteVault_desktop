@@ -4,7 +4,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import splashHtml from '../../resources/splash.html?asset'
 
-const SPLASH_DURATION_MS = 30000
+const SPLASH_DURATION_MS = 3000
 
 function createSplashWindow(): BrowserWindow {
   const splashWindow = new BrowserWindow({

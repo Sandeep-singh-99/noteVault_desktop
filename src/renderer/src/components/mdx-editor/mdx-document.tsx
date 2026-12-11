@@ -1,4 +1,4 @@
-import { useState, type JSX, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 import { Code, Eye, FileCode, SquarePen } from 'lucide-react'
 import PreviewMdx from '@/components/preview.mdx'
 import { Button } from '@/components/ui/button'
@@ -12,13 +12,83 @@ const modes = [
   { id: 'source', label: 'Source', icon: Code }
 ] as const
 
+type Mode = (typeof modes)[number]['id']
+
+function codeFields(scroller: Element): HTMLTextAreaElement[] {
+  return Array.from(scroller.querySelectorAll('.vault-mdx-code-frame textarea'))
+}
+
 export function MdxDocument({
   heading,
   value,
   readOnly,
   onChange
 }: MdxSourceProps & { heading: ReactNode }): JSX.Element {
-  const [mode, setMode] = useState<(typeof modes)[number]['id']>('edit')
+  const [mode, setMode] = useState<Mode>('edit')
+  const canvas = useRef<HTMLDivElement>(null)
+  const scrollPosition = useRef<{
+    top: number
+    code?: { index: number; value: string; offset: number }
+    codeOffsets: Map<string, { positions: number[]; next: number }>
+  }>(null)
+
+  function switchMode(next: Mode): void {
+    if (next === mode) return
+    const scroller = canvas.current?.firstElementChild
+    if (mode !== 'source' && next !== 'source' && scroller) {
+      const bounds = scroller.getBoundingClientRect()
+      const fields = codeFields(scroller)
+      const codeOffsets = new Map<string, { positions: number[]; next: number }>()
+      for (const field of fields) {
+        const offsets = codeOffsets.get(field.value)
+        if (offsets) offsets.positions.push(field.scrollLeft)
+        else codeOffsets.set(field.value, { positions: [field.scrollLeft], next: 0 })
+      }
+      const index = fields.findIndex((field) => {
+        const rect = field.getBoundingClientRect()
+        return rect.bottom > bounds.top && rect.top < bounds.bottom
+      })
+      const field = fields[index]
+      scrollPosition.current = {
+        top: scroller.scrollTop,
+        codeOffsets,
+        code: field && {
+          index,
+          value: field.value,
+          offset: field.getBoundingClientRect().top - bounds.top
+        }
+      }
+    }
+    setMode(next)
+  }
+
+  useLayoutEffect(() => {
+    const scroller = canvas.current?.firstElementChild
+    const position = scrollPosition.current
+    scrollPosition.current = null
+    if (!scroller || !position) return
+
+    // Preview mounts its code frames into the parsed Markdown before the next paint.
+    const frame = requestAnimationFrame(() => {
+      scroller.scrollTop = position.top
+      const fields = codeFields(scroller)
+      for (const field of fields) {
+        const offsets = position.codeOffsets.get(field.value)
+        if (offsets) field.scrollLeft = offsets.positions[offsets.next++] ?? 0
+      }
+      const code = position.code
+      if (!code) return
+      const field =
+        fields[code.index]?.value === code.value
+          ? fields[code.index]
+          : fields.find((candidate) => candidate.value === code.value)
+      if (field) {
+        scroller.scrollTop +=
+          field.getBoundingClientRect().top - scroller.getBoundingClientRect().top - code.offset
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [mode])
 
   return (
     <article className="vault-mdx-document">
@@ -41,7 +111,7 @@ export function MdxDocument({
                       size="icon-lg"
                       aria-label={label}
                       aria-pressed={mode === id}
-                      onClick={() => setMode(id)}
+                      onClick={() => switchMode(id)}
                     />
                   }
                 >
@@ -53,7 +123,7 @@ export function MdxDocument({
           </TooltipProvider>
         </div>
       </header>
-      <div className="vault-mdx-canvas">
+      <div className="vault-mdx-canvas" ref={canvas}>
         {mode === 'preview' && <PreviewMdx value={value} />}
         {mode === 'source' && (
           <MdxSourceEditor value={value} readOnly={readOnly} onChange={onChange} />

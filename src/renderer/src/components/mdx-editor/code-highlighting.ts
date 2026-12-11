@@ -16,14 +16,32 @@ export function highlightCode(code: string, language?: string): string | null {
   return hljs.highlight(code, { language: grammar, ignoreIllegals: true }).value
 }
 
-export function highlightPreviewCode(html: string): string {
+export interface PreviewCodeBlock {
+  value: string
+  language?: string
+}
+
+export function preparePreviewCode(html: string): { html: string; codeBlocks: PreviewCodeBlock[] } {
+  const codeBlocks: PreviewCodeBlock[] = []
   // Micromark escapes code text before rendering it. Decode only those entities before tokenizing.
-  return html.replace(
-    /(<pre><code class="language-([^"\s]+)">)([\s\S]*?)(<\/code><\/pre>)/g,
-    (original, open: string, language: string, encoded: string, close: string) => {
-      const code = encoded.replace(/&(amp|lt|gt|quot);/g, (_match, name: string) => entities[name])
-      const highlighted = highlightCode(code, language)
-      return highlighted === null ? original : `${open}${highlighted}${close}`
+  const decode = (text: string): string =>
+    text.replace(/&(amp|lt|gt|quot);/g, (_match, name: string) => entities[name])
+  const markup = html.replace(
+    /(<pre><code(?: class="language-([^"\s]+)")?>)([\s\S]*?)(<\/code><\/pre>)/g,
+    (
+      _original,
+      open: string,
+      encodedLanguage: string | undefined,
+      encoded: string,
+      close: string
+    ) => {
+      const code = encoded.replace(/\r\n?/g, '\n').replace(/\n$/, '')
+      const value = decode(code)
+      const language = encodedLanguage ? decode(encodedLanguage) : undefined
+      const slot = codeBlocks.push({ value, language }) - 1
+      const highlighted = highlightCode(value, language) ?? code
+      return `<div class="vault-preview-code-slot" data-vault-code-slot="${slot}">${open}${highlighted}${close}</div>`
     }
   )
+  return { html: markup, codeBlocks }
 }

@@ -1,20 +1,8 @@
-import { markdownPreview } from './mdx-editor/markdown-preview'
-
-export function openPreviewLink(event) {
-  const link = event.target.closest('a')
-  if (!link) return
-  event.preventDefault()
-  const url = link.getAttribute('href')
-  if (url && /^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer')
-}
+import { MdxPreviewContent } from './mdx-editor/mdx-preview-content'
 
 <section className="vault-mdx-preview" aria-label="Note preview">
   {props.value.trim() ? (
-    <div
-      onClick={openPreviewLink}
-      onAuxClick={openPreviewLink}
-      dangerouslySetInnerHTML={{ __html: markdownPreview(props.value) }}
-    />
+    <MdxPreviewContent value={props.value} />
   ) : (
     <p className="vault-mdx-preview-empty">Nothing to preview yet.</p>
   )}

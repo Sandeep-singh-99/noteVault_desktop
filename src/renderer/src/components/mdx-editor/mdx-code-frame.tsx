@@ -16,6 +16,8 @@ const languages = [
   'mdx'
 ]
 
+export const codePlaceholder = 'Write code…'
+
 export function MdxCodeFrame({
   value,
   language,
@@ -26,8 +28,8 @@ export function MdxCodeFrame({
   value: string
   language?: string
   readOnly?: boolean
-  onLanguageChange: (language: string) => void
-  children: ReactNode
+  onLanguageChange?: (language: string) => void
+  children?: ReactNode
 }): JSX.Element {
   const listId = useId()
   const [copied, setCopied] = useState<string>()
@@ -57,22 +59,25 @@ export function MdxCodeFrame({
   }
 
   return (
-    <section className="vault-mdx-code-frame" aria-label="Code editor">
+    <section
+      className="vault-mdx-code-frame"
+      aria-label={onLanguageChange ? 'Code editor' : 'Code preview'}
+    >
       <header>
         <Code2 size={17} aria-hidden="true" />
         <input
           key={language}
           aria-label="Code language"
-          list={listId}
+          list={onLanguageChange ? listId : undefined}
           placeholder="Plain text"
           defaultValue={language}
-          readOnly={readOnly}
+          readOnly={readOnly || !onLanguageChange}
           onChange={(event) => setDraftLanguage(event.currentTarget.value)}
           onBlur={(event) => {
             const input = event.currentTarget
             const next = input.value.trim()
             if (next && /[\s~`]/.test(next)) input.value = language ?? ''
-            else if (next !== (language ?? '')) onLanguageChange(next)
+            else if (next !== (language ?? '')) onLanguageChange?.(next)
             setDraftLanguage(null)
           }}
           onKeyDown={(event) => {
@@ -82,11 +87,13 @@ export function MdxCodeFrame({
             }
           }}
         />
-        <datalist id={listId}>
-          {languages.map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
+        {onLanguageChange && (
+          <datalist id={listId}>
+            {languages.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        )}
         {copyError && <span role="status">Couldn’t copy</span>}
         <Button type="button" size="sm" variant="ghost" onClick={() => void copyCode()}>
           {copied === value ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
@@ -113,7 +120,17 @@ export function MdxCodeFrame({
               <code dangerouslySetInnerHTML={{ __html: highlighted }} />
             </pre>
           )}
-          {children}
+          {children ?? (
+            <textarea
+              rows={1}
+              aria-label="Code block"
+              placeholder={codePlaceholder}
+              readOnly
+              wrap="off"
+              spellCheck={false}
+              value={value}
+            />
+          )}
         </div>
       </div>
     </section>

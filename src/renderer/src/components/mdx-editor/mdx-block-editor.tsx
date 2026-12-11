@@ -15,7 +15,7 @@ import { formatInline, inlineHtml, type InlineFormat } from './markdown-inline'
 import { writeMarkdownCallout, writeMarkdownImage } from './markdown-media'
 import { writeMarkdownTable } from './markdown-table'
 import { MdxCallout } from './mdx-callout'
-import { MdxCodeFrame } from './mdx-code-frame'
+import { codePlaceholder, MdxCodeFrame } from './mdx-code-frame'
 import { MdxImage } from './mdx-image'
 import { MdxTable } from './mdx-table'
 import {
@@ -393,7 +393,7 @@ export function MdxBlockEditor({
           block.kind === 'heading'
             ? label
             : block.kind === 'code'
-              ? 'Write code…'
+              ? codePlaceholder
               : index === 0
                 ? 'Write something or type / for blocks…'
                 : undefined

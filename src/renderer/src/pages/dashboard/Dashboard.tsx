@@ -19,6 +19,8 @@ import {
 } from 'lucide-react'
 import { AppSidebar } from '@/components/app-sidebar'
 import { MdxDocument } from '@/components/mdx-editor/mdx-document'
+import { createDefaultPptxDeck, serializePptxDeck } from '@/components/pptx-editor/pptx-deck'
+import { PptxDocument } from '@/components/pptx-editor/pptx-document'
 import { SettingsDialog } from '@/components/settings-dialog'
 import { TrashView } from '@/components/trash-view'
 import { Button } from '@/components/ui/button'
@@ -167,7 +169,8 @@ export default function Dashboard(): JSX.Element {
         : b.updatedAt - a.updatedAt
     )
   const selected = visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
-  const isMdx = !!selected?.fileName
+  const isPptx = !!selected?.fileName?.toLowerCase().endsWith('.pptx')
+  const isMdx = !!selected?.fileName && !isPptx
   const selectedFolder = folderOptions.find(({ id }) => id === selected?.folder)
 
   const scheduleDiskSave = useCallback(
@@ -438,17 +441,20 @@ export default function Dashboard(): JSX.Element {
     if (
       notes.some(
         (note) =>
-          note.folder === folder.id && note.fileName?.toLowerCase() === fileName.toLowerCase()
+          !note.trashed &&
+          note.folder === folder.id &&
+          note.fileName?.toLowerCase() === fileName.toLowerCase()
       )
     ) {
       setFolderError('A file with this name already exists in this folder.')
       return
     }
+    const isPresentation = fileName.toLowerCase().endsWith('.pptx')
     const note: Note = {
       id: crypto.randomUUID(),
       title: fileName,
       fileName,
-      body: '',
+      body: isPresentation ? serializePptxDeck(createDefaultPptxDeck(fileName)) : '',
       folder: folder.id,
       tags: [],
       updatedAt: currentTimestamp()
@@ -566,7 +572,7 @@ export default function Dashboard(): JSX.Element {
                 aria-hidden="true"
               />
             )}
-            {makingFile ? 'New MDX file' : folderBeingRenamed ? 'Rename folder' : 'Create folder'}
+            {makingFile ? 'New file' : folderBeingRenamed ? 'Rename folder' : 'Create folder'}
           </DialogTitle>
           <form
             key={
@@ -588,7 +594,7 @@ export default function Dashboard(): JSX.Element {
               <Input
                 id="folder-name"
                 name="name"
-                placeholder={makingFile ? 'example.mdx' : undefined}
+                placeholder={makingFile ? 'example.mdx or deck.pptx' : undefined}
                 defaultValue={folderBeingRenamed?.title}
                 required
                 aria-invalid={!!folderError}
@@ -791,7 +797,7 @@ export default function Dashboard(): JSX.Element {
 
             <section
               className="vault-editor"
-              data-mdx={isMdx || undefined}
+              data-mdx={isMdx || isPptx || undefined}
               aria-label="Note editor"
             >
               {selected ? (
@@ -895,7 +901,18 @@ export default function Dashboard(): JSX.Element {
                     </div>
                   </div>
                   <div className="vault-paper-scroll" key={selected.id}>
-                    {isMdx ? (
+                    {isPptx ? (
+                      <PptxDocument
+                        noteId={selected.id}
+                        fileName={selected.fileName ?? 'Presentation.pptx'}
+                        heading={documentHeading}
+                        value={selected.body}
+                        readOnly={selected.trashed}
+                        onChange={(body) =>
+                          updateNote(selected.id, { body, updatedAt: Date.now() })
+                        }
+                      />
+                    ) : isMdx ? (
                       <MdxDocument
                         heading={documentHeading}
                         value={selected.body}

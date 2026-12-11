@@ -7,6 +7,7 @@ const api = {
     getConfig: () => ipcRenderer.invoke('vault:get-config'),
     pickFolder: () => ipcRenderer.invoke('vault:pick-folder'),
     openFolder: (targetPath?: string) => ipcRenderer.invoke('vault:open-folder', targetPath),
+    openNoteFile: (noteId: string) => ipcRenderer.invoke('vault:open-note-file', noteId),
     load: () => ipcRenderer.invoke('vault:load'),
     save: (payload: { notes: unknown[]; folders: unknown[]; vaultName?: string }) =>
       ipcRenderer.invoke('vault:save', payload),

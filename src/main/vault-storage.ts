@@ -1,6 +1,7 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { dirname, join, normalize } from 'path'
+import PptxGenJS from 'pptxgenjs'
 
 export interface VaultNoteRecord {
   id: string
@@ -162,6 +163,321 @@ async function readStoredVault(vaultPath: string): Promise<StoredVault | null> {
   return data
 }
 
+const pptxThemes: Record<string, { bg: string; fg: string; muted: string; accent: string }> = {
+  light: { bg: 'FFFFFF', fg: '1F2328', muted: '57606A', accent: '694476' },
+  dark: { bg: '1C1E26', fg: 'F1F3F9', muted: 'A6ADBB', accent: 'C084FC' },
+  royal: { bg: '0F2544', fg: 'F8FAFC', muted: 'B6C6DE', accent: '60A5FA' },
+  warm: { bg: 'FFFCF5', fg: '2D2830', muted: '6D626C', accent: '936319' },
+  emerald: { bg: '0D2B24', fg: 'ECFDF5', muted: 'A7F3D0', accent: '34D399' },
+  slate: { bg: 'F8FAFC', fg: '0F172A', muted: '475569', accent: '2563EB' }
+}
+
+async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<Buffer> {
+  const pres = new PptxGenJS()
+  pres.layout = 'LAYOUT_16x9'
+
+  let deck: {
+    theme?: string
+    showSlideNumbers?: boolean
+    footerText?: string
+    slides?: Array<{
+      layout?: string
+      title?: string
+      subtitle?: string
+      body?: string
+      rightBody?: string
+      leftHeading?: string
+      rightHeading?: string
+      imageUrl?: string
+      tableData?: string[][]
+      theme?: string
+      bgColor?: string
+      hidden?: boolean
+      align?: 'left' | 'center' | 'right'
+      fontSize?: 'sm' | 'md' | 'lg'
+      notes?: string
+    }>
+  } = {}
+
+  try {
+    deck = JSON.parse(rawBody) as typeof deck
+  } catch {
+    deck = {
+      theme: 'light',
+      slides: [{ layout: 'title', title: fallbackTitle, subtitle: 'Created in NoteVault' }]
+    }
+  }
+
+  const defaultPalette = pptxThemes[deck.theme ?? 'light'] ?? pptxThemes.light
+  const showSlideNumbers = deck.showSlideNumbers ?? true
+  const slides =
+    Array.isArray(deck.slides) && deck.slides.length > 0
+      ? deck.slides
+      : [{ layout: 'title', title: fallbackTitle, subtitle: 'Created in NoteVault' }]
+
+  for (let idx = 0; idx < slides.length; idx++) {
+    const item = slides[idx]
+    const palette = (item.theme && pptxThemes[item.theme]) || defaultPalette
+    const slide = pres.addSlide()
+    const bgHex = item.bgColor?.trim().replace(/^#/, '')
+    slide.background = {
+      color: bgHex && /^[0-9a-f]{6}$/i.test(bgHex) ? bgHex : palette.bg
+    }
+    if (item.hidden) slide.hidden = true
+    const titleText = (item.title ?? '').trim() || 'Untitled Slide'
+    const align = item.align ?? 'left'
+    const bodyFontSize = item.fontSize === 'sm' ? 15 : item.fontSize === 'lg' ? 23 : 19
+
+    if (item.layout === 'title' || item.layout === 'section') {
+      const barX = align === 'center' ? 6.1 : align === 'right' ? 11.4 : 0.8
+      slide.addShape(pres.ShapeType.rect, {
+        x: barX,
+        y: 2.05,
+        w: 1.1,
+        h: 0.08,
+        fill: { color: palette.accent }
+      })
+      slide.addText(titleText, {
+        x: 0.8,
+        y: 2.25,
+        w: 11.7,
+        h: 1.2,
+        fontSize: item.layout === 'section' ? 36 : 40,
+        bold: true,
+        align,
+        color: palette.fg,
+        fontFace: 'Segoe UI'
+      })
+      if (item.subtitle?.trim()) {
+        slide.addText(item.subtitle.trim(), {
+          x: 0.8,
+          y: 3.55,
+          w: 11.7,
+          h: 0.8,
+          fontSize: 20,
+          align,
+          color: palette.muted,
+          fontFace: 'Segoe UI'
+        })
+      }
+    } else if (item.layout === 'two-column') {
+      slide.addText(titleText, {
+        x: 0.7,
+        y: 0.45,
+        w: 11.9,
+        h: 0.75,
+        fontSize: 28,
+        bold: true,
+        align,
+        color: palette.fg,
+        fontFace: 'Segoe UI'
+      })
+      slide.addShape(pres.ShapeType.rect, {
+        x: 0.7,
+        y: 1.25,
+        w: 11.9,
+        h: 0.03,
+        fill: { color: palette.accent }
+      })
+      let bodyY = 1.5
+      if (item.leftHeading?.trim() || item.rightHeading?.trim()) {
+        slide.addText(item.leftHeading?.trim() ?? '', {
+          x: 0.7,
+          y: 1.45,
+          w: 5.7,
+          h: 0.45,
+          fontSize: 18,
+          bold: true,
+          color: palette.accent,
+          fontFace: 'Segoe UI'
+        })
+        slide.addText(item.rightHeading?.trim() ?? '', {
+          x: 6.9,
+          y: 1.45,
+          w: 5.7,
+          h: 0.45,
+          fontSize: 18,
+          bold: true,
+          color: palette.accent,
+          fontFace: 'Segoe UI'
+        })
+        bodyY = 1.95
+      }
+      slide.addText(item.body ?? '', {
+        x: 0.7,
+        y: bodyY,
+        w: 5.7,
+        h: 4.8,
+        fontSize: bodyFontSize,
+        align,
+        color: palette.fg,
+        valign: 'top',
+        fontFace: 'Segoe UI'
+      })
+      slide.addText(item.rightBody ?? '', {
+        x: 6.9,
+        y: bodyY,
+        w: 5.7,
+        h: 4.8,
+        fontSize: bodyFontSize,
+        align,
+        color: palette.fg,
+        valign: 'top',
+        fontFace: 'Segoe UI'
+      })
+    } else if (item.layout === 'image') {
+      slide.addText(titleText, {
+        x: 0.7,
+        y: 0.45,
+        w: 11.9,
+        h: 0.75,
+        fontSize: 28,
+        bold: true,
+        align,
+        color: palette.fg,
+        fontFace: 'Segoe UI'
+      })
+      slide.addShape(pres.ShapeType.rect, {
+        x: 0.7,
+        y: 1.25,
+        w: 11.9,
+        h: 0.03,
+        fill: { color: palette.accent }
+      })
+      slide.addText(item.body ?? '', {
+        x: 0.7,
+        y: 1.5,
+        w: 5.7,
+        h: 5.2,
+        fontSize: bodyFontSize,
+        align,
+        color: palette.fg,
+        valign: 'top',
+        fontFace: 'Segoe UI'
+      })
+      const img = item.imageUrl?.trim()
+      if (img) {
+        try {
+          if (img.startsWith('data:image/')) {
+            slide.addImage({ data: img, x: 6.8, y: 1.5, w: 5.8, h: 4.8 })
+          } else if (/^https?:\/\//i.test(img)) {
+            slide.addImage({ path: img, x: 6.8, y: 1.5, w: 5.8, h: 4.8 })
+          }
+        } catch {
+          // Ignore invalid image URLs during .pptx export.
+        }
+      }
+    } else if (item.layout === 'table') {
+      slide.addText(titleText, {
+        x: 0.7,
+        y: 0.45,
+        w: 11.9,
+        h: 0.75,
+        fontSize: 28,
+        bold: true,
+        align,
+        color: palette.fg,
+        fontFace: 'Segoe UI'
+      })
+      slide.addShape(pres.ShapeType.rect, {
+        x: 0.7,
+        y: 1.25,
+        w: 11.9,
+        h: 0.03,
+        fill: { color: palette.accent }
+      })
+      const rows = (
+        Array.isArray(item.tableData) && item.tableData.length > 0
+          ? item.tableData
+          : [
+              ['Column 1', 'Column 2'],
+              ['Value 1', 'Value 2']
+            ]
+      ).map((row, rowIndex) =>
+        row.map((cell) => ({
+          text: String(cell ?? ''),
+          options: {
+            bold: rowIndex === 0,
+            color: rowIndex === 0 ? 'FFFFFF' : palette.fg,
+            fill: { color: rowIndex === 0 ? palette.accent : palette.bg },
+            fontFace: 'Segoe UI',
+            fontSize: 14
+          }
+        }))
+      )
+      slide.addTable(rows, {
+        x: 0.7,
+        y: 1.55,
+        w: 11.9,
+        border: { type: 'solid', pt: 1, color: palette.muted }
+      })
+    } else {
+      slide.addText(titleText, {
+        x: 0.7,
+        y: 0.45,
+        w: 11.9,
+        h: 0.75,
+        fontSize: 28,
+        bold: true,
+        align,
+        color: palette.fg,
+        fontFace: 'Segoe UI'
+      })
+      slide.addShape(pres.ShapeType.rect, {
+        x: 0.7,
+        y: 1.25,
+        w: 11.9,
+        h: 0.03,
+        fill: { color: palette.accent }
+      })
+      slide.addText(item.body ?? '', {
+        x: 0.7,
+        y: 1.5,
+        w: 11.9,
+        h: 5.2,
+        fontSize: bodyFontSize,
+        align,
+        color: palette.fg,
+        valign: 'top',
+        fontFace: 'Segoe UI'
+      })
+    }
+
+    if (deck.footerText?.trim()) {
+      slide.addText(deck.footerText.trim(), {
+        x: 0.7,
+        y: 6.95,
+        w: 10.5,
+        h: 0.35,
+        fontSize: 10,
+        align: 'left',
+        color: palette.muted,
+        fontFace: 'Segoe UI'
+      })
+    }
+
+    if (showSlideNumbers) {
+      slide.addText(`${idx + 1}`, {
+        x: 12.1,
+        y: 6.95,
+        w: 0.6,
+        h: 0.35,
+        fontSize: 10,
+        align: 'right',
+        color: palette.muted,
+        fontFace: 'Segoe UI'
+      })
+    }
+
+    if (item.notes?.trim()) {
+      slide.addNotes(item.notes.trim())
+    }
+  }
+
+  const out = await pres.write({ outputType: 'nodebuffer' })
+  return Buffer.isBuffer(out) ? out : Buffer.from(out as ArrayBuffer)
+}
+
 async function syncNoteFilesToDisk(
   vaultPath: string,
   notes: VaultNoteRecord[],
@@ -174,8 +490,11 @@ async function syncNoteFilesToDisk(
 
   for (const note of notes) {
     const dirSegments = note.trashed ? ['.trash'] : getFolderSegments(note.folder, foldersById)
-    const rawBase = note.fileName ? note.fileName.replace(/\.mdx$/i, '') : note.title || 'Untitled'
-    const ext = note.fileName ? '.mdx' : '.md'
+    const isPptx = !!note.fileName?.toLowerCase().endsWith('.pptx')
+    const rawBase = note.fileName
+      ? note.fileName.replace(/\.(?:mdx|pptx)$/i, '')
+      : note.title || 'Untitled'
+    const ext = isPptx ? '.pptx' : note.fileName ? '.mdx' : '.md'
     const safeBase = sanitizeSegment(rawBase, 'Untitled')
 
     let candidateRel = join(...dirSegments, `${safeBase}${ext}`)
@@ -190,12 +509,17 @@ async function syncNoteFilesToDisk(
     await ensureDir(dirname(fullPath))
     const noteTitle = (note.title ?? '').trim()
     const noteBody = note.body ?? ''
-    const content = note.fileName
-      ? noteBody
-      : noteTitle
-        ? `# ${noteTitle}\n\n${noteBody}`
-        : noteBody
-    await writeFile(fullPath, content, 'utf-8')
+    if (isPptx) {
+      const buffer = await buildPptxBuffer(noteBody, safeBase)
+      await writeFile(fullPath, buffer)
+    } else {
+      const content = note.fileName
+        ? noteBody
+        : noteTitle
+          ? `# ${noteTitle}\n\n${noteBody}`
+          : noteBody
+      await writeFile(fullPath, content, 'utf-8')
+    }
   }
 
   for (const prevRel of previousFiles) {
@@ -257,6 +581,16 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
     const dir = targetPath?.trim() || config.vaultPath
     await ensureDir(dir)
     return shell.openPath(dir)
+  })
+
+  ipcMain.handle('vault:open-note-file', async (_event, noteId: string) => {
+    const config = await getVaultConfig()
+    const stored = await readStoredVault(config.vaultPath)
+    if (!stored) return ''
+    const index = stored.notes.findIndex((n) => n.id === noteId)
+    const rel = index >= 0 ? stored.exportedFiles?.[index] : undefined
+    if (!rel) return shell.openPath(config.vaultPath)
+    return shell.openPath(join(config.vaultPath, rel))
   })
 
   ipcMain.handle('vault:load', async () => {

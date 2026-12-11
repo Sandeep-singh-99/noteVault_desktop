@@ -55,13 +55,17 @@ export interface Note {
 export const storageKey = 'notevault.notes'
 export const foldersStorageKey = 'notevault.folders'
 
-export function mdxFileName(value: string): string | undefined {
-  const name = value
-    .trim()
-    .replace(/(?:\.mdx)+$/i, '')
-    .trim()
+export function mdxFileName(
+  value: string,
+  defaultExt: '.mdx' | '.pptx' = '.mdx'
+): string | undefined {
+  const trimmed = value.trim()
+  const hasPptx = /\.pptx$/i.test(trimmed)
+  const hasMdx = /\.mdx$/i.test(trimmed)
+  const ext = hasPptx ? '.pptx' : hasMdx ? '.mdx' : defaultExt
+  const name = trimmed.replace(/(?:\.(?:mdx|pptx))+$/i, '').trim()
   if (!name || /[\\/:*?"<>|]/.test(name)) return undefined
-  return `${name}.mdx`
+  return `${name}${ext}`
 }
 
 export function isTrashExpired(trashedAt?: number, now = Date.now()): boolean {

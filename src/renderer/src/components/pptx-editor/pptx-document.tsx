@@ -1,0 +1,609 @@
+import { useEffect, useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
+import { ExternalLink, ImagePlus, Play, Presentation, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  createSlide,
+  defaultTableData,
+  parsePptxDeck,
+  serializePptxDeck,
+  slideThemes,
+  type PptxDeck,
+  type PptxSlide,
+  type SlideLayout,
+  type SlideTheme
+} from './pptx-deck'
+import { PptxPresenter } from './pptx-presenter'
+import { PptxRibbon } from './pptx-ribbon'
+import { PptxSlideRail } from './pptx-slide-rail'
+
+interface PptxDocumentProps {
+  noteId: string
+  fileName: string
+  heading: ReactNode
+  value: string
+  readOnly?: boolean
+  onChange: (value: string) => void
+}
+
+function slideThemeStyle(theme: SlideTheme, bgOverride?: string): CSSProperties {
+  const palette = slideThemes[theme]
+  return {
+    '--slide-bg': bgOverride || palette.bg,
+    '--slide-fg': palette.fg,
+    '--slide-muted': palette.muted,
+    '--slide-accent': palette.accent,
+    '--slide-card': palette.cardBg,
+    '--slide-border': palette.border
+  } as CSSProperties
+}
+
+export function PptxDocument({
+  noteId,
+  fileName,
+  heading,
+  value,
+  readOnly,
+  onChange
+}: PptxDocumentProps): JSX.Element {
+  const deck = useMemo(() => parsePptxDeck(value, fileName), [value, fileName])
+  const [activeSlideId, setActiveSlideId] = useState<string>(deck.slides[0]?.id ?? '')
+  const [gridView, setGridView] = useState(false)
+  const [showNotes, setShowNotes] = useState(true)
+  const [presenting, setPresenting] = useState(false)
+  const [canvasZoom, setCanvasZoom] = useState(1)
+  const [history, setHistory] = useState<{ past: string[]; future: string[] }>({
+    past: [],
+    future: []
+  })
+
+  const activeIndex = Math.max(
+    0,
+    deck.slides.findIndex((slide) => slide.id === activeSlideId)
+  )
+  const activeSlide = deck.slides[activeIndex] ?? deck.slides[0]
+  const showNumbers = deck.showSlideNumbers ?? true
+
+  function commitDeck(nextDeck: PptxDeck): void {
+    if (readOnly) return
+    const serialized = serializePptxDeck(nextDeck)
+    if (serialized === value) return
+    setHistory((prev) => ({
+      past: [...prev.past.slice(-39), value],
+      future: []
+    }))
+    onChange(serialized)
+  }
+
+  function handleUndo(): void {
+    if (readOnly || history.past.length === 0) return
+    const previous = history.past[history.past.length - 1]
+    setHistory((prev) => ({
+      past: prev.past.slice(0, -1),
+      future: [value, ...prev.future.slice(0, 39)]
+    }))
+    onChange(previous)
+  }
+
+  function handleRedo(): void {
+    if (readOnly || history.future.length === 0) return
+    const next = history.future[0]
+    setHistory((prev) => ({
+      past: [...prev.past.slice(-39), value],
+      future: prev.future.slice(1)
+    }))
+    onChange(next)
+  }
+
+  useEffect(() => {
+    if (readOnly || presenting) return
+    function onKeyDown(event: KeyboardEvent): void {
+      if (!(event.ctrlKey || event.metaKey)) return
+      const key = event.key.toLowerCase()
+      if (key === 'z' && !event.shiftKey && history.past.length > 0) {
+        const activeTag = document.activeElement?.tagName
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return
+        event.preventDefault()
+        handleUndo()
+      } else if ((key === 'y' || (key === 'z' && event.shiftKey)) && history.future.length > 0) {
+        const activeTag = document.activeElement?.tagName
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return
+        event.preventDefault()
+        handleRedo()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  function updateDeck(patch: Partial<PptxDeck>): void {
+    commitDeck({ ...deck, ...patch })
+  }
+
+  function updateSlide(patch: Partial<PptxSlide>): void {
+    if (!activeSlide || readOnly) return
+    commitDeck({
+      ...deck,
+      slides: deck.slides.map((slide) =>
+        slide.id === activeSlide.id ? { ...slide, ...patch } : slide
+      )
+    })
+  }
+
+  function addSlide(layout: SlideLayout): void {
+    if (readOnly) return
+    const next = createSlide(
+      layout,
+      layout === 'title' ? 'New Title' : layout === 'section' ? 'Section Title' : 'Slide Title'
+    )
+    const slides = [...deck.slides]
+    slides.splice(activeIndex + 1, 0, next)
+    commitDeck({ ...deck, slides })
+    setActiveSlideId(next.id)
+    setGridView(false)
+  }
+
+  function switchLayout(layout: SlideLayout): void {
+    if (!activeSlide || readOnly) return
+    updateSlide({
+      layout,
+      subtitle:
+        (layout === 'title' || layout === 'section') && activeSlide.subtitle === undefined
+          ? 'Subtitle'
+          : activeSlide.subtitle,
+      leftHeading:
+        layout === 'two-column' && activeSlide.leftHeading === undefined
+          ? 'Column A'
+          : activeSlide.leftHeading,
+      rightHeading:
+        layout === 'two-column' && activeSlide.rightHeading === undefined
+          ? 'Column B'
+          : activeSlide.rightHeading,
+      rightBody:
+        layout === 'two-column' && activeSlide.rightBody === undefined
+          ? '• Supporting detail'
+          : activeSlide.rightBody,
+      tableData:
+        layout === 'table' && (!activeSlide.tableData || activeSlide.tableData.length === 0)
+          ? defaultTableData()
+          : activeSlide.tableData
+    })
+  }
+
+  function handleTableAction(action: 'add-row' | 'remove-row' | 'add-col' | 'remove-col'): void {
+    if (!activeSlide || readOnly) return
+    const current =
+      activeSlide.tableData && activeSlide.tableData.length > 0
+        ? activeSlide.tableData.map((r) => [...r])
+        : defaultTableData()
+    const colCount = current[0]?.length || 2
+    if (action === 'add-row') {
+      current.push(Array.from({ length: colCount }, () => ''))
+    } else if (action === 'remove-row' && current.length > 2) {
+      current.pop()
+    } else if (action === 'add-col') {
+      current.forEach((row, idx) => row.push(idx === 0 ? `Col ${colCount + 1}` : ''))
+    } else if (action === 'remove-col' && colCount > 2) {
+      current.forEach((row) => row.pop())
+    }
+    updateSlide({ tableData: current })
+  }
+
+  function updateTableCell(rowIdx: number, colIdx: number, cellValue: string): void {
+    if (!activeSlide || readOnly) return
+    const current = (activeSlide.tableData ?? defaultTableData()).map((r) => [...r])
+    if (!current[rowIdx]) return
+    current[rowIdx][colIdx] = cellValue
+    updateSlide({ tableData: current })
+  }
+
+  function duplicateSlide(index: number): void {
+    if (readOnly) return
+    const source = deck.slides[index]
+    if (!source) return
+    const copy: PptxSlide = { ...source, id: crypto.randomUUID() }
+    const slides = [...deck.slides]
+    slides.splice(index + 1, 0, copy)
+    commitDeck({ ...deck, slides })
+    setActiveSlideId(copy.id)
+  }
+
+  function removeSlide(index: number): void {
+    if (readOnly || deck.slides.length <= 1) return
+    const slides = deck.slides.filter((_, idx) => idx !== index)
+    commitDeck({ ...deck, slides })
+    const nextActive = slides[Math.min(index, slides.length - 1)]
+    if (nextActive) setActiveSlideId(nextActive.id)
+  }
+
+  function moveSlide(index: number, delta: -1 | 1): void {
+    if (readOnly) return
+    const target = index + delta
+    if (target < 0 || target >= deck.slides.length) return
+    const slides = [...deck.slides]
+    const [moved] = slides.splice(index, 1)
+    slides.splice(target, 0, moved)
+    commitDeck({ ...deck, slides })
+  }
+
+  function reorderSlide(fromIndex: number, toIndex: number): void {
+    if (
+      readOnly ||
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= deck.slides.length ||
+      toIndex >= deck.slides.length
+    ) {
+      return
+    }
+    const slides = [...deck.slides]
+    const [moved] = slides.splice(fromIndex, 1)
+    slides.splice(toIndex, 0, moved)
+    commitDeck({ ...deck, slides })
+  }
+
+  function insertListItem(kind: 'bullet' | 'number'): void {
+    if (!activeSlide || readOnly) return
+    const current = activeSlide.body
+    const lines = current ? current.split('\n').length : 0
+    const marker = kind === 'bullet' ? '• ' : `${lines + 1}. `
+    const prefix = current && !current.endsWith('\n') ? `\n${marker}` : marker
+    updateSlide({ body: `${current}${prefix}` })
+  }
+
+  const bodySizeClass =
+    activeSlide?.fontSize === 'sm'
+      ? 'vault-pptx-size-sm'
+      : activeSlide?.fontSize === 'lg'
+        ? 'vault-pptx-size-lg'
+        : 'vault-pptx-size-md'
+
+  return (
+    <article className="vault-pptx-document">
+      <header className="vault-pptx-header">
+        <div className="vault-mdx-identity">
+          <span className="vault-mdx-file-icon">
+            <Presentation size={22} aria-hidden="true" />
+          </span>
+          <div className="vault-mdx-heading">{heading}</div>
+        </div>
+
+        <div className="vault-pptx-header-cta">
+          {window.api?.vault?.openNoteFile && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              title="Open .pptx file in PowerPoint"
+              onClick={() => void window.api.vault.openNoteFile(noteId)}
+            >
+              <ExternalLink size={14} aria-hidden="true" />
+              Open .pptx
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            className="vault-create gap-1.5"
+            onClick={() => setPresenting(true)}
+          >
+            <Play size={14} aria-hidden="true" />
+            Present
+          </Button>
+        </div>
+      </header>
+
+      <PptxRibbon
+        deck={deck}
+        activeSlide={activeSlide}
+        activeIndex={activeIndex}
+        readOnly={readOnly}
+        gridView={gridView}
+        showNotes={showNotes}
+        canUndo={history.past.length > 0}
+        canRedo={history.future.length > 0}
+        canvasZoom={canvasZoom}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onCanvasZoomChange={setCanvasZoom}
+        onToggleGrid={() => setGridView((v) => !v)}
+        onToggleNotes={() => setShowNotes((v) => !v)}
+        onAddSlide={addSlide}
+        onSwitchLayout={switchLayout}
+        onDuplicateSlide={duplicateSlide}
+        onDeleteSlide={removeSlide}
+        onUpdateSlide={updateSlide}
+        onUpdateDeck={updateDeck}
+        onInsertListItem={insertListItem}
+        onTableAction={handleTableAction}
+        onStartPresent={(fromStart) => {
+          if (fromStart && deck.slides[0]) setActiveSlideId(deck.slides[0].id)
+          setPresenting(true)
+        }}
+      />
+
+      {gridView ? (
+        <PptxSlideRail
+          slides={deck.slides}
+          theme={deck.theme}
+          activeSlideId={activeSlide?.id ?? ''}
+          gridView={true}
+          readOnly={readOnly}
+          onSelectSlide={(id) => {
+            setActiveSlideId(id)
+            setGridView(false)
+          }}
+          onMoveSlide={moveSlide}
+          onReorderSlide={reorderSlide}
+          onDuplicateSlide={duplicateSlide}
+          onDeleteSlide={removeSlide}
+        />
+      ) : (
+        <div className="vault-pptx-workspace">
+          <PptxSlideRail
+            slides={deck.slides}
+            theme={deck.theme}
+            activeSlideId={activeSlide?.id ?? ''}
+            gridView={false}
+            readOnly={readOnly}
+            onSelectSlide={setActiveSlideId}
+            onMoveSlide={moveSlide}
+            onReorderSlide={reorderSlide}
+            onDuplicateSlide={duplicateSlide}
+            onDeleteSlide={removeSlide}
+          />
+
+          <div className="vault-pptx-stage-col">
+            {activeSlide && (
+              <>
+                <div className="vault-pptx-stage-scroll">
+                  <div
+                    className={`vault-pptx-stage ${bodySizeClass}`}
+                    style={{
+                      ...slideThemeStyle(activeSlide.theme ?? deck.theme, activeSlide.bgColor),
+                      textAlign: activeSlide.align ?? 'left',
+                      zoom: canvasZoom
+                    }}
+                    data-layout={activeSlide.layout}
+                    data-hidden={activeSlide.hidden || undefined}
+                  >
+                    {activeSlide.layout === 'title' || activeSlide.layout === 'section' ? (
+                      <div
+                        className="vault-pptx-title-layout"
+                        style={{
+                          alignItems:
+                            activeSlide.align === 'center'
+                              ? 'center'
+                              : activeSlide.align === 'right'
+                                ? 'flex-end'
+                                : 'flex-start'
+                        }}
+                      >
+                        <span className="vault-pptx-accent-bar" aria-hidden="true" />
+                        <input
+                          type="text"
+                          className="vault-pptx-input-hero"
+                          style={{ textAlign: activeSlide.align ?? 'left' }}
+                          aria-label="Slide title"
+                          placeholder={
+                            activeSlide.layout === 'section'
+                              ? 'Section Title'
+                              : 'Presentation Title'
+                          }
+                          value={activeSlide.title}
+                          readOnly={readOnly}
+                          onChange={(e) => updateSlide({ title: e.target.value })}
+                        />
+                        <input
+                          type="text"
+                          className="vault-pptx-input-subtitle"
+                          style={{ textAlign: activeSlide.align ?? 'left' }}
+                          aria-label="Slide subtitle"
+                          placeholder="Click to add subtitle"
+                          value={activeSlide.subtitle ?? ''}
+                          readOnly={readOnly}
+                          onChange={(e) => updateSlide({ subtitle: e.target.value })}
+                        />
+                      </div>
+                    ) : (
+                      <div className="vault-pptx-content-layout">
+                        <input
+                          type="text"
+                          className="vault-pptx-input-heading"
+                          style={{ textAlign: activeSlide.align ?? 'left' }}
+                          aria-label="Slide title"
+                          placeholder="Slide Title"
+                          value={activeSlide.title}
+                          readOnly={readOnly}
+                          onChange={(e) => updateSlide({ title: e.target.value })}
+                        />
+                        <div className="vault-pptx-divider" aria-hidden="true" />
+                        {activeSlide.layout === 'two-column' ? (
+                          <div className="vault-pptx-columns">
+                            <div className="vault-pptx-col-pane">
+                              <input
+                                type="text"
+                                className="vault-pptx-col-heading"
+                                aria-label="Left column heading"
+                                placeholder="Column A"
+                                value={activeSlide.leftHeading ?? ''}
+                                readOnly={readOnly}
+                                onChange={(e) => updateSlide({ leftHeading: e.target.value })}
+                              />
+                              <textarea
+                                className="vault-pptx-input-body"
+                                style={{
+                                  textAlign: activeSlide.align ?? 'left',
+                                  fontWeight: activeSlide.bold ? 650 : undefined
+                                }}
+                                aria-label="Left column content"
+                                placeholder="Left column content…"
+                                value={activeSlide.body}
+                                readOnly={readOnly}
+                                onChange={(e) => updateSlide({ body: e.target.value })}
+                              />
+                            </div>
+                            <div className="vault-pptx-col-pane">
+                              <input
+                                type="text"
+                                className="vault-pptx-col-heading"
+                                aria-label="Right column heading"
+                                placeholder="Column B"
+                                value={activeSlide.rightHeading ?? ''}
+                                readOnly={readOnly}
+                                onChange={(e) => updateSlide({ rightHeading: e.target.value })}
+                              />
+                              <textarea
+                                className="vault-pptx-input-body"
+                                style={{
+                                  textAlign: activeSlide.align ?? 'left',
+                                  fontWeight: activeSlide.bold ? 650 : undefined
+                                }}
+                                aria-label="Right column content"
+                                placeholder="Right column content…"
+                                value={activeSlide.rightBody ?? ''}
+                                readOnly={readOnly}
+                                onChange={(e) => updateSlide({ rightBody: e.target.value })}
+                              />
+                            </div>
+                          </div>
+                        ) : activeSlide.layout === 'image' ? (
+                          <div className="vault-pptx-columns">
+                            <textarea
+                              className="vault-pptx-input-body"
+                              style={{
+                                textAlign: activeSlide.align ?? 'left',
+                                fontWeight: activeSlide.bold ? 650 : undefined
+                              }}
+                              aria-label="Slide body"
+                              placeholder="Add slide text or captions…"
+                              value={activeSlide.body}
+                              readOnly={readOnly}
+                              onChange={(e) => updateSlide({ body: e.target.value })}
+                            />
+                            <div className="vault-pptx-image-box">
+                              {activeSlide.imageUrl ? (
+                                <>
+                                  <img
+                                    src={activeSlide.imageUrl}
+                                    alt={activeSlide.title || 'Slide visual'}
+                                  />
+                                  {!readOnly && (
+                                    <button
+                                      type="button"
+                                      className="vault-pptx-image-clear"
+                                      aria-label="Remove image"
+                                      onClick={() => updateSlide({ imageUrl: undefined })}
+                                    >
+                                      <X size={13} />
+                                    </button>
+                                  )}
+                                </>
+                              ) : (
+                                <div className="vault-pptx-image-empty">
+                                  <ImagePlus size={24} aria-hidden="true" />
+                                  <input
+                                    type="url"
+                                    aria-label="Image URL"
+                                    placeholder="Paste image URL or use Insert tab"
+                                    readOnly={readOnly}
+                                    onBlur={(e) => {
+                                      const url = e.target.value.trim()
+                                      if (url) updateSlide({ imageUrl: url })
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ) : activeSlide.layout === 'table' ? (
+                          <div className="vault-pptx-table-wrap">
+                            <table className="vault-pptx-table">
+                              <tbody>
+                                {(activeSlide.tableData ?? defaultTableData()).map(
+                                  (row, rowIdx) => (
+                                    <tr key={rowIdx}>
+                                      {row.map((cell, colIdx) => (
+                                        <td key={colIdx} data-header={rowIdx === 0 || undefined}>
+                                          <input
+                                            type="text"
+                                            value={cell}
+                                            readOnly={readOnly}
+                                            aria-label={`Row ${rowIdx + 1} Column ${colIdx + 1}`}
+                                            onChange={(e) =>
+                                              updateTableCell(rowIdx, colIdx, e.target.value)
+                                            }
+                                          />
+                                        </td>
+                                      ))}
+                                    </tr>
+                                  )
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <textarea
+                            className="vault-pptx-input-body"
+                            style={{
+                              textAlign: activeSlide.align ?? 'left',
+                              fontWeight: activeSlide.bold ? 650 : undefined
+                            }}
+                            aria-label="Slide body"
+                            placeholder="Click to add slide points…"
+                            value={activeSlide.body}
+                            readOnly={readOnly}
+                            onChange={(e) => updateSlide({ body: e.target.value })}
+                          />
+                        )}
+                      </div>
+                    )}
+                    {deck.footerText?.trim() && (
+                      <span className="vault-pptx-slide-footer">{deck.footerText.trim()}</span>
+                    )}
+                    {showNumbers && (
+                      <span className="vault-pptx-slide-number" aria-hidden="true">
+                        {activeIndex + 1}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {showNotes && (
+                  <div className="vault-pptx-notes">
+                    <label htmlFor={`notes-${activeSlide.id}`}>Speaker notes</label>
+                    <textarea
+                      id={`notes-${activeSlide.id}`}
+                      rows={2}
+                      placeholder="Add speaker notes for this slide…"
+                      value={activeSlide.notes ?? ''}
+                      readOnly={readOnly}
+                      onChange={(e) => updateSlide({ notes: e.target.value })}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {presenting && (
+        <PptxPresenter
+          slides={deck.slides}
+          activeIndex={activeIndex}
+          theme={deck.theme}
+          transition={deck.transition ?? 'fade'}
+          showNumbers={showNumbers}
+          footerText={deck.footerText}
+          onChangeIndex={(idx) => {
+            const target = deck.slides[idx]
+            if (target) setActiveSlideId(target.id)
+          }}
+          onClose={() => setPresenting(false)}
+        />
+      )}
+    </article>
+  )
+}

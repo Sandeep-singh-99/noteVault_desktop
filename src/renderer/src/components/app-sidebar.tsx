@@ -7,6 +7,7 @@ import {
   FolderIcon,
   LibraryBig,
   NotebookPen,
+  Presentation,
   Settings,
   Star,
   Tags,
@@ -201,7 +202,11 @@ export function AppSidebar({
                         tooltip={title}
                         onClick={() => onOpenNote(note)}
                       >
-                        <FileText aria-hidden="true" />
+                        {note.fileName?.toLowerCase().endsWith('.pptx') ? (
+                          <Presentation aria-hidden="true" />
+                        ) : (
+                          <FileText aria-hidden="true" />
+                        )}
                         <span>{title}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>

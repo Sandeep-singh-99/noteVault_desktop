@@ -34,6 +34,7 @@ export interface NoteVaultAPI {
     getConfig: () => Promise<VaultConfigDTO>
     pickFolder: () => Promise<string | null>
     openFolder: (targetPath?: string) => Promise<string>
+    openNoteFile: (noteId: string) => Promise<string>
     load: () => Promise<VaultLoadResult>
     save: (payload: {
       notes: unknown[]

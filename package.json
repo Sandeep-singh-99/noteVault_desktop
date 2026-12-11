@@ -32,6 +32,7 @@
     "highlight.js": "^11.12.0",
     "lucide-react": "^1.90.0",
     "mermaid": "^12.4.1",
+    "pptxgenjs": "^4.0.1",
     "react-resizable-panels": "^4.27.2",
     "react-router-dom": "^7.18.7",
     "shadcn": "^4.24.1",

@@ -7,6 +7,190 @@ import { tableHtml } from './markdown-table'
 const escape = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+const mdHtml = (markdown: string): string => micromark(markdown, { allowDangerousHtml: true })
+
+const dropTags = new Set([
+  'SCRIPT',
+  'STYLE',
+  'IFRAME',
+  'OBJECT',
+  'EMBED',
+  'FORM',
+  'BASE',
+  'META',
+  'LINK',
+  'NOSCRIPT',
+  'TEMPLATE',
+  'SVG',
+  'MATH'
+])
+
+const allowedTags = new Set([
+  'DIV',
+  'SPAN',
+  'P',
+  'BR',
+  'HR',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'STRONG',
+  'B',
+  'EM',
+  'I',
+  'U',
+  'S',
+  'DEL',
+  'INS',
+  'MARK',
+  'SMALL',
+  'SUB',
+  'SUP',
+  'CODE',
+  'PRE',
+  'BLOCKQUOTE',
+  'Q',
+  'CITE',
+  'ABBR',
+  'KBD',
+  'SAMP',
+  'VAR',
+  'UL',
+  'OL',
+  'LI',
+  'DL',
+  'DT',
+  'DD',
+  'TABLE',
+  'THEAD',
+  'TBODY',
+  'TFOOT',
+  'TR',
+  'TH',
+  'TD',
+  'CAPTION',
+  'COLGROUP',
+  'COL',
+  'DETAILS',
+  'SUMMARY',
+  'FIGURE',
+  'FIGCAPTION',
+  'IMG',
+  'A',
+  'ASIDE',
+  'SECTION',
+  'ARTICLE',
+  'HEADER',
+  'FOOTER',
+  'NAV',
+  'MAIN',
+  'INPUT'
+])
+
+const globalAttrs = new Set([
+  'id',
+  'class',
+  'title',
+  'align',
+  'dir',
+  'lang',
+  'role',
+  'hidden',
+  'open'
+])
+
+const tagAttrs: Record<string, Set<string>> = {
+  A: new Set(['href', 'target', 'rel']),
+  IMG: new Set(['src', 'alt', 'width', 'height', 'loading', 'referrerpolicy']),
+  TD: new Set(['colspan', 'rowspan', 'scope']),
+  TH: new Set(['colspan', 'rowspan', 'scope']),
+  OL: new Set(['start', 'type', 'reversed']),
+  INPUT: new Set(['type', 'checked', 'disabled']),
+  BLOCKQUOTE: new Set(['cite']),
+  Q: new Set(['cite'])
+}
+
+function isSafeUrl(value: string, allowDataImage = false): boolean {
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('/')) return true
+  if (allowDataImage && /^data:image\/(png|jpeg|jpg|gif|webp|avif);/i.test(trimmed)) return true
+  try {
+    const parsed = new URL(trimmed)
+    return (
+      parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:'
+    )
+  } catch {
+    return false
+  }
+}
+
+function sanitizeNode(node: Node): void {
+  for (const child of Array.from(node.childNodes)) {
+    if (child.nodeType === Node.COMMENT_NODE) {
+      child.remove()
+      continue
+    }
+    if (child.nodeType !== Node.ELEMENT_NODE) continue
+    const el = child as HTMLElement
+    const tag = el.tagName.toUpperCase()
+
+    if (dropTags.has(tag)) {
+      el.remove()
+      continue
+    }
+
+    if (!allowedTags.has(tag)) {
+      sanitizeNode(el)
+      el.replaceWith(...Array.from(el.childNodes))
+      continue
+    }
+
+    if (tag === 'INPUT' && el.getAttribute('type')?.toLowerCase() !== 'checkbox') {
+      el.remove()
+      continue
+    }
+
+    const allowedForTag = tagAttrs[tag]
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase()
+      if (name.startsWith('on')) {
+        el.removeAttribute(attr.name)
+        continue
+      }
+      if (name === 'style') {
+        if (/url\s*\(|expression\s*\(|javascript:|@import/i.test(attr.value)) {
+          el.removeAttribute(attr.name)
+        }
+        continue
+      }
+      if (name.startsWith('aria-') || name.startsWith('data-') || globalAttrs.has(name)) {
+        continue
+      }
+      if (!allowedForTag?.has(name)) {
+        el.removeAttribute(attr.name)
+        continue
+      }
+      if (name === 'href' || name === 'cite') {
+        if (!isSafeUrl(attr.value, false)) el.removeAttribute(attr.name)
+      } else if (name === 'src') {
+        if (!isSafeUrl(attr.value, true)) el.removeAttribute(attr.name)
+      }
+    }
+
+    sanitizeNode(el)
+  }
+}
+
+function sanitizeHtml(html: string): string {
+  if (typeof DOMParser === 'undefined') return html
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  sanitizeNode(doc.body)
+  return doc.body.innerHTML
+}
+
 const centeredStart = /^[ \t]*\\?<div[ \t]+align[ \t]*=[ \t]*(?:"center"|'center')[ \t]*>[ \t]*$/i
 const centeredEnd = /^[ \t]*\\?<\/div>[ \t]*$/i
 const pastedBadge =
@@ -36,7 +220,7 @@ function renderMarkdown(source: string, centered = false): string {
     if (centered && block.kind === 'text') {
       const text = source.slice(block.start, end)
       const badges = text.replace(pastedBadge, '[![$1]($3)]($2)')
-      if (badges !== text) html = micromark(badges)
+      if (badges !== text) html = mdHtml(badges)
     }
     if (block.table) html = tableHtml(block.table)
     if (block.image) {
@@ -50,13 +234,13 @@ function renderMarkdown(source: string, centered = false): string {
     }
     if (block.callout) {
       const kind = block.callout.kind
-      html = `<aside class="vault-mdx-callout" data-tone="${kind}"><strong>${kind[0] + kind.slice(1).toLowerCase()}</strong>${micromark(block.callout.body)}</aside>`
+      html = `<aside class="vault-mdx-callout" data-tone="${kind}"><strong>${kind[0] + kind.slice(1).toLowerCase()}</strong>${mdHtml(block.callout.body)}</aside>`
     }
     if (block.kind === 'checklist') {
       const items: string[] = []
       let item = block
       for (;;) {
-        const text = micromark(source.slice(item.contentStart, item.contentEnd)).replace(
+        const text = mdHtml(source.slice(item.contentStart, item.contentEnd)).replace(
           /^<p>([\s\S]*)<\/p>$/,
           '$1'
         )
@@ -92,7 +276,7 @@ function renderMarkdown(source: string, centered = false): string {
       }
     }
   }
-  if (!replacements.length) return micromark(source)
+  if (!replacements.length) return mdHtml(source)
 
   let placeholder = 'NoteVaultBlock'
   while (source.includes(placeholder)) placeholder += 'X'
@@ -106,7 +290,7 @@ function renderMarkdown(source: string, centered = false): string {
       })
       .join('') + source.slice(cursor)
 
-  return micromark(document).replace(
+  return mdHtml(document).replace(
     new RegExp(`<p>${placeholder}(\\d+)</p>`, 'g'),
     (_match, index: string) => {
       return replacements[Number(index)]?.html ?? ''
@@ -115,5 +299,5 @@ function renderMarkdown(source: string, centered = false): string {
 }
 
 export function markdownPreview(source: string): ReturnType<typeof preparePreviewCode> {
-  return preparePreviewCode(renderMarkdown(source))
+  return preparePreviewCode(sanitizeHtml(renderMarkdown(source)))
 }

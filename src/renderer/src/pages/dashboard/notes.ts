@@ -6,15 +6,37 @@ export const folders = [
 
 export const tags = ['project', 'reading', 'journal'] as const
 
-export type Folder = (typeof folders)[number]['id']
+export const folderColors = {
+  Lavender: '#d8b8e2',
+  Blue: '#9ecbfa',
+  Mint: '#a0d8bd',
+  Gold: '#efd39b',
+  Rose: '#f2adc0',
+  Peach: '#f1b690'
+} as const
+
+export type FolderColor = keyof typeof folderColors
+
+export function readFolderColor(value: unknown): FolderColor {
+  return typeof value === 'string' && Object.hasOwn(folderColors, value)
+    ? (value as FolderColor)
+    : 'Lavender'
+}
+
+type FolderId = (typeof folders)[number]['id'] | `folder:${string}`
+export interface Folder {
+  id: FolderId
+  title: string
+  color: FolderColor
+}
 export type Tag = (typeof tags)[number]
-export type View = (typeof library)[number]['id'] | Folder | Tag
+export type View = (typeof library)[number]['id'] | FolderId | Tag
 
 export interface Note {
   id: string
   title: string
   body: string
-  folder: Folder | null
+  folder: FolderId | null
   tags: Tag[]
   updatedAt: number
   favorite?: boolean
@@ -22,6 +44,27 @@ export interface Note {
 }
 
 export const storageKey = 'notevault.notes'
+export const foldersStorageKey = 'notevault.folders'
+
+export function loadFolders(): Folder[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(foldersStorageKey) ?? '[]')
+    if (Array.isArray(saved)) {
+      return saved
+        .filter(
+          (folder): folder is Omit<Folder, 'color'> & { color?: unknown } =>
+            typeof folder?.id === 'string' &&
+            folder.id.startsWith('folder:') &&
+            typeof folder.title === 'string' &&
+            !!folder.title.trim()
+        )
+        .map(({ id, title, color }) => ({ id, title, color: readFolderColor(color) }))
+    }
+  } catch {
+    // The workspace remains usable when browser storage is unavailable.
+  }
+  return []
+}
 
 const examples: Omit<Note, 'id' | 'updatedAt'>[] = [
   {

@@ -129,9 +129,24 @@
   font-size: 10px;
   font-weight: 650;
 }
-.vault-navigation [data-slot='sidebar-group-label'] svg {
-  width: 12px;
-  height: 12px;
+.vault-navigation .vault-folders-label[data-slot='sidebar-group-label'] {
+  height: 32px;
+}
+.vault-folder-create {
+  inset-block-start: 3px;
+  inset-inline-end: 5px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--sidebar-mark-border);
+  border-radius: 7px;
+  background-color: var(--sidebar-mark);
+  color: var(--sidebar-ring);
+}
+.vault-folder-create:hover,
+.vault-folder-create[data-popup-open] {
+  border-color: var(--sidebar-ring);
+  background-color: var(--sidebar-hover);
+  color: var(--sidebar-ring);
 }
 .vault-nav-button {
   height: 32px;
@@ -160,14 +175,39 @@
   color: var(--sidebar-muted);
   font-size: 11px;
 }
-.vault-nav-button .vault-folder-work {
-  color: #9fbfcc;
+.vault-navigation .vault-folder-row [data-slot='sidebar-menu-badge'] {
+  right: 27px;
 }
-.vault-nav-button .vault-folder-personal {
-  color: #d8b8e2;
+.vault-folder-row .vault-nav-button {
+  padding-inline-end: 51px;
 }
-.vault-nav-button .vault-folder-ideas {
-  color: #e0bd83;
+[data-collapsible='icon'] .vault-folder-row .vault-nav-button {
+  padding-inline-end: 10px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .vault-folder-row:not(:hover, :focus-within) .vault-folder-menu:not([aria-expanded='true']) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.vault-folder-swatch {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid rgb(0 0 0 / 18%);
+  border-radius: 50%;
+  color: #302438;
+}
+.vault-folder-swatch svg {
+  visibility: hidden;
+}
+input:checked + .vault-folder-swatch svg {
+  visibility: visible;
+}
+input:focus-visible + .vault-folder-swatch {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .vault-sidebar-footer {
   gap: 10px;
@@ -297,6 +337,12 @@
   min-height: 0;
   flex: 1;
   grid-template-columns: clamp(205px, 31%, 290px) minmax(0, 1fr);
+}
+.vault-panes[data-empty-folder] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vault-list[hidden] {
+  display: none;
 }
 .vault-list {
   display: flex;
@@ -635,7 +681,7 @@
   .vault-list {
     border-right: 0;
   }
-  .vault-main[data-editor-open='false'] .vault-editor,
+  .vault-main[data-editor-open='false'] .vault-panes:not([data-empty-folder]) .vault-editor,
   .vault-main[data-editor-open='true'] .vault-list {
     display: none;
   }

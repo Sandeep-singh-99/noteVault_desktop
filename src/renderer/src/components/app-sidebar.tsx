@@ -1,8 +1,8 @@
-import { useState, type JSX } from 'react'
+import type { JSX } from 'react'
 import {
-  ChevronDown,
   Clock,
-  Folder,
+  Ellipsis,
+  FolderIcon,
   LibraryBig,
   NotebookPen,
   Settings,
@@ -11,6 +11,12 @@ import {
   Trash2
 } from 'lucide-react'
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -18,33 +24,52 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem
 } from '@/components/ui/sidebar'
-import { folders, inView, library, tags, type Note, type View } from '@/pages/dashboard/notes'
+import {
+  folderColors,
+  inView,
+  library,
+  tags,
+  type Folder,
+  type Note,
+  type View
+} from '@/pages/dashboard/notes'
 
 const libraryIcons = { all: LibraryBig, favorites: Star, recent: Clock, trash: Trash2 }
 
 interface AppSidebarProps {
   view: View
   notes: Note[]
+  folders: Folder[]
+  folderAction: JSX.Element
   shortcut: string
   onNavigate: (view: View) => void
+  onFolderAction: (mode: 'rename' | 'delete', folder: Folder) => void
   onSettings: () => void
 }
 
 export function AppSidebar({
   view,
   notes,
+  folders,
+  folderAction,
   shortcut,
   onNavigate,
+  onFolderAction,
   onSettings
 }: AppSidebarProps): JSX.Element {
-  const [foldersOpen, setFoldersOpen] = useState(true)
-
-  const navItem = (id: View, title: string, icon: JSX.Element, showCount = true): JSX.Element => (
-    <SidebarMenuItem key={id}>
+  const navItem = (
+    id: View,
+    title: string,
+    icon: JSX.Element,
+    showCount = true,
+    actions?: JSX.Element
+  ): JSX.Element => (
+    <SidebarMenuItem key={id} className={actions ? 'vault-folder-row' : undefined}>
       <SidebarMenuButton
         className="vault-nav-button"
         isActive={view === id}
@@ -58,6 +83,7 @@ export function AppSidebar({
       {showCount && (
         <SidebarMenuBadge>{notes.filter((note) => inView(note, id)).length}</SidebarMenuBadge>
       )}
+      {actions}
     </SidebarMenuItem>
   )
 
@@ -91,25 +117,37 @@ export function AppSidebar({
             </SidebarMenu>
           </SidebarGroup>
           <SidebarGroup>
-            <SidebarGroupLabel
-              render={
-                <button
-                  type="button"
-                  aria-expanded={foldersOpen}
-                  onClick={() => setFoldersOpen(!foldersOpen)}
-                />
-              }
-            >
-              Folders
-              <ChevronDown className={foldersOpen ? '' : '-rotate-90'} />
-            </SidebarGroupLabel>
-            {foldersOpen && (
-              <SidebarMenu>
-                {folders.map(({ id, title }) =>
-                  navItem(id, title, <Folder className={`vault-folder-${id}`} />)
-                )}
-              </SidebarMenu>
-            )}
+            <SidebarGroupLabel className="vault-folders-label">Folders</SidebarGroupLabel>
+            {folderAction}
+            <SidebarMenu>
+              {folders.map((folder) =>
+                navItem(
+                  folder.id,
+                  folder.title,
+                  <FolderIcon color={folderColors[folder.color]} aria-hidden="true" />,
+                  true,
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={<SidebarMenuAction className="vault-folder-menu" />}
+                      aria-label={`Actions for ${folder.title}`}
+                    >
+                      <Ellipsis aria-hidden="true" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => onFolderAction('rename', folder)}>
+                        Rename
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => onFolderAction('delete', folder)}
+                      >
+                        Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )
+              )}
+            </SidebarMenu>
           </SidebarGroup>
           <SidebarGroup>
             <SidebarGroupLabel>Tags</SidebarGroupLabel>

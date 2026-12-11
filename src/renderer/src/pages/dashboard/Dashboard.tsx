@@ -8,6 +8,7 @@ import {
   CircleAlert,
   FileText,
   Folder,
+  FolderPlus,
   Hash,
   LibraryBig,
   RotateCcw,
@@ -20,19 +21,35 @@ import { AppSidebar } from '@/components/app-sidebar'
 import { SettingsDialog } from '@/components/settings-dialog'
 import { Button } from '@/components/ui/button'
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+  DialogTrigger
+} from '@/components/ui/dialog'
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { SidebarGroupAction, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import {
+  folderColors,
   folders,
+  foldersStorageKey,
   inView,
   library,
+  loadFolders,
   loadNotes,
   storageKey,
   tags,
+  type FolderColor,
+  type Folder as NoteFolder,
   type Note,
   type View
 } from './notes'
@@ -45,9 +62,16 @@ const dateLong = new Intl.DateTimeFormat(undefined, {
 })
 const shortcut = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 const noteName = (note: Note): string => note.title.trim() || 'Untitled note'
+const folderColorNames = Object.keys(folderColors) as FolderColor[]
+
+type FolderDialog = { mode: 'create' } | { mode: 'rename' | 'delete'; folder: NoteFolder }
 
 export default function Dashboard(): JSX.Element {
   const [notes, setNotes] = useState(loadNotes)
+  const [customFolders, setCustomFolders] = useState(loadFolders)
+  const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null)
+  const [folderColor, setFolderColor] = useState<FolderColor>('Lavender')
+  const [folderError, setFolderError] = useState('')
   const [view, setView] = useState<View>('all')
   const [selectedId, setSelectedId] = useState<string>()
   const [query, setQuery] = useState('')
@@ -60,7 +84,11 @@ export default function Dashboard(): JSX.Element {
   const focusNewNote = useRef(false)
   const { setOpenMobile } = useSidebar()
 
-  const sectionName = [...library, ...folders].find(({ id }) => id === view)?.title ?? `#${view}`
+  const folderDialogOpen = folderDialog !== null
+  const folderOptions = [...folders, ...customFolders]
+  const isFolderView = folderOptions.some(({ id }) => id === view)
+  const sectionName =
+    [...library, ...folderOptions].find(({ id }) => id === view)?.title ?? `#${view}`
   const term = query.trim().toLowerCase()
   const visibleNotes = notes
     .filter((note) => inView(note, view))
@@ -73,7 +101,8 @@ export default function Dashboard(): JSX.Element {
         : b.updatedAt - a.updatedAt
     )
   const selected = visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
-  const selectedFolder = folders.find(({ id }) => id === selected?.folder)
+  const selectedFolder = folderOptions.find(({ id }) => id === selected?.folder)
+  const emptyFolderView = isFolderView && visibleNotes.length === 0
 
   const saveNotes = useCallback((nextNotes: Note[]): void => {
     setNotes(nextNotes)
@@ -100,8 +129,65 @@ export default function Dashboard(): JSX.Element {
     setOpenMobile(false)
   }
 
+  function openFolderDialog(dialog: FolderDialog | null): void {
+    if (dialog?.mode === 'create') {
+      setFolderColor(folderColorNames[customFolders.length % folderColorNames.length])
+    } else if (dialog?.mode === 'rename') {
+      setFolderColor(dialog.folder.color)
+    }
+    setFolderError('')
+    setFolderDialog(dialog)
+  }
+
+  function saveFolders(nextFolders: NoteFolder[]): boolean {
+    try {
+      localStorage.setItem(foldersStorageKey, JSON.stringify(nextFolders))
+    } catch {
+      setFolderError('Could not save the change. Try again.')
+      return false
+    }
+    setCustomFolders(nextFolders)
+    setFolderDialog(null)
+    return true
+  }
+
+  function saveFolder(title: string, color: FolderColor, existingFolder?: NoteFolder): void {
+    const name = title.trim()
+    if (!name) {
+      setFolderError('Enter a folder name.')
+      return
+    }
+    if (
+      folderOptions.some(
+        (folder) =>
+          folder.id !== existingFolder?.id && folder.title.toLowerCase() === name.toLowerCase()
+      )
+    ) {
+      setFolderError('A folder with this name already exists.')
+      return
+    }
+
+    if (existingFolder) {
+      saveFolders(
+        customFolders.map((folder) =>
+          folder.id === existingFolder.id ? { ...folder, title: name, color } : folder
+        )
+      )
+      return
+    }
+
+    saveFolders([...customFolders, { id: `folder:${crypto.randomUUID()}`, title: name, color }])
+  }
+
+  function deleteFolder(folder: NoteFolder): void {
+    // Notes refer to folders by ID. A missing folder is displayed as Unfiled.
+    if (saveFolders(customFolders.filter(({ id }) => id !== folder.id)) && view === folder.id) {
+      navigate('all')
+    }
+  }
+
   const createNote = useCallback((): void => {
-    const folder = folders.find(({ id }) => id === view)
+    const folder = [...folders, ...customFolders].find(({ id }) => id === view)
     const tag = tags.find((tag) => tag === view)
     const note: Note = {
       id: crypto.randomUUID(),
@@ -119,7 +205,7 @@ export default function Dashboard(): JSX.Element {
     setSelectedId(note.id)
     setEditorOpen(true)
     setOpenMobile(false)
-  }, [view, notes, saveNotes, setOpenMobile])
+  }, [view, notes, customFolders, saveNotes, setOpenMobile])
 
   const openSettings = useCallback((): void => {
     setOpenMobile(false)
@@ -128,7 +214,13 @@ export default function Dashboard(): JSX.Element {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (settingsOpen || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey)
+      if (
+        folderDialogOpen ||
+        settingsOpen ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey
+      )
         return
       switch (event.key.toLowerCase()) {
         case 'n':
@@ -149,18 +241,118 @@ export default function Dashboard(): JSX.Element {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [createNote, openSettings, setOpenMobile, settingsOpen])
+  }, [createNote, folderDialogOpen, openSettings, setOpenMobile, settingsOpen])
 
   function updateNote(id: string, changes: Partial<Note>): void {
     setSelectedId(id)
     saveNotes(notes.map((note) => (note.id === id ? { ...note, ...changes } : note)))
   }
 
+  const folderBeingRenamed = folderDialog?.mode === 'rename' ? folderDialog.folder : undefined
+  const folderAction = (
+    <Dialog
+      open={folderDialogOpen}
+      onOpenChange={(open) => openFolderDialog(open ? { mode: 'create' } : null)}
+    >
+      <DialogTrigger
+        render={<SidebarGroupAction className="vault-folder-create" />}
+        aria-label="Create folder"
+        title="Create folder"
+      >
+        <FolderPlus aria-hidden="true" />
+      </DialogTrigger>
+      {folderDialog?.mode === 'delete' ? (
+        <DialogContent>
+          <DialogTitle>Delete folder?</DialogTitle>
+          <DialogDescription>
+            “{folderDialog.folder.title}” will be removed. Its notes will become unfiled.
+          </DialogDescription>
+          {folderError && (
+            <p role="alert" className="text-destructive">
+              {folderError}
+            </p>
+          )}
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <Button variant="destructive" onClick={() => deleteFolder(folderDialog.folder)}>
+              Delete folder
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      ) : (
+        <DialogContent>
+          <DialogTitle className="flex items-center gap-2">
+            <Folder size={19} color="#302438" fill={folderColors[folderColor]} aria-hidden="true" />
+            {folderBeingRenamed ? 'Rename folder' : 'Create folder'}
+          </DialogTitle>
+          <form
+            key={folderBeingRenamed?.id ?? 'create'}
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const fields = new FormData(event.currentTarget)
+              saveFolder(String(fields.get('name') ?? ''), folderColor, folderBeingRenamed)
+            }}
+          >
+            <div className="grid gap-2">
+              <Label htmlFor="folder-name">Folder name</Label>
+              <Input
+                id="folder-name"
+                name="name"
+                defaultValue={folderBeingRenamed?.title}
+                required
+                aria-invalid={!!folderError}
+                aria-describedby={folderError ? 'folder-error' : undefined}
+                onChange={() => setFolderError('')}
+              />
+              {folderError && (
+                <p id="folder-error" role="alert" className="text-destructive">
+                  {folderError}
+                </p>
+              )}
+            </div>
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium">Folder color</legend>
+              <div className="flex flex-wrap gap-2">
+                {folderColorNames.map((name) => (
+                  <label key={name} className="cursor-pointer" title={name}>
+                    <input
+                      type="radio"
+                      name="color"
+                      value={name}
+                      aria-label={name}
+                      checked={name === folderColor}
+                      onChange={() => setFolderColor(name)}
+                      className="sr-only"
+                    />
+                    <span
+                      className="vault-folder-swatch"
+                      style={{ backgroundColor: folderColors[name] }}
+                    >
+                      <Check size={15} aria-hidden="true" />
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <DialogFooter>
+              <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+              <Button type="submit">{folderBeingRenamed ? 'Save' : 'Create'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      )}
+    </Dialog>
+  )
+
   return (
     <>
       <AppSidebar
         view={view}
         notes={notes}
+        folders={customFolders}
+        folderAction={folderAction}
+        onFolderAction={(mode, folder) => openFolderDialog({ mode, folder })}
         shortcut={shortcut}
         onNavigate={navigate}
         onSettings={openSettings}
@@ -203,14 +395,16 @@ export default function Dashboard(): JSX.Element {
           </div>
         </header>
 
-        <div className="vault-panes">
-          <section className="vault-list" aria-label="Notes list">
+        <div className="vault-panes" data-empty-folder={emptyFolderView || undefined}>
+          <section className="vault-list" aria-label="Notes list" hidden={emptyFolderView}>
             <div className="vault-list-header">
               <div>
                 <h1>{sectionName}</h1>
-                <p aria-live="polite">
-                  {visibleNotes.length} {visibleNotes.length === 1 ? 'note' : 'notes'}
-                </p>
+                {!isFolderView && (
+                  <p aria-live="polite">
+                    {visibleNotes.length} {visibleNotes.length === 1 ? 'note' : 'notes'}
+                  </p>
+                )}
               </div>
               {view !== 'recent' && (
                 <DropdownMenu>
@@ -266,7 +460,7 @@ export default function Dashboard(): JSX.Element {
                   </button>
                 </li>
               ))}
-              {!visibleNotes.length && (
+              {!isFolderView && !visibleNotes.length && (
                 <li className="vault-list-empty">
                   {term ? 'No matching notes' : 'No notes in this view'}
                 </li>
@@ -309,7 +503,7 @@ export default function Dashboard(): JSX.Element {
                         <DropdownMenuItem onClick={() => updateNote(selected.id, { folder: null })}>
                           Unfiled
                         </DropdownMenuItem>
-                        {folders.map(({ id, title }) => (
+                        {folderOptions.map(({ id, title }) => (
                           <DropdownMenuItem
                             key={id}
                             onClick={() => updateNote(selected.id, { folder: id })}

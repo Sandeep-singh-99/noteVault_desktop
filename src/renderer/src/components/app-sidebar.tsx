@@ -1,5 +1,6 @@
-import type { JSX, ReactNode } from 'react'
+import { useState, type JSX, type ReactNode } from 'react'
 import {
+  ChevronRight,
   Clock,
   Ellipsis,
   FileText,
@@ -68,6 +69,12 @@ export function AppSidebar({
   onOpenNote,
   onSettings
 }: AppSidebarProps): JSX.Element {
+  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({})
+
+  const toggleFolder = (folderId: Folder['id']): void => {
+    setExpandedFolders((prev) => ({ ...prev, [folderId]: !prev[folderId] }))
+  }
+
   const navItem = (
     id: View,
     title: string,
@@ -75,8 +82,14 @@ export function AppSidebar({
     {
       showCount = true,
       actions,
-      children
-    }: { showCount?: boolean; actions?: JSX.Element; children?: ReactNode } = {}
+      children,
+      onClick
+    }: {
+      showCount?: boolean
+      actions?: JSX.Element
+      children?: ReactNode
+      onClick?: () => void
+    } = {}
   ): JSX.Element => {
     const row = (
       <>
@@ -85,7 +98,7 @@ export function AppSidebar({
           isActive={view === id}
           aria-current={view === id ? 'page' : undefined}
           tooltip={title}
-          onClick={() => onNavigate(id)}
+          onClick={onClick ?? (() => onNavigate(id))}
         >
           {icon}
           <span>{title}</span>
@@ -110,11 +123,27 @@ export function AppSidebar({
       .map((folder) => {
         const subfolders = renderFolders(folder.id)
         const folderNotes = notes.filter((note) => note.folder === folder.id && !note.trashed)
+        const hasChildren = subfolders.length > 0 || folderNotes.length > 0
+        const isExpanded = !!expandedFolders[folder.id]
+
         return navItem(
           folder.id,
           folder.title,
-          <FolderIcon color={folderColors[folder.color]} aria-hidden="true" />,
+          <span className="inline-flex items-center gap-1.5">
+            <ChevronRight
+              size={13}
+              aria-hidden="true"
+              className={`shrink-0 transition-transform duration-150 ${
+                isExpanded ? 'rotate-90' : ''
+              } ${hasChildren ? 'opacity-75' : 'opacity-25'}`}
+            />
+            <FolderIcon color={folderColors[folder.color]} aria-hidden="true" />
+          </span>,
           {
+            onClick: () => {
+              toggleFolder(folder.id)
+              onNavigate(folder.id)
+            },
             actions: (
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -124,10 +153,20 @@ export function AppSidebar({
                   <Ellipsis aria-hidden="true" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => onFolderAction('create', folder)}>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
+                      onFolderAction('create', folder)
+                    }}
+                  >
                     New folder
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => onFolderAction('file', folder)}>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
+                      onFolderAction('file', folder)
+                    }}
+                  >
                     New file
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => onFolderAction('rename', folder)}>
@@ -142,7 +181,7 @@ export function AppSidebar({
                 </DropdownMenuContent>
               </DropdownMenu>
             ),
-            children: (subfolders.length > 0 || folderNotes.length > 0) && (
+            children: hasChildren && isExpanded && (
               <SidebarMenuSub className="mx-0 ms-2 ps-2 pe-0">
                 {subfolders}
                 {folderNotes.map((note) => {

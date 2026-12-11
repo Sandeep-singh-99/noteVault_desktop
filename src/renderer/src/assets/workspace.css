@@ -675,6 +675,27 @@ input:focus-visible + .vault-folder-swatch {
   min-height: 0;
   flex: 1;
 }
+.vault-mdx-canvas[data-split='true'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.vault-mdx-canvas[data-split='true'] > .vault-mdx-preview {
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--rule);
+}
+@container (max-width: 720px) {
+  .vault-mdx-canvas[data-split='true'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .vault-mdx-canvas[data-split='true'] > .vault-mdx-preview {
+    padding-inline-start: 4px;
+    padding-block-start: 16px;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--rule);
+  }
+}
 :is(.vault-mdx-block-editor, .vault-mdx-preview) {
   min-width: 0;
   min-height: 0;

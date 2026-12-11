@@ -3,6 +3,7 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import splashHtml from '../../resources/splash.html?asset'
+import { registerVaultIpc } from './vault-storage'
 
 const SPLASH_DURATION_MS = 3000
 
@@ -104,6 +105,9 @@ app.whenReady().then(() => {
 
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))
+  registerVaultIpc(
+    () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
+  )
 
   createWindow()
 

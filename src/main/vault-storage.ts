@@ -1,0 +1,362 @@
+import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
+import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises'
+import { dirname, join, normalize } from 'path'
+
+export interface VaultNoteRecord {
+  id: string
+  title: string
+  fileName?: string
+  body: string
+  folder: string | null
+  tags: string[]
+  updatedAt: number
+  favorite?: boolean
+  trashed?: boolean
+}
+
+export interface VaultFolderRecord {
+  id: string
+  title: string
+  color: string
+  parentId?: string
+}
+
+export interface VaultConfig {
+  vaultPath: string
+  vaultName: string
+}
+
+interface StoredVault {
+  version: 1
+  vaultName: string
+  notes: VaultNoteRecord[]
+  folders: VaultFolderRecord[]
+  exportedFiles?: string[]
+  updatedAt: number
+}
+
+const DEFAULT_VAULT_NAME = 'Personal Vault'
+
+function getConfigFilePath(): string {
+  return join(app.getPath('userData'), 'vault-config.json')
+}
+
+async function ensureDir(dirPath: string): Promise<void> {
+  try {
+    await mkdir(dirPath, { recursive: true })
+  } catch (error) {
+    try {
+      const info = await stat(dirPath)
+      if (info.isDirectory()) return
+    } catch {
+      // Directory does not exist yet; try non-recursive mkdir for OneDrive/reparse parents.
+    }
+    try {
+      await mkdir(dirPath)
+    } catch {
+      throw error
+    }
+  }
+}
+
+async function canEnsureDir(dirPath: string): Promise<boolean> {
+  try {
+    await ensureDir(dirPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function resolveDefaultVaultPath(): Promise<string> {
+  const candidates = [
+    join(app.getPath('documents'), 'NoteVault'),
+    join(app.getPath('home'), 'Documents', 'NoteVault'),
+    join(app.getPath('home'), 'NoteVault'),
+    join(app.getPath('userData'), 'NoteVault')
+  ]
+  for (const candidate of candidates) {
+    if (await canEnsureDir(candidate)) return normalize(candidate)
+  }
+  return normalize(join(app.getPath('userData'), 'NoteVault'))
+}
+
+function sanitizeSegment(name: string, fallback: string): string {
+  const cleaned = name
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\.+$/g, '')
+    .trim()
+  return cleaned || fallback
+}
+
+function getFolderSegments(
+  folderId: string | null,
+  foldersById: Map<string, VaultFolderRecord>
+): string[] {
+  if (!folderId) return []
+  const builtIn: Record<string, string> = {
+    work: 'Work',
+    personal: 'Personal',
+    ideas: 'Ideas'
+  }
+  if (builtIn[folderId]) return [builtIn[folderId]]
+
+  const segments: string[] = []
+  const visited = new Set<string>()
+  let currentId: string | undefined = folderId
+  while (currentId && !visited.has(currentId)) {
+    visited.add(currentId)
+    if (builtIn[currentId]) {
+      segments.unshift(builtIn[currentId])
+      break
+    }
+    const folder = foldersById.get(currentId)
+    if (!folder) break
+    segments.unshift(sanitizeSegment(folder.title, 'Folder'))
+    currentId = folder.parentId
+  }
+  return segments
+}
+
+async function readJsonFile<T>(filePath: string): Promise<T | null> {
+  try {
+    const raw = await readFile(filePath, 'utf-8')
+    return JSON.parse(raw) as T
+  } catch {
+    return null
+  }
+}
+
+export async function getVaultConfig(): Promise<VaultConfig> {
+  const saved = await readJsonFile<Partial<VaultConfig>>(getConfigFilePath())
+  let vaultPath =
+    typeof saved?.vaultPath === 'string' && saved.vaultPath.trim()
+      ? normalize(saved.vaultPath.trim())
+      : ''
+  if (!vaultPath || !(await canEnsureDir(vaultPath))) {
+    vaultPath = await resolveDefaultVaultPath()
+  }
+  const vaultName =
+    typeof saved?.vaultName === 'string' && saved.vaultName.trim()
+      ? saved.vaultName.trim()
+      : DEFAULT_VAULT_NAME
+  return { vaultPath, vaultName }
+}
+
+async function writeVaultConfig(config: VaultConfig): Promise<VaultConfig> {
+  const targetPath = normalize(config.vaultPath.trim()) || (await resolveDefaultVaultPath())
+  await ensureDir(targetPath)
+  const normalized: VaultConfig = {
+    vaultPath: targetPath,
+    vaultName: config.vaultName.trim() || DEFAULT_VAULT_NAME
+  }
+  await ensureDir(dirname(getConfigFilePath()))
+  await writeFile(getConfigFilePath(), JSON.stringify(normalized, null, 2), 'utf-8')
+  return normalized
+}
+
+async function readStoredVault(vaultPath: string): Promise<StoredVault | null> {
+  const data = await readJsonFile<StoredVault>(join(vaultPath, '.notevault', 'vault.json'))
+  if (!data || !Array.isArray(data.notes) || !Array.isArray(data.folders)) return null
+  return data
+}
+
+async function syncNoteFilesToDisk(
+  vaultPath: string,
+  notes: VaultNoteRecord[],
+  folders: VaultFolderRecord[],
+  previousFiles: string[]
+): Promise<string[]> {
+  const foldersById = new Map(folders.map((folder) => [folder.id, folder]))
+  const usedPaths = new Set<string>()
+  const nextFiles: string[] = []
+
+  for (const note of notes) {
+    const dirSegments = note.trashed ? ['.trash'] : getFolderSegments(note.folder, foldersById)
+    const rawBase = note.fileName ? note.fileName.replace(/\.mdx$/i, '') : note.title || 'Untitled'
+    const ext = note.fileName ? '.mdx' : '.md'
+    const safeBase = sanitizeSegment(rawBase, 'Untitled')
+
+    let candidateRel = join(...dirSegments, `${safeBase}${ext}`)
+    let suffix = 2
+    while (usedPaths.has(candidateRel.toLowerCase())) {
+      candidateRel = join(...dirSegments, `${safeBase} (${suffix++})${ext}`)
+    }
+    usedPaths.add(candidateRel.toLowerCase())
+    nextFiles.push(candidateRel)
+
+    const fullPath = join(vaultPath, candidateRel)
+    await ensureDir(dirname(fullPath))
+    const noteTitle = (note.title ?? '').trim()
+    const noteBody = note.body ?? ''
+    const content = note.fileName
+      ? noteBody
+      : noteTitle
+        ? `# ${noteTitle}\n\n${noteBody}`
+        : noteBody
+    await writeFile(fullPath, content, 'utf-8')
+  }
+
+  for (const prevRel of previousFiles) {
+    if (!usedPaths.has(prevRel.toLowerCase())) {
+      await rm(join(vaultPath, prevRel), { force: true }).catch(() => undefined)
+    }
+  }
+
+  return nextFiles
+}
+
+async function saveVaultToPath(
+  vaultPath: string,
+  vaultName: string,
+  notes: VaultNoteRecord[],
+  folders: VaultFolderRecord[]
+): Promise<void> {
+  const existing = await readStoredVault(vaultPath)
+  const previousFiles = existing?.exportedFiles ?? []
+  await ensureDir(join(vaultPath, '.notevault'))
+  const exportedFiles = await syncNoteFilesToDisk(vaultPath, notes, folders, previousFiles)
+  const payload: StoredVault = {
+    version: 1,
+    vaultName,
+    notes,
+    folders,
+    exportedFiles,
+    updatedAt: Date.now()
+  }
+  await writeFile(
+    join(vaultPath, '.notevault', 'vault.json'),
+    JSON.stringify(payload, null, 2),
+    'utf-8'
+  )
+}
+
+export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): void {
+  ipcMain.handle('vault:get-config', async () => getVaultConfig())
+
+  ipcMain.handle('vault:pick-folder', async () => {
+    const config = await getVaultConfig()
+    await ensureDir(config.vaultPath).catch(() => undefined)
+    const win = getMainWindow()
+    const options: Electron.OpenDialogOptions = {
+      title: 'Select Vault Folder',
+      defaultPath: config.vaultPath,
+      properties: ['openDirectory', 'createDirectory']
+    }
+    const result =
+      win && !win.isDestroyed()
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options)
+    if (result.canceled || !result.filePaths.length) return null
+    return result.filePaths[0]
+  })
+
+  ipcMain.handle('vault:open-folder', async (_event, targetPath?: string) => {
+    const config = await getVaultConfig()
+    const dir = targetPath?.trim() || config.vaultPath
+    await ensureDir(dir)
+    return shell.openPath(dir)
+  })
+
+  ipcMain.handle('vault:load', async () => {
+    const config = await getVaultConfig()
+    const stored = await readStoredVault(config.vaultPath)
+    if (!stored) {
+      return {
+        exists: false,
+        vaultPath: config.vaultPath,
+        vaultName: config.vaultName,
+        notes: [],
+        folders: []
+      }
+    }
+    return {
+      exists: true,
+      vaultPath: config.vaultPath,
+      vaultName: stored.vaultName || config.vaultName,
+      notes: stored.notes,
+      folders: stored.folders
+    }
+  })
+
+  ipcMain.handle(
+    'vault:save',
+    async (
+      _event,
+      payload: { notes: VaultNoteRecord[]; folders: VaultFolderRecord[]; vaultName?: string }
+    ) => {
+      try {
+        const config = await getVaultConfig()
+        const vaultName = payload.vaultName?.trim() || config.vaultName
+        await saveVaultToPath(config.vaultPath, vaultName, payload.notes, payload.folders)
+        return { ok: true, vaultPath: config.vaultPath }
+      } catch (error) {
+        return {
+          ok: false,
+          vaultPath: (await getVaultConfig()).vaultPath,
+          error: error instanceof Error ? error.message : 'Failed to save vault'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'vault:change-location',
+    async (
+      _event,
+      payload: {
+        nextPath: string
+        vaultName: string
+        notes: VaultNoteRecord[]
+        folders: VaultFolderRecord[]
+      }
+    ) => {
+      try {
+        const requestedPath = payload.nextPath.trim()
+        const oneDriveDefault = normalize(join(app.getPath('documents'), 'NoteVault'))
+        let targetPath = requestedPath || (await resolveDefaultVaultPath())
+        if (
+          normalize(targetPath).toLowerCase() === oneDriveDefault.toLowerCase() &&
+          !(await canEnsureDir(targetPath))
+        ) {
+          targetPath = await resolveDefaultVaultPath()
+        }
+        const config = await writeVaultConfig({
+          vaultPath: targetPath,
+          vaultName: payload.vaultName
+        })
+        const existing = await readStoredVault(config.vaultPath)
+        if (existing) {
+          return {
+            ok: true,
+            vaultPath: config.vaultPath,
+            vaultName: payload.vaultName.trim() || existing.vaultName || config.vaultName,
+            notes: existing.notes,
+            folders: existing.folders,
+            loadedExisting: true
+          }
+        }
+        await saveVaultToPath(config.vaultPath, config.vaultName, payload.notes, payload.folders)
+        return {
+          ok: true,
+          vaultPath: config.vaultPath,
+          vaultName: config.vaultName,
+          notes: payload.notes,
+          folders: payload.folders,
+          loadedExisting: false
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          vaultPath: payload.nextPath,
+          vaultName: payload.vaultName,
+          notes: payload.notes,
+          folders: payload.folders,
+          loadedExisting: false,
+          error: error instanceof Error ? error.message : 'Failed to save vault location'
+        }
+      }
+    }
+  )
+}

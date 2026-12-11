@@ -131,10 +131,17 @@ export default function Dashboard(): JSX.Element {
   const [sort, setSort] = useState<'updated' | 'title'>('updated')
   const [editorOpen, setEditorOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [vaultName, setVaultName] = useState('Personal Vault')
+  const [vaultPath, setVaultPath] = useState('')
   const [saveError, setSaveError] = useState(false)
   const searchInput = useRef<HTMLInputElement>(null)
   const titleInput = useRef<HTMLTextAreaElement>(null)
   const focusNewNote = useRef(false)
+  const diskSaveTimer = useRef<number | null>(null)
+  const latestVaultRef = useRef({ notes, folders: customFolders, vaultName })
+  useEffect(() => {
+    latestVaultRef.current = { notes, folders: customFolders, vaultName }
+  }, [notes, customFolders, vaultName])
   const { setOpenMobile } = useSidebar()
 
   const folderDialogOpen = folderDialog !== null
@@ -157,15 +164,77 @@ export default function Dashboard(): JSX.Element {
   const isMdx = !!selected?.fileName
   const selectedFolder = folderOptions.find(({ id }) => id === selected?.folder)
 
-  const saveNotes = useCallback((nextNotes: Note[]): void => {
-    setNotes(nextNotes)
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(nextNotes))
-      setSaveError(false)
-    } catch {
-      setSaveError(true)
+  const scheduleDiskSave = useCallback(
+    (nextNotes: Note[], nextFolders: NoteFolder[], nextVaultName: string): void => {
+      if (!window.api?.vault) return
+      if (diskSaveTimer.current !== null) window.clearTimeout(diskSaveTimer.current)
+      diskSaveTimer.current = window.setTimeout(() => {
+        diskSaveTimer.current = null
+        void window.api.vault
+          .save({ notes: nextNotes, folders: nextFolders, vaultName: nextVaultName })
+          .then((result) => {
+            setSaveError(!result.ok)
+            if (result.vaultPath) setVaultPath(result.vaultPath)
+          })
+          .catch(() => setSaveError(true))
+      }, 250)
+    },
+    []
+  )
+
+  useEffect(() => {
+    let active = true
+    if (!window.api?.vault) return
+    void window.api.vault.load().then((result) => {
+      if (!active) return
+      setVaultPath(result.vaultPath)
+      if (result.vaultName) setVaultName(result.vaultName)
+      if (result.exists) {
+        const diskNotes = result.notes as Note[]
+        const diskFolders = result.folders as NoteFolder[]
+        setNotes(diskNotes)
+        setCustomFolders(diskFolders)
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(diskNotes))
+          localStorage.setItem(foldersStorageKey, JSON.stringify(diskFolders))
+        } catch {
+          // Ignore localStorage quota failures when disk storage is active.
+        }
+      } else {
+        const current = latestVaultRef.current
+        void window.api.vault
+          .save({
+            notes: current.notes,
+            folders: current.folders,
+            vaultName: result.vaultName || current.vaultName
+          })
+          .catch(() => setSaveError(true))
+      }
+    })
+    return () => {
+      active = false
+      if (diskSaveTimer.current !== null) {
+        window.clearTimeout(diskSaveTimer.current)
+        diskSaveTimer.current = null
+        const current = latestVaultRef.current
+        void window.api.vault.save(current)
+      }
     }
   }, [])
+
+  const saveNotes = useCallback(
+    (nextNotes: Note[]): void => {
+      setNotes(nextNotes)
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(nextNotes))
+        setSaveError(false)
+      } catch {
+        setSaveError(true)
+      }
+      scheduleDiskSave(nextNotes, latestVaultRef.current.folders, latestVaultRef.current.vaultName)
+    },
+    [scheduleDiskSave]
+  )
 
   useEffect(() => {
     if (focusNewNote.current && titleInput.current) {
@@ -201,6 +270,7 @@ export default function Dashboard(): JSX.Element {
     }
     setCustomFolders(nextFolders)
     setFolderDialog(null)
+    scheduleDiskSave(latestVaultRef.current.notes, nextFolders, latestVaultRef.current.vaultName)
     return true
   }
 
@@ -495,7 +565,7 @@ export default function Dashboard(): JSX.Element {
         <header className="vault-topbar">
           <SidebarTrigger className="vault-tool" />
           <div className="vault-breadcrumb">
-            <span>Personal Vault</span>
+            <span>{vaultName}</span>
             <ChevronRight size={13} />
             <strong>{sectionName}</strong>
           </div>
@@ -730,16 +800,40 @@ export default function Dashboard(): JSX.Element {
               </div>
             )}
             <footer className="vault-status">
-              <span role="status" data-error={saveError}>
+              <span role="status" data-error={saveError} title={vaultPath || undefined}>
                 {saveError ? <CircleAlert size={13} /> : <Check size={13} />}
-                {saveError ? 'Changes could not be saved' : 'Saved on this device'}
+                {saveError
+                  ? 'Changes could not be saved'
+                  : vaultPath
+                    ? 'Saved to drive'
+                    : 'Saved on this device'}
               </span>
               {selected && <span>{(selected.body.match(/\S+/g) ?? []).length} words</span>}
             </footer>
           </section>
         </div>
       </main>
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        notes={notes}
+        folders={customFolders}
+        initialVaultName={vaultName}
+        initialVaultPath={vaultPath}
+        onVaultChanged={(next) => {
+          setVaultName(next.vaultName)
+          setVaultPath(next.vaultPath)
+          setNotes(next.notes)
+          setCustomFolders(next.folders)
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(next.notes))
+            localStorage.setItem(foldersStorageKey, JSON.stringify(next.folders))
+            setSaveError(false)
+          } catch {
+            // Ignore localStorage quota failures when disk storage is active.
+          }
+        }}
+      />
     </>
   )
 }

@@ -1,6 +1,7 @@
-import { useState, type JSX } from 'react'
+import { useEffect, useState, type JSX } from 'react'
 import {
   Check,
+  ExternalLink,
   FileText,
   FolderOpen,
   Keyboard,
@@ -16,6 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Tabs } from '@base-ui/react/tabs'
 import { useIsMobile } from '@/hooks/use-mobile'
+import type { Folder, Note } from '@/pages/dashboard/notes'
 
 type SettingsTab = 'general' | 'appearance' | 'editor' | 'shortcuts'
 type FontSizeOption = 'sm' | 'md' | 'lg'
@@ -38,28 +40,116 @@ const shortcuts = [
 interface SettingsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  notes?: Note[]
+  folders?: Folder[]
+  initialVaultName?: string
+  initialVaultPath?: string
+  onVaultChanged?: (next: {
+    vaultName: string
+    vaultPath: string
+    notes: Note[]
+    folders: Folder[]
+  }) => void
 }
 
-export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps): JSX.Element {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('appearance')
-  const [vaultName, setVaultName] = useState('Personal Vault')
-  const [vaultPath, setVaultPath] = useState('C:/Users/Documents/NoteVault')
+export function SettingsDialog({
+  open,
+  onOpenChange,
+  notes = [],
+  folders = [],
+  initialVaultName = 'Personal Vault',
+  initialVaultPath = '',
+  onVaultChanged
+}: SettingsDialogProps): JSX.Element {
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general')
+  const [vaultName, setVaultName] = useState(initialVaultName)
+  const [vaultPath, setVaultPath] = useState(initialVaultPath)
   const [openLastVault, setOpenLastVault] = useState(true)
   const [fontSize, setFontSize] = useState<FontSizeOption>('md')
   const [noteFormat, setNoteFormat] = useState<NoteFormatOption>('md')
   const [autoSave, setAutoSave] = useState(true)
   const [spellCheck, setSpellCheck] = useState(true)
   const [showLineNumbers, setShowLineNumbers] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const isMobile = useIsMobile()
 
-  const handleSave = (e: React.FormEvent): void => {
+  useEffect(() => {
+    if (!open || !window.api?.vault) return
+    let active = true
+    void window.api.vault.getConfig().then((config) => {
+      if (!active) return
+      setVaultPath(config.vaultPath)
+      setVaultName(config.vaultName)
+      setSaveError('')
+    })
+    return () => {
+      active = false
+    }
+  }, [open])
+
+  async function browseVaultFolder(): Promise<void> {
+    if (!window.api?.vault?.pickFolder) {
+      setSaveError('Folder picker is unavailable. Restart the app to reload desktop APIs.')
+      return
+    }
+    try {
+      const picked = await window.api.vault.pickFolder()
+      if (picked) {
+        setVaultPath(picked)
+        setSaveError('')
+      }
+    } catch {
+      setSaveError('Could not open the folder picker. Try again.')
+    }
+  }
+
+  const handleSave = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
-    setSaved(true)
-    setTimeout(() => {
-      setSaved(false)
-      onOpenChange(false)
-    }, 500)
+    if (!window.api?.vault || !vaultPath.trim()) {
+      setSaved(true)
+      setTimeout(() => {
+        setSaved(false)
+        onOpenChange(false)
+      }, 400)
+      return
+    }
+    setSaving(true)
+    setSaveError('')
+    try {
+      const result = await window.api.vault.changeLocation({
+        nextPath: vaultPath.trim(),
+        vaultName: vaultName.trim() || 'Personal Vault',
+        notes,
+        folders
+      })
+      if (!result.ok) {
+        setSaveError(
+          result.error || 'Could not save vault location. Check folder permissions and try again.'
+        )
+        return
+      }
+      onVaultChanged?.({
+        vaultName: result.vaultName,
+        vaultPath: result.vaultPath,
+        notes: result.notes as Note[],
+        folders: result.folders as Folder[]
+      })
+      setSaved(true)
+      setTimeout(() => {
+        setSaved(false)
+        onOpenChange(false)
+      }, 450)
+    } catch (error) {
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : 'Could not save vault location. Check folder permissions and try again.'
+      )
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -141,11 +231,29 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps): JSX
                         variant="outline"
                         size="icon"
                         aria-label="Browse vault folder"
+                        title="Choose vault folder"
                         className="shrink-0 cursor-pointer"
+                        onClick={() => void browseVaultFolder()}
                       >
                         <FolderOpen className="size-4" />
                       </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label="Open vault folder in Explorer"
+                        title="Open in File Explorer"
+                        className="shrink-0 cursor-pointer"
+                        onClick={() => void window.api?.vault?.openFolder?.(vaultPath)}
+                      >
+                        <ExternalLink className="size-4" />
+                      </Button>
                     </div>
+                    {saveError && (
+                      <p className="text-xs text-destructive" role="alert">
+                        {saveError}
+                      </p>
+                    )}
                   </div>
 
                   <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 transition-colors duration-150 hover:bg-muted/40">
@@ -339,12 +447,19 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps): JSX
               >
                 Cancel
               </Button>
-              <Button type="submit" size="sm" className="vault-create vault-settings-save">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={saving || saved}
+                className="vault-create vault-settings-save"
+              >
                 {saved ? (
                   <span className="flex items-center gap-1.5">
                     <Check className="size-3.5" />
                     Saved
                   </span>
+                ) : saving ? (
+                  'Saving…'
                 ) : (
                   'Save Changes'
                 )}

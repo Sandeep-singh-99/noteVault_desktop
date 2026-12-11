@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Clock,
   Ellipsis,
+  FileSpreadsheet,
   FileText,
   FolderIcon,
   LibraryBig,
@@ -204,6 +205,8 @@ export function AppSidebar({
                       >
                         {note.fileName?.toLowerCase().endsWith('.pptx') ? (
                           <Presentation aria-hidden="true" />
+                        ) : note.fileName?.toLowerCase().endsWith('.xlsx') ? (
+                          <FileSpreadsheet aria-hidden="true" />
                         ) : (
                           <FileText aria-hidden="true" />
                         )}

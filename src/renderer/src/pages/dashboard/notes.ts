@@ -57,13 +57,14 @@ export const foldersStorageKey = 'notevault.folders'
 
 export function mdxFileName(
   value: string,
-  defaultExt: '.mdx' | '.pptx' = '.mdx'
+  defaultExt: '.mdx' | '.pptx' | '.xlsx' = '.mdx'
 ): string | undefined {
   const trimmed = value.trim()
   const hasPptx = /\.pptx$/i.test(trimmed)
+  const hasXlsx = /\.xlsx$/i.test(trimmed)
   const hasMdx = /\.mdx$/i.test(trimmed)
-  const ext = hasPptx ? '.pptx' : hasMdx ? '.mdx' : defaultExt
-  const name = trimmed.replace(/(?:\.(?:mdx|pptx))+$/i, '').trim()
+  const ext = hasPptx ? '.pptx' : hasXlsx ? '.xlsx' : hasMdx ? '.mdx' : defaultExt
+  const name = trimmed.replace(/(?:\.(?:mdx|pptx|xlsx))+$/i, '').trim()
   if (!name || /[\\/:*?"<>|]/.test(name)) return undefined
   return `${name}${ext}`
 }

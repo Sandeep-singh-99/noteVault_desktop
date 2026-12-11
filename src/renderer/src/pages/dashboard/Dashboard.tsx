@@ -23,6 +23,8 @@ import { createDefaultPptxDeck, serializePptxDeck } from '@/components/pptx-edit
 import { PptxDocument } from '@/components/pptx-editor/pptx-document'
 import { SettingsDialog } from '@/components/settings-dialog'
 import { TrashView } from '@/components/trash-view'
+import { createDefaultWorkbook, serializeWorkbook } from '@/components/xlsx-editor/xlsx-workbook'
+import { XlsxDocument } from '@/components/xlsx-editor/xlsx-document'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -170,7 +172,8 @@ export default function Dashboard(): JSX.Element {
     )
   const selected = visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
   const isPptx = !!selected?.fileName?.toLowerCase().endsWith('.pptx')
-  const isMdx = !!selected?.fileName && !isPptx
+  const isXlsx = !!selected?.fileName?.toLowerCase().endsWith('.xlsx')
+  const isMdx = !!selected?.fileName && !isPptx && !isXlsx
   const selectedFolder = folderOptions.find(({ id }) => id === selected?.folder)
 
   const scheduleDiskSave = useCallback(
@@ -450,11 +453,16 @@ export default function Dashboard(): JSX.Element {
       return
     }
     const isPresentation = fileName.toLowerCase().endsWith('.pptx')
+    const isSpreadsheet = fileName.toLowerCase().endsWith('.xlsx')
     const note: Note = {
       id: crypto.randomUUID(),
       title: fileName,
       fileName,
-      body: isPresentation ? serializePptxDeck(createDefaultPptxDeck(fileName)) : '',
+      body: isPresentation
+        ? serializePptxDeck(createDefaultPptxDeck(fileName))
+        : isSpreadsheet
+          ? serializeWorkbook(createDefaultWorkbook())
+          : '',
       folder: folder.id,
       tags: [],
       updatedAt: currentTimestamp()
@@ -594,7 +602,7 @@ export default function Dashboard(): JSX.Element {
               <Input
                 id="folder-name"
                 name="name"
-                placeholder={makingFile ? 'example.mdx or deck.pptx' : undefined}
+                placeholder={makingFile ? 'example.mdx, deck.pptx, or sheet.xlsx' : undefined}
                 defaultValue={folderBeingRenamed?.title}
                 required
                 aria-invalid={!!folderError}
@@ -797,7 +805,7 @@ export default function Dashboard(): JSX.Element {
 
             <section
               className="vault-editor"
-              data-mdx={isMdx || isPptx || undefined}
+              data-mdx={isMdx || isPptx || isXlsx || undefined}
               aria-label="Note editor"
             >
               {selected ? (
@@ -905,6 +913,16 @@ export default function Dashboard(): JSX.Element {
                       <PptxDocument
                         noteId={selected.id}
                         fileName={selected.fileName ?? 'Presentation.pptx'}
+                        heading={documentHeading}
+                        value={selected.body}
+                        readOnly={selected.trashed}
+                        onChange={(body) =>
+                          updateNote(selected.id, { body, updatedAt: Date.now() })
+                        }
+                      />
+                    ) : isXlsx ? (
+                      <XlsxDocument
+                        noteId={selected.id}
                         heading={documentHeading}
                         value={selected.body}
                         readOnly={selected.trashed}

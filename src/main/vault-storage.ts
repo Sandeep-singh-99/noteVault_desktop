@@ -1,4 +1,5 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
+import ExcelJS from 'exceljs'
 import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { dirname, join, normalize } from 'path'
 import PptxGenJS from 'pptxgenjs'
@@ -488,6 +489,85 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
   return Buffer.isBuffer(out) ? out : Buffer.from(out as ArrayBuffer)
 }
 
+async function buildXlsxBuffer(rawBody: string): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook()
+  let parsed: {
+    sheets?: Array<{
+      name?: string
+      cells?: Record<
+        string,
+        {
+          v?: string
+          f?: {
+            bold?: boolean
+            italic?: boolean
+            align?: 'left' | 'center' | 'right'
+            bg?: string
+            color?: string
+            numFmt?: 'general' | 'currency' | 'percent'
+          }
+        }
+      >
+    }>
+  } = {}
+
+  try {
+    parsed = JSON.parse(rawBody) as typeof parsed
+  } catch {
+    parsed = {}
+  }
+
+  const sheets =
+    Array.isArray(parsed.sheets) && parsed.sheets.length > 0
+      ? parsed.sheets
+      : [{ name: 'Sheet1', cells: {} }]
+
+  for (let idx = 0; idx < sheets.length; idx++) {
+    const sheetData = sheets[idx]
+    const sheet = workbook.addWorksheet(sheetData.name?.trim() || `Sheet${idx + 1}`)
+    const cells = sheetData.cells ?? {}
+    for (const [ref, cellInfo] of Object.entries(cells)) {
+      if (!/^[A-Z]+\d+$/i.test(ref)) continue
+      const cell = sheet.getCell(ref.toUpperCase())
+      const raw = cellInfo.v ?? ''
+      if (raw.startsWith('=')) {
+        cell.value = { formula: raw.slice(1) }
+      } else if (raw !== '' && !Number.isNaN(Number(raw))) {
+        cell.value = Number(raw)
+      } else {
+        cell.value = raw
+      }
+      const fmt = cellInfo.f
+      if (fmt) {
+        const font: Partial<ExcelJS.Font> = { name: 'Segoe UI', size: 11 }
+        if (fmt.bold) font.bold = true
+        if (fmt.italic) font.italic = true
+        const colorHex = fmt.color?.replace(/^#/, '')
+        if (colorHex && /^[0-9a-f]{6}$/i.test(colorHex)) {
+          font.color = { argb: `FF${colorHex.toUpperCase()}` }
+        }
+        cell.font = font
+        if (fmt.align) {
+          cell.alignment = { horizontal: fmt.align }
+        }
+        const bgHex = fmt.bg?.replace(/^#/, '')
+        if (bgHex && /^[0-9a-f]{6}$/i.test(bgHex)) {
+          cell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: `FF${bgHex.toUpperCase()}` }
+          }
+        }
+        if (fmt.numFmt === 'currency') cell.numFmt = '$#,##0.00'
+        else if (fmt.numFmt === 'percent') cell.numFmt = '0.00%'
+      }
+    }
+  }
+
+  const out = await workbook.xlsx.writeBuffer()
+  return Buffer.isBuffer(out) ? out : Buffer.from(out)
+}
+
 async function syncNoteFilesToDisk(
   vaultPath: string,
   notes: VaultNoteRecord[],
@@ -501,10 +581,11 @@ async function syncNoteFilesToDisk(
   for (const note of notes) {
     const dirSegments = note.trashed ? ['.trash'] : getFolderSegments(note.folder, foldersById)
     const isPptx = !!note.fileName?.toLowerCase().endsWith('.pptx')
+    const isXlsx = !!note.fileName?.toLowerCase().endsWith('.xlsx')
     const rawBase = note.fileName
-      ? note.fileName.replace(/\.(?:mdx|pptx)$/i, '')
+      ? note.fileName.replace(/\.(?:mdx|pptx|xlsx)$/i, '')
       : note.title || 'Untitled'
-    const ext = isPptx ? '.pptx' : note.fileName ? '.mdx' : '.md'
+    const ext = isPptx ? '.pptx' : isXlsx ? '.xlsx' : note.fileName ? '.mdx' : '.md'
     const safeBase = sanitizeSegment(rawBase, 'Untitled')
 
     let candidateRel = join(...dirSegments, `${safeBase}${ext}`)
@@ -521,6 +602,9 @@ async function syncNoteFilesToDisk(
     const noteBody = note.body ?? ''
     if (isPptx) {
       const buffer = await buildPptxBuffer(noteBody, safeBase)
+      await writeFile(fullPath, buffer)
+    } else if (isXlsx) {
+      const buffer = await buildXlsxBuffer(noteBody)
       await writeFile(fullPath, buffer)
     } else {
       const content = note.fileName

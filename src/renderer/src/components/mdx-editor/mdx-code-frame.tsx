@@ -13,6 +13,7 @@ const languages = [
   'bash',
   'sql',
   'markdown',
+  'mermaid',
   'mdx'
 ]
 

@@ -979,6 +979,182 @@ input:focus-visible + .vault-folder-swatch {
   background: #494154;
   color: var(--code-fg);
 }
+.vault-mdx-mermaid {
+  position: relative;
+  border: 1px solid #353846;
+  background: #1e1e24;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+.vault-mdx-mermaid-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  background: rgba(12, 12, 16, 0.72);
+  backdrop-filter: blur(4px);
+}
+.vault-mdx-mermaid[data-expanded='true'] {
+  position: fixed;
+  inset: 24px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border-color: #464b5e;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+.vault-mdx-mermaid-canvas {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 15rem;
+  height: min(56vh, 34rem);
+  overflow: hidden;
+  padding: 24px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  background-color: #1e1e24;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.vault-mdx-mermaid[data-expanded='true'] .vault-mdx-mermaid-canvas {
+  flex: 1 1 auto;
+  height: 100%;
+  max-height: none;
+}
+.vault-mdx-mermaid-canvas:focus-visible {
+  outline: 2px solid #dcc2f5;
+  outline-offset: -2px;
+}
+.vault-mdx-mermaid-canvas[data-dragging='true'] {
+  cursor: grabbing;
+}
+.vault-mdx-mermaid-stage {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  will-change: transform;
+}
+.vault-mdx-mermaid-stage img {
+  display: block;
+  max-width: none;
+  height: auto;
+  pointer-events: none;
+}
+.vault-mdx-mermaid-canvas p[role='status'] {
+  margin: 0;
+  color: var(--code-muted);
+  font-size: 13px;
+}
+.vault-mdx-mermaid-top-bar {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.vault-mdx-mermaid-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 7px;
+  background: rgba(30, 30, 36, 0.85);
+  backdrop-filter: blur(8px);
+  color: #b8bed0;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  pointer-events: auto;
+}
+.vault-mdx-mermaid-badge svg {
+  color: #dcc2f5;
+}
+.vault-mdx-mermaid-overlay,
+.vault-mdx-mermaid-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: rgba(34, 35, 44, 0.88);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  color: #c5cad8;
+  pointer-events: auto;
+  transition: opacity 0.15s ease;
+}
+.vault-mdx-mermaid-toolbar {
+  position: absolute;
+  inset-block-end: 10px;
+  inset-inline-end: 10px;
+  z-index: 2;
+}
+.vault-mdx-mermaid-zoom-readout {
+  min-width: 4.5ch;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: transparent;
+  color: #d6dae6;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: pointer;
+}
+.vault-mdx-mermaid-zoom-readout:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.vault-mdx-mermaid-divider {
+  width: 1px;
+  height: 14px;
+  margin-inline: 2px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.vault-mdx-mermaid :is(.vault-mdx-mermaid-overlay, .vault-mdx-mermaid-toolbar) button:hover,
+.vault-mdx-mermaid
+  :is(.vault-mdx-mermaid-overlay, .vault-mdx-mermaid-toolbar)
+  button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
+}
+@media (hover: hover) {
+  .vault-mdx-mermaid:not([data-expanded='true']):not(:hover):not(:focus-within)
+    :is(.vault-mdx-mermaid-overlay, .vault-mdx-mermaid-toolbar) {
+    opacity: 0;
+  }
+}
+.vault-mdx-mermaid-source-view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.vault-mdx-mermaid-source-view .vault-mdx-code-frame {
+  border-radius: 0;
+}
+.vault-mdx-mermaid-source-view .vault-mdx-mermaid-top-bar {
+  position: static;
+  padding: 6px 10px;
+  border-bottom: 1px solid #353846;
+  background: #252732;
+}
+.vault-mdx-mermaid-source-view .vault-mdx-mermaid-badge {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+.vault-mdx-mermaid + .vault-mdx-code-frame {
+  margin-top: 8px;
+}
 .vault-main .vault-mdx-code-frame header :is(button, input):focus-visible {
   outline: 2px solid #dcc2f5;
   outline-offset: 1px;

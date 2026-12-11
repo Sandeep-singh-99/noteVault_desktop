@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, type JSX, type MouseEvent } from 'react
 import { createPortal } from 'react-dom'
 import { markdownPreview } from './markdown-preview'
 import { MdxCodeFrame } from './mdx-code-frame'
+import { MdxMermaidPreview } from './mdx-mermaid-preview'
 
 function openPreviewLink(event: MouseEvent<HTMLDivElement>): void {
   const link = event.target instanceof Element ? event.target.closest('a') : null
@@ -41,7 +42,11 @@ export function MdxPreviewContent({ value }: { value: string }): JSX.Element {
           const block = codeBlocks[index]
           return block
             ? createPortal(
-                <MdxCodeFrame value={block.value} language={block.language} />,
+                block.language?.toLowerCase() === 'mermaid' ? (
+                  <MdxMermaidPreview key={block.value} value={block.value} />
+                ) : (
+                  <MdxCodeFrame value={block.value} language={block.language} />
+                ),
                 node,
                 index
               )

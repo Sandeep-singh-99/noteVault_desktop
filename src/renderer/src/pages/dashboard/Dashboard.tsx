@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type JSX } from 'react'
+import { useCallback, useEffect, useRef, useState, type JSX, type RefObject } from 'react'
 import {
   ArrowDownWideNarrow,
   ArrowLeft,
@@ -18,8 +18,7 @@ import {
   X
 } from 'lucide-react'
 import { AppSidebar } from '@/components/app-sidebar'
-import EditorMdx from '@/components/editor.mdx'
-import PreviewMdx from '@/components/preview.mdx'
+import { MdxDocument } from '@/components/mdx-editor/mdx-document'
 import { SettingsDialog } from '@/components/settings-dialog'
 import { Button } from '@/components/ui/button'
 import {
@@ -71,31 +70,50 @@ type FolderDialog =
   | { mode: 'create'; parent?: NoteFolder }
   | { mode: 'rename' | 'delete' | 'file'; folder: NoteFolder }
 
-function MdxNoteBody({
-  value,
-  readOnly,
-  onChange
+function DocumentHeading({
+  note,
+  titleInput,
+  onUpdate,
+  onNavigate
 }: {
-  value: string
-  readOnly?: boolean
-  onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void
+  note: Note
+  titleInput: RefObject<HTMLTextAreaElement | null>
+  onUpdate: (id: string, changes: Partial<Note>) => void
+  onNavigate: (view: View) => void
 }): JSX.Element {
-  const [preview, setPreview] = useState(false)
-
   return (
     <>
-      <div className="vault-mdx-modes" role="group" aria-label="MDX view">
-        <Button variant="ghost" size="sm" aria-pressed={!preview} onClick={() => setPreview(false)}>
-          Edit
-        </Button>
-        <Button variant="ghost" size="sm" aria-pressed={preview} onClick={() => setPreview(true)}>
-          Preview
-        </Button>
-      </div>
-      {preview ? (
-        <PreviewMdx value={value} />
+      <time dateTime={new Date(note.updatedAt).toISOString()}>
+        {dateLong.format(note.updatedAt)}
+      </time>
+      {note.fileName ? (
+        <h1 className="vault-mdx-filename">{note.fileName}</h1>
       ) : (
-        <EditorMdx value={value} readOnly={readOnly} onChange={onChange} />
+        <textarea
+          className="vault-document-title"
+          rows={1}
+          ref={titleInput}
+          aria-label="Note title"
+          placeholder="Untitled note"
+          value={note.title}
+          readOnly={note.trashed}
+          onChange={(event) =>
+            onUpdate(note.id, {
+              title: event.target.value.replace(/\n/g, ' '),
+              updatedAt: Date.now()
+            })
+          }
+        />
+      )}
+      {note.tags.length > 0 && (
+        <div className="vault-tags">
+          {note.tags.map((tag) => (
+            <button type="button" key={tag} onClick={() => onNavigate(tag)}>
+              <Hash size={12} />
+              {tag}
+            </button>
+          ))}
+        </div>
       )}
     </>
   )
@@ -136,6 +154,7 @@ export default function Dashboard(): JSX.Element {
         : b.updatedAt - a.updatedAt
     )
   const selected = visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
+  const isMdx = !!selected?.fileName
   const selectedFolder = folderOptions.find(({ id }) => id === selected?.folder)
 
   const saveNotes = useCallback((nextNotes: Note[]): void => {
@@ -447,6 +466,15 @@ export default function Dashboard(): JSX.Element {
     </Dialog>
   )
 
+  const documentHeading = selected && (
+    <DocumentHeading
+      note={selected}
+      titleInput={titleInput}
+      onUpdate={updateNote}
+      onNavigate={navigate}
+    />
+  )
+
   return (
     <>
       <AppSidebar
@@ -574,7 +602,7 @@ export default function Dashboard(): JSX.Element {
             </ul>
           </section>
 
-          <section className="vault-editor" aria-label="Note editor">
+          <section className="vault-editor" data-mdx={isMdx || undefined} aria-label="Note editor">
             {selected ? (
               <>
                 <div className="vault-editor-toolbar">
@@ -660,48 +688,17 @@ export default function Dashboard(): JSX.Element {
                   </div>
                 </div>
                 <div className="vault-paper-scroll" key={selected.id}>
-                  <article className="vault-paper">
-                    <time dateTime={new Date(selected.updatedAt).toISOString()}>
-                      {dateLong.format(selected.updatedAt)}
-                    </time>
-                    <textarea
-                      className="vault-document-title"
-                      rows={1}
-                      ref={titleInput}
-                      aria-label="Note title"
-                      placeholder="Untitled note"
-                      value={selected.title}
+                  {isMdx ? (
+                    <MdxDocument
+                      heading={documentHeading}
+                      value={selected.body}
                       readOnly={selected.trashed}
-                      onChange={(event) =>
-                        updateNote(selected.id, {
-                          title: event.target.value.replace(/\n/g, ' '),
-                          updatedAt: Date.now()
-                        })
-                      }
+                      onChange={(body) => updateNote(selected.id, { body, updatedAt: Date.now() })}
                     />
-                    {selected.tags.length > 0 && (
-                      <div className="vault-tags">
-                        {selected.tags.map((tag) => (
-                          <button type="button" key={tag} onClick={() => navigate(tag)}>
-                            <Hash size={12} />
-                            {tag}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <div className="vault-document-divider" />
-                    {selected.fileName ? (
-                      <MdxNoteBody
-                        value={selected.body}
-                        readOnly={selected.trashed}
-                        onChange={(event) =>
-                          updateNote(selected.id, {
-                            body: event.target.value,
-                            updatedAt: Date.now()
-                          })
-                        }
-                      />
-                    ) : (
+                  ) : (
+                    <article className="vault-paper">
+                      {documentHeading}
+                      <div className="vault-document-divider" />
                       <textarea
                         className="vault-document-body"
                         aria-label="Note body"
@@ -715,8 +712,8 @@ export default function Dashboard(): JSX.Element {
                           })
                         }
                       />
-                    )}
-                  </article>
+                    </article>
+                  )}
                 </div>
               </>
             ) : (

@@ -1,8 +1,18 @@
 <textarea
-  className="vault-document-body"
+  className="vault-mdx-source"
+  ref={props.inputRef}
   aria-label="Note body"
-  placeholder="Start writing…"
+  aria-autocomplete={props.readOnly ? undefined : 'list'}
+  aria-controls={props.menuId}
+  aria-activedescendant={props.activeOptionId}
+  placeholder="Write in Markdown or type / to insert a block…"
+  spellCheck={false}
   value={props.value}
   readOnly={props.readOnly}
   onChange={props.onChange}
+  onCompositionEnd={props.onCompositionEnd}
+  onKeyDown={props.onKeyDown}
+  onBlur={props.onBlur}
+  onSelect={props.onSelect}
+  onScroll={props.onScroll}
 />

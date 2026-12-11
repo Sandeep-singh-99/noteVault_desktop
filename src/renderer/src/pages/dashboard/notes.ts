@@ -23,12 +23,18 @@ export function readFolderColor(value: unknown): FolderColor {
     : 'Lavender'
 }
 
+export const TRASH_RETENTION_DAYS = 10
+export const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 86_400_000
+export const currentTimestamp = (): number => Date.now()
+
 type FolderId = (typeof folders)[number]['id'] | `folder:${string}`
 export interface Folder {
   id: FolderId
   title: string
   color: FolderColor
   parentId?: FolderId
+  trashed?: boolean
+  trashedAt?: number
 }
 export type Tag = (typeof tags)[number]
 export type View = (typeof library)[number]['id'] | FolderId | Tag
@@ -43,6 +49,7 @@ export interface Note {
   updatedAt: number
   favorite?: boolean
   trashed?: boolean
+  trashedAt?: number
 }
 
 export const storageKey = 'notevault.notes'
@@ -57,6 +64,37 @@ export function mdxFileName(value: string): string | undefined {
   return `${name}.mdx`
 }
 
+export function isTrashExpired(trashedAt?: number, now = Date.now()): boolean {
+  return typeof trashedAt === 'number' && now - trashedAt >= TRASH_RETENTION_MS
+}
+
+export function trashDaysLeft(trashedAt?: number, now = Date.now()): number {
+  if (typeof trashedAt !== 'number') return TRASH_RETENTION_DAYS
+  return Math.max(0, Math.ceil((TRASH_RETENTION_MS - (now - trashedAt)) / 86_400_000))
+}
+
+export function purgeExpiredTrash(
+  notes: Note[],
+  customFolders: Folder[],
+  now = Date.now()
+): { notes: Note[]; folders: Folder[]; changed: boolean } {
+  const nextFolders = customFolders.filter(
+    (folder) => !(folder.trashed && isTrashExpired(folder.trashedAt, now))
+  )
+  const survivingFolderIds = new Set(nextFolders.map((f) => f.id))
+  const normalizedFolders = nextFolders.map((folder) =>
+    folder.parentId &&
+    folder.parentId.startsWith('folder:') &&
+    !survivingFolderIds.has(folder.parentId)
+      ? { ...folder, parentId: undefined }
+      : folder
+  )
+  const nextNotes = notes.filter((note) => !(note.trashed && isTrashExpired(note.trashedAt, now)))
+  const changed =
+    normalizedFolders.length !== customFolders.length || nextNotes.length !== notes.length
+  return { notes: nextNotes, folders: normalizedFolders, changed }
+}
+
 export function loadFolders(): Folder[] {
   try {
     const saved = JSON.parse(localStorage.getItem(foldersStorageKey) ?? '[]')
@@ -64,7 +102,12 @@ export function loadFolders(): Folder[] {
       const folders = saved.filter(
         (
           folder
-        ): folder is Omit<Folder, 'color' | 'parentId'> & { color?: unknown; parentId?: unknown } =>
+        ): folder is Omit<Folder, 'color' | 'parentId'> & {
+          color?: unknown
+          parentId?: unknown
+          trashed?: unknown
+          trashedAt?: unknown
+        } =>
           typeof folder?.id === 'string' &&
           folder.id.startsWith('folder:') &&
           typeof folder.title === 'string' &&
@@ -73,13 +116,16 @@ export function loadFolders(): Folder[] {
       const byId = new Map<string, (typeof folders)[number]>(
         folders.map((folder) => [folder.id, folder])
       )
-      return Array.from(byId.values(), ({ id, title, color, parentId }) => ({
+      const now = Date.now()
+      return Array.from(byId.values(), ({ id, title, color, parentId, trashed, trashedAt }) => ({
         id,
         title,
         color: readFolderColor(color),
         parentId:
-          typeof parentId === 'string' && parentId !== id ? byId.get(parentId)?.id : undefined
-      }))
+          typeof parentId === 'string' && parentId !== id ? byId.get(parentId)?.id : undefined,
+        ...(trashed ? { trashed: true } : {}),
+        ...(typeof trashedAt === 'number' ? { trashedAt } : {})
+      })).filter((folder) => !(folder.trashed && isTrashExpired(folder.trashedAt, now)))
     }
   } catch {
     // The workspace remains usable when browser storage is unavailable.
@@ -133,7 +179,12 @@ export function loadNotes(): Note[] {
     const saved = localStorage.getItem(storageKey)
     if (saved) {
       const parsed = JSON.parse(saved)
-      if (Array.isArray(parsed)) return parsed
+      if (Array.isArray(parsed)) {
+        const now = Date.now()
+        return parsed.filter(
+          (note: Note) => !(note?.trashed && isTrashExpired(note.trashedAt, now))
+        )
+      }
     }
   } catch {
     // The workspace remains usable when browser storage is unavailable.

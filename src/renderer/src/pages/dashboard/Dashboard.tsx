@@ -20,6 +20,7 @@ import {
 import { AppSidebar } from '@/components/app-sidebar'
 import { MdxDocument } from '@/components/mdx-editor/mdx-document'
 import { SettingsDialog } from '@/components/settings-dialog'
+import { TrashView } from '@/components/trash-view'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -48,8 +49,11 @@ import {
   loadFolders,
   loadNotes,
   mdxFileName,
+  purgeExpiredTrash,
   storageKey,
   tags,
+  trashDaysLeft,
+  currentTimestamp,
   type FolderColor,
   type Folder as NoteFolder,
   type Note,
@@ -145,7 +149,9 @@ export default function Dashboard(): JSX.Element {
   const { setOpenMobile } = useSidebar()
 
   const folderDialogOpen = folderDialog !== null
-  const folderOptions = [...folders, ...customFolders]
+  const activeCustomFolders = customFolders.filter((folder) => !folder.trashed)
+  const trashedFolders = customFolders.filter((folder) => folder.trashed)
+  const folderOptions = [...folders, ...activeCustomFolders]
   const isFolderView = folderOptions.some(({ id }) => id === view)
   const sectionName =
     [...library, ...folderOptions].find(({ id }) => id === view)?.title ?? `#${view}`
@@ -190,15 +196,23 @@ export default function Dashboard(): JSX.Element {
       setVaultPath(result.vaultPath)
       if (result.vaultName) setVaultName(result.vaultName)
       if (result.exists) {
-        const diskNotes = result.notes as Note[]
-        const diskFolders = result.folders as NoteFolder[]
-        setNotes(diskNotes)
-        setCustomFolders(diskFolders)
+        const purged = purgeExpiredTrash(result.notes as Note[], result.folders as NoteFolder[])
+        setNotes(purged.notes)
+        setCustomFolders(purged.folders)
         try {
-          localStorage.setItem(storageKey, JSON.stringify(diskNotes))
-          localStorage.setItem(foldersStorageKey, JSON.stringify(diskFolders))
+          localStorage.setItem(storageKey, JSON.stringify(purged.notes))
+          localStorage.setItem(foldersStorageKey, JSON.stringify(purged.folders))
         } catch {
           // Ignore localStorage quota failures when disk storage is active.
+        }
+        if (purged.changed) {
+          void window.api.vault
+            .save({
+              notes: purged.notes,
+              folders: purged.folders,
+              vaultName: result.vaultName || latestVaultRef.current.vaultName
+            })
+            .catch(() => setSaveError(true))
         }
       } else {
         const current = latestVaultRef.current
@@ -307,15 +321,103 @@ export default function Dashboard(): JSX.Element {
     ])
   }
 
+  function collectFolderSubtree(
+    rootId: NoteFolder['id'],
+    list: NoteFolder[]
+  ): Set<NoteFolder['id']> {
+    const ids = new Set<NoteFolder['id']>([rootId])
+    let added = true
+    while (added) {
+      added = false
+      for (const item of list) {
+        if (item.parentId && ids.has(item.parentId) && !ids.has(item.id)) {
+          ids.add(item.id)
+          added = true
+        }
+      }
+    }
+    return ids
+  }
+
   function deleteFolder(folder: NoteFolder): void {
-    // Notes refer to folders by ID. A missing folder is displayed as Unfiled.
-    const remaining = customFolders
-      .filter(({ id }) => id !== folder.id)
-      .map((child) =>
-        child.parentId === folder.id ? { ...child, parentId: folder.parentId } : child
+    const now = currentTimestamp()
+    const subtreeIds = collectFolderSubtree(folder.id, customFolders)
+    const nextFolders = customFolders.map((item) =>
+      subtreeIds.has(item.id) ? { ...item, trashed: true, trashedAt: item.trashedAt ?? now } : item
+    )
+    const nextNotes = notes.map((note) =>
+      note.folder && subtreeIds.has(note.folder) && !note.trashed
+        ? { ...note, trashed: true, trashedAt: now }
+        : note
+    )
+    if (saveFolders(nextFolders)) {
+      saveNotes(nextNotes)
+      if (subtreeIds.has(view as NoteFolder['id'])) {
+        navigate('all')
+      }
+    }
+  }
+
+  function restoreFolder(folder: NoteFolder): void {
+    const subtreeIds = collectFolderSubtree(folder.id, customFolders)
+    const parentIsActive =
+      !folder.parentId ||
+      !folder.parentId.startsWith('folder:') ||
+      customFolders.some((item) => item.id === folder.parentId && !item.trashed)
+    const nextFolders = customFolders.map((item) => {
+      if (!subtreeIds.has(item.id)) return item
+      return {
+        ...item,
+        parentId: item.id === folder.id && !parentIsActive ? undefined : item.parentId,
+        trashed: false,
+        trashedAt: undefined
+      }
+    })
+    const nextNotes = notes.map((note) =>
+      note.folder && subtreeIds.has(note.folder) && note.trashed
+        ? { ...note, trashed: false, trashedAt: undefined }
+        : note
+    )
+    if (saveFolders(nextFolders)) {
+      saveNotes(nextNotes)
+    }
+  }
+
+  function permanentlyDeleteFolder(folder: NoteFolder): void {
+    const subtreeIds = collectFolderSubtree(folder.id, customFolders)
+    const nextFolders = customFolders.filter((item) => !subtreeIds.has(item.id))
+    const nextNotes = notes.filter((note) => !(note.folder && subtreeIds.has(note.folder)))
+    if (saveFolders(nextFolders)) {
+      saveNotes(nextNotes)
+    }
+  }
+
+  function restoreNote(note: Note): void {
+    if (note.folder && note.folder.startsWith('folder:')) {
+      const folderIsTrashed = customFolders.some(
+        (folder) => folder.id === note.folder && folder.trashed
       )
-    if (saveFolders(remaining) && view === folder.id) {
-      navigate('all')
+      if (folderIsTrashed) {
+        const nextFolders = customFolders.map((folder) =>
+          folder.id === note.folder
+            ? { ...folder, trashed: false, trashedAt: undefined, parentId: undefined }
+            : folder
+        )
+        saveFolders(nextFolders)
+      }
+    }
+    updateNote(note.id, { trashed: false, trashedAt: undefined })
+  }
+
+  function permanentlyDeleteNote(noteId: string): void {
+    saveNotes(notes.filter((note) => note.id !== noteId))
+  }
+
+  function emptyTrash(): void {
+    const nextFolders = customFolders.filter((folder) => !folder.trashed)
+    const nextNotes = notes.filter((note) => !note.trashed)
+    if (saveFolders(nextFolders)) {
+      saveNotes(nextNotes)
     }
   }
 
@@ -349,7 +451,7 @@ export default function Dashboard(): JSX.Element {
       body: '',
       folder: folder.id,
       tags: [],
-      updatedAt: Date.now()
+      updatedAt: currentTimestamp()
     }
     saveNotes([note, ...notes])
     openFolderNote(note)
@@ -434,11 +536,10 @@ export default function Dashboard(): JSX.Element {
       </DialogTrigger>
       {folderDialog?.mode === 'delete' ? (
         <DialogContent>
-          <DialogTitle>Delete folder?</DialogTitle>
+          <DialogTitle>Move folder to Trash?</DialogTitle>
           <DialogDescription>
-            “{folderDialog.folder.title}” will be removed. Its notes will become unfiled.
-            {customFolders.some(({ parentId }) => parentId === folderDialog.folder.id) &&
-              ' Its subfolders will move up one level.'}
+            “{folderDialog.folder.title}” and its notes will be moved to Trash. You can recover them
+            within 10 days before permanent deletion.
           </DialogDescription>
           {folderError && (
             <p role="alert" className="text-destructive">
@@ -448,7 +549,7 @@ export default function Dashboard(): JSX.Element {
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
             <Button variant="destructive" onClick={() => deleteFolder(folderDialog.folder)}>
-              Delete folder
+              Move to Trash
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -599,219 +700,258 @@ export default function Dashboard(): JSX.Element {
           </div>
         </header>
 
-        <div className="vault-panes" data-folder-view={isFolderView || undefined}>
-          <section className="vault-list" aria-label="Notes list" hidden={isFolderView}>
-            <div className="vault-list-header">
-              <div>
-                <h1>{sectionName}</h1>
-                {!isFolderView && (
-                  <p aria-live="polite">
-                    {visibleNotes.length} {visibleNotes.length === 1 ? 'note' : 'notes'}
-                  </p>
+        {view === 'trash' ? (
+          <TrashView
+            trashedNotes={notes.filter((note) => note.trashed)}
+            trashedFolders={trashedFolders}
+            allNotes={notes}
+            allFolders={customFolders}
+            searchTerm={query}
+            onRestoreNote={restoreNote}
+            onDeleteNoteForever={permanentlyDeleteNote}
+            onRestoreFolder={restoreFolder}
+            onDeleteFolderForever={permanentlyDeleteFolder}
+            onEmptyTrash={emptyTrash}
+          />
+        ) : (
+          <div className="vault-panes" data-folder-view={isFolderView || undefined}>
+            <section className="vault-list" aria-label="Notes list" hidden={isFolderView}>
+              <div className="vault-list-header">
+                <div>
+                  <h1>{sectionName}</h1>
+                  {!isFolderView && (
+                    <p aria-live="polite">
+                      {visibleNotes.length} {visibleNotes.length === 1 ? 'note' : 'notes'}
+                    </p>
+                  )}
+                </div>
+                {view !== 'recent' && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="vault-tool vault-sort"
+                          aria-label="Sort notes"
+                          title="Sort notes"
+                        />
+                      }
+                    >
+                      <ArrowDownWideNarrow size={17} />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-36">
+                      <DropdownMenuItem onClick={() => setSort('updated')}>
+                        Last edited {sort === 'updated' && <Check className="ml-auto" />}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setSort('title')}>
+                        Title {sort === 'title' && <Check className="ml-auto" />}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
               </div>
-              {view !== 'recent' && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="vault-tool vault-sort"
-                        aria-label="Sort notes"
-                        title="Sort notes"
-                      />
-                    }
-                  >
-                    <ArrowDownWideNarrow size={17} />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-36">
-                    <DropdownMenuItem onClick={() => setSort('updated')}>
-                      Last edited {sort === 'updated' && <Check className="ml-auto" />}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setSort('title')}>
-                      Title {sort === 'title' && <Check className="ml-auto" />}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </div>
-            <ul className="vault-note-list">
-              {visibleNotes.map((note) => (
-                <li key={note.id}>
-                  <button
-                    type="button"
-                    className="vault-note-row"
-                    aria-current={selected?.id === note.id ? 'true' : undefined}
-                    onClick={() => {
-                      setSelectedId(note.id)
-                      setEditorOpen(true)
-                    }}
-                  >
-                    <span className="vault-note-icon" data-folder={note.folder ?? undefined}>
-                      <FileText size={15} />
-                    </span>
-                    <span className="vault-note-summary">
-                      <span className="vault-note-title">{noteName(note)}</span>
-                      <span className="vault-note-preview">{note.body.trim() || 'Empty note'}</span>
-                      <time dateTime={new Date(note.updatedAt).toISOString()}>
-                        {dateShort.format(note.updatedAt)}
-                      </time>
-                    </span>
-                    {note.favorite && (
-                      <Star className="vault-favorite" size={12} aria-label="Favorite" />
-                    )}
-                  </button>
-                </li>
-              ))}
-              {!isFolderView && !visibleNotes.length && (
-                <li className="vault-list-empty">
-                  {term ? 'No matching notes' : 'No notes in this view'}
-                </li>
-              )}
-            </ul>
-          </section>
+              <ul className="vault-note-list">
+                {visibleNotes.map((note) => (
+                  <li key={note.id}>
+                    <button
+                      type="button"
+                      className="vault-note-row"
+                      aria-current={selected?.id === note.id ? 'true' : undefined}
+                      onClick={() => {
+                        setSelectedId(note.id)
+                        setEditorOpen(true)
+                      }}
+                    >
+                      <span className="vault-note-icon" data-folder={note.folder ?? undefined}>
+                        <FileText size={15} />
+                      </span>
+                      <span className="vault-note-summary">
+                        <span className="vault-note-title">{noteName(note)}</span>
+                        <span className="vault-note-preview">
+                          {note.body.trim() || 'Empty note'}
+                        </span>
+                        <time dateTime={new Date(note.updatedAt).toISOString()}>
+                          {dateShort.format(note.updatedAt)}
+                        </time>
+                      </span>
+                      {note.favorite && (
+                        <Star className="vault-favorite" size={12} aria-label="Favorite" />
+                      )}
+                    </button>
+                  </li>
+                ))}
+                {!isFolderView && !visibleNotes.length && (
+                  <li className="vault-list-empty">
+                    {term ? 'No matching notes' : 'No notes in this view'}
+                  </li>
+                )}
+              </ul>
+            </section>
 
-          <section className="vault-editor" data-mdx={isMdx || undefined} aria-label="Note editor">
-            {selected ? (
-              <>
-                <div className="vault-editor-toolbar">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="vault-tool vault-back"
-                    aria-label={isFolderView ? 'Back to folders' : 'Back to notes'}
-                    onClick={() => {
-                      if (isFolderView) setOpenMobile(true)
-                      else setEditorOpen(false)
-                    }}
-                  >
-                    <ArrowLeft />
-                  </Button>
-                  {selected.trashed ? (
-                    <span className="vault-editor-location">
-                      <Trash2 size={16} /> Trash
-                    </span>
-                  ) : (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
+            <section
+              className="vault-editor"
+              data-mdx={isMdx || undefined}
+              aria-label="Note editor"
+            >
+              {selected ? (
+                <>
+                  <div className="vault-editor-toolbar">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="vault-tool vault-back"
+                      aria-label={isFolderView ? 'Back to folders' : 'Back to notes'}
+                      onClick={() => {
+                        if (isFolderView) setOpenMobile(true)
+                        else setEditorOpen(false)
+                      }}
+                    >
+                      <ArrowLeft />
+                    </Button>
+                    {selected.trashed ? (
+                      <span className="vault-editor-location">
+                        <Trash2 size={16} /> Trash · {trashDaysLeft(selected.trashedAt)}{' '}
+                        {trashDaysLeft(selected.trashedAt) === 1 ? 'day' : 'days'} left
+                      </span>
+                    ) : (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              className="vault-tool vault-editor-location"
+                              aria-label={`Move note from ${selectedFolder?.title ?? 'Unfiled'}`}
+                            />
+                          }
+                        >
+                          <Folder size={16} /> {selectedFolder?.title ?? 'Unfiled'}{' '}
+                          <ChevronDown size={13} />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="w-36">
+                          <DropdownMenuItem
+                            onClick={() => updateNote(selected.id, { folder: null })}
+                          >
+                            Unfiled
+                          </DropdownMenuItem>
+                          {folderOptions.map(({ id, title }) => (
+                            <DropdownMenuItem
+                              key={id}
+                              onClick={() => updateNote(selected.id, { folder: id })}
+                            >
+                              {title}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                    <div className="vault-editor-actions">
+                      {selected.trashed ? (
+                        <>
                           <Button
                             variant="ghost"
-                            className="vault-tool vault-editor-location"
-                            aria-label={`Move note from ${selectedFolder?.title ?? 'Unfiled'}`}
-                          />
-                        }
-                      >
-                        <Folder size={16} /> {selectedFolder?.title ?? 'Unfiled'}{' '}
-                        <ChevronDown size={13} />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent className="w-36">
-                        <DropdownMenuItem onClick={() => updateNote(selected.id, { folder: null })}>
-                          Unfiled
-                        </DropdownMenuItem>
-                        {folderOptions.map(({ id, title }) => (
-                          <DropdownMenuItem
-                            key={id}
-                            onClick={() => updateNote(selected.id, { folder: id })}
+                            className="vault-tool"
+                            onClick={() => restoreNote(selected)}
                           >
-                            {title}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                  <div className="vault-editor-actions">
-                    {selected.trashed ? (
-                      <Button
-                        variant="ghost"
-                        className="vault-tool"
-                        onClick={() => updateNote(selected.id, { trashed: false })}
-                      >
-                        <RotateCcw /> Restore
-                      </Button>
-                    ) : (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="vault-tool"
-                          aria-label="Favorite note"
-                          aria-pressed={!!selected.favorite}
-                          title={selected.favorite ? 'Remove favorite' : 'Add to favorites'}
-                          onClick={() => updateNote(selected.id, { favorite: !selected.favorite })}
-                        >
-                          <Star className={selected.favorite ? 'vault-favorite' : undefined} />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="vault-tool"
-                          aria-label="Move to trash"
-                          title="Move to trash"
-                          onClick={() => updateNote(selected.id, { trashed: true })}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </>
-                    )}
+                            <RotateCcw /> Restore
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            className="vault-tool text-destructive"
+                            onClick={() => permanentlyDeleteNote(selected.id)}
+                          >
+                            <Trash2 /> Delete forever
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="vault-tool"
+                            aria-label="Favorite note"
+                            aria-pressed={!!selected.favorite}
+                            title={selected.favorite ? 'Remove favorite' : 'Add to favorites'}
+                            onClick={() =>
+                              updateNote(selected.id, { favorite: !selected.favorite })
+                            }
+                          >
+                            <Star className={selected.favorite ? 'vault-favorite' : undefined} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="vault-tool"
+                            aria-label="Move to trash"
+                            title="Move to trash"
+                            onClick={() =>
+                              updateNote(selected.id, { trashed: true, trashedAt: Date.now() })
+                            }
+                          >
+                            <Trash2 />
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div className="vault-paper-scroll" key={selected.id}>
-                  {isMdx ? (
-                    <MdxDocument
-                      heading={documentHeading}
-                      value={selected.body}
-                      readOnly={selected.trashed}
-                      onChange={(body) => updateNote(selected.id, { body, updatedAt: Date.now() })}
-                    />
-                  ) : (
-                    <article className="vault-paper">
-                      {documentHeading}
-                      <div className="vault-document-divider" />
-                      <textarea
-                        className="vault-document-body"
-                        aria-label="Note body"
-                        placeholder="Start writing…"
+                  <div className="vault-paper-scroll" key={selected.id}>
+                    {isMdx ? (
+                      <MdxDocument
+                        heading={documentHeading}
                         value={selected.body}
                         readOnly={selected.trashed}
-                        onChange={(event) =>
-                          updateNote(selected.id, {
-                            body: event.target.value,
-                            updatedAt: Date.now()
-                          })
+                        onChange={(body) =>
+                          updateNote(selected.id, { body, updatedAt: Date.now() })
                         }
                       />
-                    </article>
+                    ) : (
+                      <article className="vault-paper">
+                        {documentHeading}
+                        <div className="vault-document-divider" />
+                        <textarea
+                          className="vault-document-body"
+                          aria-label="Note body"
+                          placeholder="Start writing…"
+                          value={selected.body}
+                          readOnly={selected.trashed}
+                          onChange={(event) =>
+                            updateNote(selected.id, {
+                              body: event.target.value,
+                              updatedAt: Date.now()
+                            })
+                          }
+                        />
+                      </article>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="vault-editor-empty">
+                  <span>
+                    <LibraryBig size={23} />
+                  </span>
+                  <h2>{term ? 'No matching notes' : 'The page is yours'}</h2>
+                  {!term && (
+                    <Button className="vault-empty-create" onClick={createNote}>
+                      New note
+                    </Button>
                   )}
                 </div>
-              </>
-            ) : (
-              <div className="vault-editor-empty">
-                <span>
-                  <LibraryBig size={23} />
+              )}
+              <footer className="vault-status">
+                <span role="status" data-error={saveError} title={vaultPath || undefined}>
+                  {saveError ? <CircleAlert size={13} /> : <Check size={13} />}
+                  {saveError
+                    ? 'Changes could not be saved'
+                    : vaultPath
+                      ? 'Saved to drive'
+                      : 'Saved on this device'}
                 </span>
-                <h2>{term ? 'No matching notes' : 'The page is yours'}</h2>
-                {!term && view !== 'trash' && (
-                  <Button className="vault-empty-create" onClick={createNote}>
-                    New note
-                  </Button>
-                )}
-              </div>
-            )}
-            <footer className="vault-status">
-              <span role="status" data-error={saveError} title={vaultPath || undefined}>
-                {saveError ? <CircleAlert size={13} /> : <Check size={13} />}
-                {saveError
-                  ? 'Changes could not be saved'
-                  : vaultPath
-                    ? 'Saved to drive'
-                    : 'Saved on this device'}
-              </span>
-              {selected && <span>{(selected.body.match(/\S+/g) ?? []).length} words</span>}
-            </footer>
-          </section>
-        </div>
+                {selected && <span>{(selected.body.match(/\S+/g) ?? []).length} words</span>}
+              </footer>
+            </section>
+          </div>
+        )}
       </main>
       <SettingsDialog
         open={settingsOpen}

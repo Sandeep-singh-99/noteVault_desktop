@@ -104,7 +104,12 @@ export function AppSidebar({
           <span>{title}</span>
         </SidebarMenuButton>
         {showCount && (
-          <SidebarMenuBadge>{notes.filter((note) => inView(note, id)).length}</SidebarMenuBadge>
+          <SidebarMenuBadge>
+            {id === 'trash'
+              ? notes.filter((note) => inView(note, id)).length +
+                folders.filter((folder) => folder.trashed).length
+              : notes.filter((note) => inView(note, id)).length}
+          </SidebarMenuBadge>
         )}
         {actions}
       </>
@@ -119,7 +124,7 @@ export function AppSidebar({
 
   function renderFolders(parentId?: Folder['id']): JSX.Element[] {
     return folders
-      .filter((folder) => folder.parentId === parentId)
+      .filter((folder) => !folder.trashed && folder.parentId === parentId)
       .map((folder) => {
         const subfolders = renderFolders(folder.id)
         const folderNotes = notes.filter((note) => note.folder === folder.id && !note.trashed)

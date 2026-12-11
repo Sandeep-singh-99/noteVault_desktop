@@ -195,6 +195,11 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
       hidden?: boolean
       align?: 'left' | 'center' | 'right'
       fontSize?: 'sm' | 'md' | 'lg'
+      fontSizePt?: number
+      fontFamily?: string
+      bold?: boolean
+      italic?: boolean
+      underline?: boolean
       notes?: string
     }>
   } = {}
@@ -226,7 +231,16 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
     if (item.hidden) slide.hidden = true
     const titleText = (item.title ?? '').trim() || 'Untitled Slide'
     const align = item.align ?? 'left'
-    const bodyFontSize = item.fontSize === 'sm' ? 15 : item.fontSize === 'lg' ? 23 : 19
+    const fontFace = item.fontFamily || 'Segoe UI'
+    const bodyFontSize =
+      item.fontSizePt ?? (item.fontSize === 'sm' ? 15 : item.fontSize === 'lg' ? 23 : 19)
+    const bodyStyleOpts = {
+      fontFace,
+      fontSize: bodyFontSize,
+      bold: Boolean(item.bold),
+      italic: Boolean(item.italic),
+      underline: item.underline ? ({ style: 'sng' } as const) : undefined
+    }
 
     if (item.layout === 'title' || item.layout === 'section') {
       const barX = align === 'center' ? 6.1 : align === 'right' ? 11.4 : 0.8
@@ -246,7 +260,7 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
         bold: true,
         align,
         color: palette.fg,
-        fontFace: 'Segoe UI'
+        fontFace
       })
       if (item.subtitle?.trim()) {
         slide.addText(item.subtitle.trim(), {
@@ -257,7 +271,7 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
           fontSize: 20,
           align,
           color: palette.muted,
-          fontFace: 'Segoe UI'
+          fontFace
         })
       }
     } else if (item.layout === 'two-column') {
@@ -308,22 +322,20 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
         y: bodyY,
         w: 5.7,
         h: 4.8,
-        fontSize: bodyFontSize,
+        ...bodyStyleOpts,
         align,
         color: palette.fg,
-        valign: 'top',
-        fontFace: 'Segoe UI'
+        valign: 'top'
       })
       slide.addText(item.rightBody ?? '', {
         x: 6.9,
         y: bodyY,
         w: 5.7,
         h: 4.8,
-        fontSize: bodyFontSize,
+        ...bodyStyleOpts,
         align,
         color: palette.fg,
-        valign: 'top',
-        fontFace: 'Segoe UI'
+        valign: 'top'
       })
     } else if (item.layout === 'image') {
       slide.addText(titleText, {
@@ -349,11 +361,10 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
         y: 1.5,
         w: 5.7,
         h: 5.2,
-        fontSize: bodyFontSize,
+        ...bodyStyleOpts,
         align,
         color: palette.fg,
-        valign: 'top',
-        fontFace: 'Segoe UI'
+        valign: 'top'
       })
       const img = item.imageUrl?.trim()
       if (img) {
@@ -435,11 +446,10 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
         y: 1.5,
         w: 11.9,
         h: 5.2,
-        fontSize: bodyFontSize,
+        ...bodyStyleOpts,
         align,
         color: palette.fg,
-        valign: 'top',
-        fontFace: 'Segoe UI'
+        valign: 'top'
       })
     }
 

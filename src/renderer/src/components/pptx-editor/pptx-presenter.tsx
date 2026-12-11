@@ -85,8 +85,17 @@ export function PptxPresenter({
     '--slide-accent': palette.accent,
     '--slide-card': palette.cardBg,
     '--slide-border': palette.border,
+    fontFamily: activeSlide.fontFamily || undefined,
     textAlign: activeSlide.align ?? 'left'
   } as CSSProperties
+
+  const bodyTextStyle: CSSProperties = {
+    fontFamily: activeSlide.fontFamily || undefined,
+    fontSize: activeSlide.fontSizePt ? `${Math.round(activeSlide.fontSizePt * 1.15)}px` : undefined,
+    fontWeight: activeSlide.bold ? 650 : undefined,
+    fontStyle: activeSlide.italic ? 'italic' : undefined,
+    textDecoration: activeSlide.underline ? 'underline' : undefined
+  }
 
   return (
     <div
@@ -128,10 +137,7 @@ export function PptxPresenter({
                   {activeSlide.leftHeading?.trim() && (
                     <strong className="vault-pptx-col-heading">{activeSlide.leftHeading}</strong>
                   )}
-                  <div
-                    className="vault-pptx-present-body"
-                    style={{ fontWeight: activeSlide.bold ? 650 : undefined }}
-                  >
+                  <div className="vault-pptx-present-body" style={bodyTextStyle}>
                     {activeSlide.body}
                   </div>
                 </div>
@@ -139,20 +145,14 @@ export function PptxPresenter({
                   {activeSlide.rightHeading?.trim() && (
                     <strong className="vault-pptx-col-heading">{activeSlide.rightHeading}</strong>
                   )}
-                  <div
-                    className="vault-pptx-present-body"
-                    style={{ fontWeight: activeSlide.bold ? 650 : undefined }}
-                  >
+                  <div className="vault-pptx-present-body" style={bodyTextStyle}>
                     {activeSlide.rightBody}
                   </div>
                 </div>
               </div>
             ) : activeSlide.layout === 'image' ? (
               <div className="vault-pptx-columns">
-                <div
-                  className="vault-pptx-present-body"
-                  style={{ fontWeight: activeSlide.bold ? 650 : undefined }}
-                >
+                <div className="vault-pptx-present-body" style={bodyTextStyle}>
                   {activeSlide.body}
                 </div>
                 {activeSlide.imageUrl && (
@@ -176,10 +176,7 @@ export function PptxPresenter({
                 </table>
               </div>
             ) : (
-              <div
-                className="vault-pptx-present-body"
-                style={{ fontWeight: activeSlide.bold ? 650 : undefined }}
-              >
+              <div className="vault-pptx-present-body" style={bodyTextStyle}>
                 {activeSlide.body}
               </div>
             )}

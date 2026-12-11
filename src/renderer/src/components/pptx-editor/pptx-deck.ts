@@ -19,9 +19,26 @@ export interface PptxSlide {
   hidden?: boolean
   align?: SlideAlign
   fontSize?: 'sm' | 'md' | 'lg'
+  fontSizePt?: number
+  fontFamily?: string
   bold?: boolean
+  italic?: boolean
+  underline?: boolean
   notes?: string
 }
+
+export const slideFontFamilies = [
+  'Segoe UI',
+  'Calibri',
+  'Arial',
+  'Georgia',
+  'Times New Roman',
+  'Verdana',
+  'Trebuchet MS',
+  'Consolas'
+] as const
+
+export const slideFontSizes = [12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 54] as const
 
 export interface PptxDeck {
   version: 1
@@ -219,7 +236,14 @@ export function parsePptxDeck(raw: string, fallbackTitle?: string): PptxDeck {
             slide.fontSize === 'sm' || slide.fontSize === 'md' || slide.fontSize === 'lg'
               ? slide.fontSize
               : 'md',
+          fontSizePt:
+            typeof slide.fontSizePt === 'number' && slide.fontSizePt >= 10 && slide.fontSizePt <= 96
+              ? slide.fontSizePt
+              : undefined,
+          fontFamily: typeof slide.fontFamily === 'string' ? slide.fontFamily : undefined,
           bold: Boolean(slide.bold),
+          italic: Boolean(slide.italic),
+          underline: Boolean(slide.underline),
           notes: typeof slide.notes === 'string' ? slide.notes : ''
         }))
       }

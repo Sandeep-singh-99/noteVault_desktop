@@ -258,6 +258,15 @@ export function PptxDocument({
         ? 'vault-pptx-size-lg'
         : 'vault-pptx-size-md'
 
+  const slideBodyStyle: CSSProperties = {
+    textAlign: activeSlide?.align ?? 'left',
+    fontFamily: activeSlide?.fontFamily || undefined,
+    fontSize: activeSlide?.fontSizePt ? `${activeSlide.fontSizePt}px` : undefined,
+    fontWeight: activeSlide?.bold ? 650 : undefined,
+    fontStyle: activeSlide?.italic ? 'italic' : undefined,
+    textDecoration: activeSlide?.underline ? 'underline' : undefined
+  }
+
   return (
     <article className="vault-pptx-document">
       <header className="vault-pptx-header">
@@ -362,6 +371,7 @@ export function PptxDocument({
                     className={`vault-pptx-stage ${bodySizeClass}`}
                     style={{
                       ...slideThemeStyle(activeSlide.theme ?? deck.theme, activeSlide.bgColor),
+                      fontFamily: activeSlide.fontFamily || undefined,
                       textAlign: activeSlide.align ?? 'left',
                       zoom: canvasZoom
                     }}
@@ -433,10 +443,7 @@ export function PptxDocument({
                               />
                               <textarea
                                 className="vault-pptx-input-body"
-                                style={{
-                                  textAlign: activeSlide.align ?? 'left',
-                                  fontWeight: activeSlide.bold ? 650 : undefined
-                                }}
+                                style={slideBodyStyle}
                                 aria-label="Left column content"
                                 placeholder="Left column content…"
                                 value={activeSlide.body}
@@ -456,10 +463,7 @@ export function PptxDocument({
                               />
                               <textarea
                                 className="vault-pptx-input-body"
-                                style={{
-                                  textAlign: activeSlide.align ?? 'left',
-                                  fontWeight: activeSlide.bold ? 650 : undefined
-                                }}
+                                style={slideBodyStyle}
                                 aria-label="Right column content"
                                 placeholder="Right column content…"
                                 value={activeSlide.rightBody ?? ''}
@@ -472,10 +476,7 @@ export function PptxDocument({
                           <div className="vault-pptx-columns">
                             <textarea
                               className="vault-pptx-input-body"
-                              style={{
-                                textAlign: activeSlide.align ?? 'left',
-                                fontWeight: activeSlide.bold ? 650 : undefined
-                              }}
+                              style={slideBodyStyle}
                               aria-label="Slide body"
                               placeholder="Add slide text or captions…"
                               value={activeSlide.body}
@@ -546,10 +547,7 @@ export function PptxDocument({
                         ) : (
                           <textarea
                             className="vault-pptx-input-body"
-                            style={{
-                              textAlign: activeSlide.align ?? 'left',
-                              fontWeight: activeSlide.bold ? 650 : undefined
-                            }}
+                            style={slideBodyStyle}
                             aria-label="Slide body"
                             placeholder="Click to add slide points…"
                             value={activeSlide.body}

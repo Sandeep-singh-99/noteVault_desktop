@@ -9,6 +9,7 @@ import {
   EyeOff,
   Hash,
   ImagePlus,
+  Italic,
   LayoutGrid,
   LayoutTemplate,
   List,
@@ -21,6 +22,8 @@ import {
   StickyNote,
   Table2,
   Trash2,
+  Type,
+  Underline,
   Undo2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -31,6 +34,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import {
+  slideFontFamilies,
+  slideFontSizes,
   slideLayoutLabels,
   slideThemes,
   type PptxDeck,
@@ -263,6 +268,111 @@ export function PptxRibbon({
               <>
                 <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
                 <div className="vault-pptx-ribbon-group">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 min-w-24 justify-between gap-1 px-2 text-xs"
+                          title="Font family"
+                        />
+                      }
+                    >
+                      <span className="flex items-center gap-1 truncate">
+                        <Type size={12} aria-hidden="true" />
+                        {activeSlide.fontFamily || 'Segoe UI'}
+                      </span>
+                      <ChevronDown size={11} aria-hidden="true" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {slideFontFamilies.map((font) => (
+                        <DropdownMenuItem
+                          key={font}
+                          style={{ fontFamily: font }}
+                          onClick={() => onUpdateSlide({ fontFamily: font })}
+                        >
+                          {font}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 w-15 justify-between gap-1 px-2 text-xs tabular-nums"
+                          title="Font size"
+                        />
+                      }
+                    >
+                      <span>
+                        {activeSlide.fontSizePt ??
+                          (activeSlide.fontSize === 'sm'
+                            ? 14
+                            : activeSlide.fontSize === 'lg'
+                              ? 24
+                              : 18)}
+                      </span>
+                      <ChevronDown size={11} aria-hidden="true" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="max-h-60 overflow-y-auto">
+                      {slideFontSizes.map((pt) => (
+                        <DropdownMenuItem
+                          key={pt}
+                          onClick={() => onUpdateSlide({ fontSizePt: pt })}
+                        >
+                          {pt} pt
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+
+                <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
+                <div className="vault-pptx-ribbon-group">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Bold"
+                    aria-pressed={!!activeSlide.bold}
+                    title="Bold"
+                    onClick={() => onUpdateSlide({ bold: !activeSlide.bold })}
+                  >
+                    <Bold size={14} />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Italic"
+                    aria-pressed={!!activeSlide.italic}
+                    title="Italic"
+                    onClick={() => onUpdateSlide({ italic: !activeSlide.italic })}
+                  >
+                    <Italic size={14} />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Underline"
+                    aria-pressed={!!activeSlide.underline}
+                    title="Underline"
+                    onClick={() => onUpdateSlide({ underline: !activeSlide.underline })}
+                  >
+                    <Underline size={14} />
+                  </Button>
+                </div>
+
+                <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
+                <div className="vault-pptx-ribbon-group">
                   {(
                     [
                       { align: 'left', icon: AlignLeft, label: 'Align left' },
@@ -281,34 +391,6 @@ export function PptxRibbon({
                       onClick={() => onUpdateSlide({ align: align as SlideAlign })}
                     >
                       <Icon size={14} />
-                    </Button>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Toggle bold body"
-                    aria-pressed={!!activeSlide.bold}
-                    title="Bold body text"
-                    onClick={() => onUpdateSlide({ bold: !activeSlide.bold })}
-                  >
-                    <Bold size={14} />
-                  </Button>
-                </div>
-
-                <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
-                <div className="vault-pptx-ribbon-group">
-                  {(['sm', 'md', 'lg'] as const).map((size) => (
-                    <Button
-                      key={size}
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2 text-xs uppercase"
-                      aria-pressed={(activeSlide.fontSize ?? 'md') === size}
-                      onClick={() => onUpdateSlide({ fontSize: size })}
-                    >
-                      {size}
                     </Button>
                   ))}
                 </div>

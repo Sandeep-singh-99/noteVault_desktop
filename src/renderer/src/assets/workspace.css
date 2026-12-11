@@ -1,5 +1,7 @@
 .vault-shell,
+.vault-settings,
 [data-slot='sidebar'][data-mobile='true'] {
+  --vault-light-sidebar: #302438;
   --desk: #f4f2ea;
   --list: #faf9f4;
   --paper: #fffcf5;
@@ -20,7 +22,7 @@
   --icon-work-ink: #46677a;
   --icon-ideas: #f5e9d3;
   --icon-ideas-ink: #895c22;
-  --sidebar: #302438;
+  --sidebar: var(--vault-light-sidebar);
   --sidebar-foreground: #f2eaf4;
   --sidebar-border: #4c3c52;
   --sidebar-ring: #eed5a0;
@@ -40,37 +42,6 @@
   background: var(--desk);
   color: var(--ink);
   font-family: 'Segoe UI', system-ui, sans-serif;
-}
-
-.dark :is(.vault-shell, [data-slot='sidebar'][data-mobile='true']) {
-  --desk: #000000;
-  --list: #000000;
-  --paper: #000000;
-  --topbar: #0c0c0e;
-  --ink: #f4f0f3;
-  --body-ink: #dfd9df;
-  --muted-ink: #b9b1ba;
-  --rule: #29272b;
-  --accent-ink: #dfb9e8;
-  --selection: #27202c;
-  --selection-line: #55425e;
-  --hover: #1d1b20;
-  --gold-ink: #e3bd70;
-  --focus: #c9a1d4;
-  --icon-personal: #33243b;
-  --icon-personal-ink: #dfb9e8;
-  --icon-work: #32464e;
-  --icon-work-ink: #b2d1dd;
-  --icon-ideas: #4b3d29;
-  --icon-ideas-ink: #e7c385;
-  --sidebar: #000000;
-  --sidebar-border: #29272b;
-  --sidebar-muted: #b9b1ba;
-  --sidebar-hover: #19171c;
-  --sidebar-selected: #27202c;
-  --sidebar-mark: #211925;
-  --sidebar-mark-border: #56435e;
-  --sidebar-scroll: #6b5772;
 }
 
 .vault-sidebar {

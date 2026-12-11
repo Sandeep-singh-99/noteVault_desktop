@@ -1,0 +1,132 @@
+.vault-settings {
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --popover: var(--topbar);
+  --popover-foreground: var(--ink);
+  --muted: var(--hover);
+  --muted-foreground: var(--muted-ink);
+  --primary: var(--accent-ink);
+  --primary-foreground: var(--paper);
+  --border: var(--rule);
+  --input: #958399;
+  --ring: var(--focus);
+  max-width: min(44rem, calc(100% - 2rem));
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--topbar);
+  color: var(--ink);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  transition-property: opacity, transform;
+  box-shadow: 0 18px 56px #15101848;
+}
+
+body:has(.vault-settings[data-open]) [data-slot='dialog-overlay'] {
+  background: #100b1266;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vault-settings {
+    animation: none;
+    transition-duration: 0s;
+  }
+}
+
+.vault-settings-sidebar {
+  border-bottom: 1px solid var(--sidebar-border);
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+}
+
+.vault-settings-sidebar-caption,
+.vault-settings-tab {
+  color: var(--sidebar-muted);
+}
+
+.vault-settings-tab {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.vault-settings-tab:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-foreground);
+}
+
+.vault-settings-tab[aria-selected='true'] {
+  border-color: var(--sidebar-mark-border);
+  background: var(--sidebar-selected);
+  color: var(--sidebar-foreground);
+}
+
+.vault-settings-tab[aria-selected='true'] svg {
+  color: var(--sidebar-ring);
+}
+
+.vault-settings :is(button, input, [role='checkbox'], [role='tabpanel']):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.vault-settings .vault-settings-tab:focus-visible {
+  outline-color: var(--sidebar-ring);
+  outline-offset: 1px;
+}
+
+.vault-settings :is([data-slot='dialog-close'], .vault-settings-cancel) {
+  background: var(--hover);
+  color: var(--muted-ink);
+  cursor: pointer;
+  transition-property: transform;
+}
+
+.vault-settings :is([data-slot='dialog-close'], .vault-settings-cancel):hover {
+  background: var(--selection);
+  color: var(--ink);
+}
+
+.vault-settings-content {
+  scrollbar-width: thin;
+  scrollbar-color: var(--selection-line) transparent;
+}
+
+.vault-settings-content h3 {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+
+.vault-settings-content h3 + p {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.vault-settings .vault-settings-save {
+  width: auto;
+  min-width: 7rem;
+  height: 34px;
+  justify-content: center;
+}
+
+@media (min-width: 768px) {
+  .vault-settings-sidebar {
+    border-right: 1px solid var(--sidebar-border);
+    border-bottom: 0;
+  }
+
+  .vault-settings-tab {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 9px;
+    padding: 7px 9px;
+  }
+}

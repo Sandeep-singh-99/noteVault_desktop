@@ -1,11 +1,15 @@
-import { useState, type JSX, type ReactNode } from 'react'
+import { useState, type CSSProperties, type JSX, type ReactNode } from 'react'
 import {
   ChevronRight,
+  ChevronsDownUp,
   Clock,
   Ellipsis,
+  FilePlus,
   FileSpreadsheet,
   FileText,
   FolderIcon,
+  FolderOpen,
+  FolderPlus,
   LibraryBig,
   NotebookPen,
   Presentation,
@@ -14,6 +18,12 @@ import {
   Tags,
   Trash2
 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@/components/ui/collapsible'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,11 +38,9 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuAction,
   SidebarMenuBadge,
   SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarMenuSub
+  SidebarMenuItem
 } from '@/components/ui/sidebar'
 import {
   folderColors,
@@ -74,9 +82,26 @@ export function AppSidebar({
   onSettings
 }: AppSidebarProps): JSX.Element {
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({})
+  const hasExpandedFolders = Object.values(expandedFolders).some(Boolean)
 
-  const toggleFolder = (folderId: Folder['id']): void => {
-    setExpandedFolders((prev) => ({ ...prev, [folderId]: !prev[folderId] }))
+  function renderFileIcon(fileName?: string): JSX.Element {
+    const lower = fileName?.toLowerCase() ?? ''
+    if (lower.endsWith('.pptx')) {
+      return (
+        <Presentation size={15} className="vault-tree-file-icon" data-ext="pptx" aria-hidden="true" />
+      )
+    }
+    if (lower.endsWith('.xlsx')) {
+      return (
+        <FileSpreadsheet
+          size={15}
+          className="vault-tree-file-icon"
+          data-ext="xlsx"
+          aria-hidden="true"
+        />
+      )
+    }
+    return <FileText size={15} className="vault-tree-file-icon" data-ext="mdx" aria-hidden="true" />
   }
 
   const navItem = (
@@ -126,115 +151,187 @@ export function AppSidebar({
     )
   }
 
-  function renderFolders(parentId?: Folder['id']): JSX.Element[] {
+  function renderFolders(parentId?: Folder['id'], depth = 0): JSX.Element[] {
     return folders
       .filter((folder) => !folder.trashed && folder.parentId === parentId)
       .map((folder) => {
-        const subfolders = renderFolders(folder.id)
+        const subfolders = renderFolders(folder.id, depth + 1)
         const folderNotes = notes.filter((note) => note.folder === folder.id && !note.trashed)
         const hasChildren = subfolders.length > 0 || folderNotes.length > 0
         const isExpanded = !!expandedFolders[folder.id]
+        const isFolderActive = view === folder.id && !selectedNoteId
 
-        return navItem(
-          folder.id,
-          folder.title,
-          <span className="inline-flex items-center gap-1.5">
-            <ChevronRight
-              size={13}
-              aria-hidden="true"
-              className={`shrink-0 transition-transform duration-150 ${
-                isExpanded ? 'rotate-90' : ''
-              } ${hasChildren ? 'opacity-75' : 'opacity-25'}`}
-            />
-            <FolderIcon color={folderColors[folder.color]} aria-hidden="true" />
-          </span>,
-          {
-            onClick: () => {
-              toggleFolder(folder.id)
-              onNavigate(folder.id)
-            },
-            actions: (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={<SidebarMenuAction className="vault-folder-menu" />}
-                  aria-label={`Actions for ${folder.title}`}
+        return (
+          <li key={folder.id} className="vault-tree-node">
+            <Collapsible
+              open={isExpanded}
+              onOpenChange={(open) => {
+                setExpandedFolders((prev) => ({ ...prev, [folder.id]: open }))
+                onNavigate(folder.id)
+              }}
+            >
+              <div
+                className="vault-tree-row"
+                style={{ '--tree-depth': depth } as CSSProperties}
+                data-active={isFolderActive || undefined}
+              >
+                <CollapsibleTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="vault-tree-item h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit aria-expanded:bg-transparent aria-expanded:text-inherit"
+                      data-active={isFolderActive || undefined}
+                      aria-current={isFolderActive ? 'page' : undefined}
+                      title={folder.title}
+                    />
+                  }
                 >
-                  <Ellipsis aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
-                      onFolderAction('create', folder)
-                    }}
-                  >
-                    New folder
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
+                  <ChevronRight
+                    size={14}
+                    aria-hidden="true"
+                    className={`vault-tree-chevron ${isExpanded ? 'rotate-90' : ''} ${
+                      hasChildren ? 'opacity-85' : 'opacity-30'
+                    }`}
+                  />
+                  {isExpanded ? (
+                    <FolderOpen
+                      size={15}
+                      color={folderColors[folder.color]}
+                      className="vault-tree-folder-icon"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <FolderIcon
+                      size={15}
+                      color={folderColors[folder.color]}
+                      className="vault-tree-folder-icon"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="vault-tree-label">{folder.title}</span>
+                </CollapsibleTrigger>
+
+                <div className="vault-tree-actions">
+                  <button
+                    type="button"
+                    className="vault-tree-action-btn"
+                    aria-label={`New file in ${folder.title}`}
+                    title="New file..."
                     onClick={() => {
                       setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
                       onFolderAction('file', folder)
                     }}
                   >
-                    New file
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => onFolderAction('rename', folder)}>
-                    Rename
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onClick={() => onFolderAction('delete', folder)}
+                    <FilePlus size={13} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="vault-tree-action-btn"
+                    aria-label={`New folder in ${folder.title}`}
+                    title="New folder..."
+                    onClick={() => {
+                      setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
+                      onFolderAction('create', folder)
+                    }}
                   >
-                    Delete
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ),
-            children: hasChildren && isExpanded && (
-              <SidebarMenuSub className="mx-0 ms-2 ps-2 pe-0">
-                {subfolders}
-                {folderNotes.map((note) => {
-                  const isCurrent = view === folder.id && selectedNoteId === note.id
-                  const title = note.fileName ?? (note.title.trim() || 'Untitled note')
-                  return (
-                    <SidebarMenuItem key={note.id}>
-                      <div className="vault-folder-row relative">
-                        <SidebarMenuButton
-                          className="vault-nav-button"
-                          isActive={isCurrent}
-                          aria-current={isCurrent || undefined}
-                          tooltip={title}
-                          onClick={() => onOpenNote(note)}
-                        >
-                          {note.fileName?.toLowerCase().endsWith('.pptx') ? (
-                            <Presentation aria-hidden="true" />
-                          ) : note.fileName?.toLowerCase().endsWith('.xlsx') ? (
-                            <FileSpreadsheet aria-hidden="true" />
-                          ) : (
-                            <FileText aria-hidden="true" />
-                          )}
-                          <span>{title}</span>
-                        </SidebarMenuButton>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={<SidebarMenuAction className="vault-folder-menu" />}
-                            aria-label={`Actions for ${title}`}
+                    <FolderPlus size={13} aria-hidden="true" />
+                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      className="vault-tree-action-btn"
+                      aria-label={`Actions for ${folder.title}`}
+                      title="More actions..."
+                    >
+                      <Ellipsis size={13} aria-hidden="true" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
+                          onFolderAction('create', folder)
+                        }}
+                      >
+                        New folder
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
+                          onFolderAction('file', folder)
+                        }}
+                      >
+                        New file
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onFolderAction('rename', folder)}>
+                        Rename
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => onFolderAction('delete', folder)}
+                      >
+                        Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+
+              {hasChildren && (
+                <CollapsibleContent>
+                  <ul
+                    className="vault-tree-children group-data-[collapsible=icon]:hidden"
+                    role="group"
+                    style={{ '--tree-depth': depth } as CSSProperties}
+                  >
+                    {subfolders}
+                    {folderNotes.map((note) => {
+                      const isCurrent = view === folder.id && selectedNoteId === note.id
+                      const title = note.fileName ?? (note.title.trim() || 'Untitled note')
+                      return (
+                        <li key={note.id} className="vault-tree-node">
+                          <div
+                            className="vault-tree-row"
+                            style={{ '--tree-depth': depth + 1 } as CSSProperties}
+                            data-active={isCurrent || undefined}
                           >
-                            <Ellipsis aria-hidden="true" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => onRenameNote(note)}>
-                              Rename
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    </SidebarMenuItem>
-                  )
-                })}
-              </SidebarMenuSub>
-            )
-          }
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="vault-tree-item vault-tree-file h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit"
+                              data-active={isCurrent || undefined}
+                              aria-current={isCurrent ? 'page' : undefined}
+                              title={title}
+                              onClick={() => onOpenNote(note)}
+                            >
+                              <span className="vault-tree-spacer" aria-hidden="true" />
+                              {renderFileIcon(note.fileName)}
+                              <span className="vault-tree-label">{title}</span>
+                            </Button>
+                            <div className="vault-tree-actions">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger
+                                  className="vault-tree-action-btn"
+                                  aria-label={`Actions for ${title}`}
+                                  title="More actions..."
+                                >
+                                  <Ellipsis size={13} aria-hidden="true" />
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onClick={() => onRenameNote(note)}>
+                                    Rename
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </CollapsibleContent>
+              )}
+            </Collapsible>
+          </li>
         )
       })
   }
@@ -268,10 +365,27 @@ export function AppSidebar({
               })}
             </SidebarMenu>
           </SidebarGroup>
-          <SidebarGroup>
-            <SidebarGroupLabel className="vault-folders-label">Folders</SidebarGroupLabel>
-            {folderAction}
-            <SidebarMenu>{renderFolders()}</SidebarMenu>
+          <SidebarGroup className="vault-folders-group">
+            <div className="vault-folders-header">
+              <SidebarGroupLabel className="vault-folders-label">Folders</SidebarGroupLabel>
+              <div className="vault-folders-toolbar">
+                {hasExpandedFolders && (
+                  <button
+                    type="button"
+                    className="vault-folder-toolbar-btn"
+                    aria-label="Collapse all folders"
+                    title="Collapse all folders"
+                    onClick={() => setExpandedFolders({})}
+                  >
+                    <ChevronsDownUp size={14} aria-hidden="true" />
+                  </button>
+                )}
+                {folderAction}
+              </div>
+            </div>
+            <ul className="vault-tree" aria-label="Folders">
+              {renderFolders()}
+            </ul>
           </SidebarGroup>
           <SidebarGroup>
             <SidebarGroupLabel>Tags</SidebarGroupLabel>

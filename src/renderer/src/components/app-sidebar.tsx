@@ -12,6 +12,7 @@ import {
   FolderPlus,
   LibraryBig,
   NotebookPen,
+  PenTool,
   Presentation,
   Settings,
   Star,
@@ -97,6 +98,16 @@ export function AppSidebar({
           size={15}
           className="vault-tree-file-icon"
           data-ext="xlsx"
+          aria-hidden="true"
+        />
+      )
+    }
+    if (lower.endsWith('.excalidraw')) {
+      return (
+        <PenTool
+          size={15}
+          className="vault-tree-file-icon"
+          data-ext="excalidraw"
           aria-hidden="true"
         />
       )

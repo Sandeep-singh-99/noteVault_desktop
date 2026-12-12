@@ -19,6 +19,10 @@ import {
 } from 'lucide-react'
 import { AppSidebar } from '@/components/app-sidebar'
 import { MdxDocument } from '@/components/mdx-editor/mdx-document'
+import {
+  createDefaultExcalidrawScene,
+  ExcalidrawDocument
+} from '@/components/excalidraw-editor/excalidraw-document'
 import { createDefaultPptxDeck, serializePptxDeck } from '@/components/pptx-editor/pptx-deck'
 import { PptxDocument } from '@/components/pptx-editor/pptx-document'
 import { SettingsDialog } from '@/components/settings-dialog'
@@ -174,7 +178,8 @@ export default function Dashboard(): JSX.Element {
   const selected = visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
   const isPptx = !!selected?.fileName?.toLowerCase().endsWith('.pptx')
   const isXlsx = !!selected?.fileName?.toLowerCase().endsWith('.xlsx')
-  const isMdx = !!selected?.fileName && !isPptx && !isXlsx
+  const isExcalidraw = !!selected?.fileName?.toLowerCase().endsWith('.excalidraw')
+  const isMdx = !!selected?.fileName && !isPptx && !isXlsx && !isExcalidraw
   const selectedFolder = folderOptions.find(({ id }) => id === selected?.folder)
 
   const scheduleDiskSave = useCallback(
@@ -455,6 +460,7 @@ export default function Dashboard(): JSX.Element {
     }
     const isPresentation = fileName.toLowerCase().endsWith('.pptx')
     const isSpreadsheet = fileName.toLowerCase().endsWith('.xlsx')
+    const isDrawing = fileName.toLowerCase().endsWith('.excalidraw')
     const note: Note = {
       id: crypto.randomUUID(),
       title: fileName,
@@ -463,7 +469,9 @@ export default function Dashboard(): JSX.Element {
         ? serializePptxDeck(createDefaultPptxDeck(fileName))
         : isSpreadsheet
           ? serializeWorkbook(createDefaultWorkbook())
-          : '',
+          : isDrawing
+            ? createDefaultExcalidrawScene()
+            : '',
       folder: folder.id,
       tags: [],
       updatedAt: currentTimestamp()
@@ -476,11 +484,13 @@ export default function Dashboard(): JSX.Element {
   function renameFile(value: string, note: Note): void {
     if (note.fileName) {
       const lower = note.fileName.toLowerCase()
-      const defaultExt: '.mdx' | '.pptx' | '.xlsx' = lower.endsWith('.pptx')
+      const defaultExt: '.mdx' | '.pptx' | '.xlsx' | '.excalidraw' = lower.endsWith('.pptx')
         ? '.pptx'
         : lower.endsWith('.xlsx')
           ? '.xlsx'
-          : '.mdx'
+          : lower.endsWith('.excalidraw')
+            ? '.excalidraw'
+            : '.mdx'
       const nextFileName = mdxFileName(value, defaultExt)
       if (!nextFileName) {
         setFolderError('Enter a file name without path separators or reserved filename characters.')
@@ -663,7 +673,9 @@ export default function Dashboard(): JSX.Element {
               <Input
                 id="folder-name"
                 name="name"
-                placeholder={isFileDialog ? 'example.mdx, deck.pptx, or sheet.xlsx' : undefined}
+                placeholder={
+                  isFileDialog ? 'example.mdx, deck.pptx, sheet.xlsx, or sketch.excalidraw' : undefined
+                }
                 defaultValue={
                   fileBeingRenamed
                     ? (fileBeingRenamed.fileName ?? fileBeingRenamed.title)
@@ -873,7 +885,7 @@ export default function Dashboard(): JSX.Element {
 
             <section
               className="vault-editor"
-              data-mdx={isMdx || isPptx || isXlsx || undefined}
+              data-mdx={isMdx || isPptx || isXlsx || isExcalidraw || undefined}
               aria-label="Note editor"
             >
               {selected ? (
@@ -991,6 +1003,17 @@ export default function Dashboard(): JSX.Element {
                     ) : isXlsx ? (
                       <XlsxDocument
                         noteId={selected.id}
+                        heading={documentHeading}
+                        value={selected.body}
+                        readOnly={selected.trashed}
+                        onChange={(body) =>
+                          updateNote(selected.id, { body, updatedAt: Date.now() })
+                        }
+                      />
+                    ) : isExcalidraw ? (
+                      <ExcalidrawDocument
+                        noteId={selected.id}
+                        fileName={selected.fileName ?? 'Drawing.excalidraw'}
                         heading={documentHeading}
                         value={selected.body}
                         readOnly={selected.trashed}

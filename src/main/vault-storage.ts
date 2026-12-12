@@ -653,10 +653,19 @@ async function syncNoteFilesToDisk(
     const dirSegments = note.trashed ? ['.trash'] : getFolderSegments(note.folder, foldersById)
     const isPptx = !!note.fileName?.toLowerCase().endsWith('.pptx')
     const isXlsx = !!note.fileName?.toLowerCase().endsWith('.xlsx')
+    const isExcalidraw = !!note.fileName?.toLowerCase().endsWith('.excalidraw')
     const rawBase = note.fileName
-      ? note.fileName.replace(/\.(?:mdx|pptx|xlsx)$/i, '')
+      ? note.fileName.replace(/\.(?:mdx|pptx|xlsx|excalidraw)$/i, '')
       : note.title || 'Untitled'
-    const ext = isPptx ? '.pptx' : isXlsx ? '.xlsx' : note.fileName ? '.mdx' : '.md'
+    const ext = isExcalidraw
+      ? '.excalidraw'
+      : isPptx
+        ? '.pptx'
+        : isXlsx
+          ? '.xlsx'
+          : note.fileName
+            ? '.mdx'
+            : '.md'
     const safeBase = sanitizeSegment(rawBase, 'Untitled')
 
     let candidateRel = join(...dirSegments, `${safeBase}${ext}`)
@@ -677,6 +686,18 @@ async function syncNoteFilesToDisk(
     } else if (isXlsx) {
       const buffer = await buildXlsxBuffer(noteBody)
       await writeFile(fullPath, buffer)
+    } else if (isExcalidraw) {
+      const content =
+        noteBody.trim() ||
+        JSON.stringify({
+          type: 'excalidraw',
+          version: 2,
+          source: 'notevault',
+          elements: [],
+          appState: { viewBackgroundColor: '#ffffff', gridSize: 20 },
+          files: {}
+        })
+      await writeFile(fullPath, content, 'utf-8')
     } else {
       const content = note.fileName
         ? noteBody

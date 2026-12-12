@@ -2382,7 +2382,9 @@ input:focus-visible + .vault-folder-swatch {
 }
 .vault-pptx-header-cta {
   display: flex;
-  flex: none;
+  max-width: 100%;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }

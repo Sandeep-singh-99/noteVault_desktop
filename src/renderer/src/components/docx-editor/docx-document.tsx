@@ -65,6 +65,12 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { HintTooltip } from '@/components/ui/tooltip'
@@ -123,6 +129,8 @@ export function DocxDocument({
   const [findText, setFindText] = useState('')
   const [replaceText, setReplaceText] = useState('')
   const [pageSetupOpen, setPageSetupOpen] = useState(false)
+  const [imageUrlOpen, setImageUrlOpen] = useState(false)
+  const [imageUrlInput, setImageUrlInput] = useState('')
   const [zoomScale, setZoomScale] = useState(100)
   const [headings, setHeadings] = useState<Array<{ level: number; text: string; pos: number }>>([])
   const containerRef = useRef<HTMLElement>(null)
@@ -317,6 +325,18 @@ export function DocxDocument({
     reader.readAsDataURL(file)
   }
 
+  function handleInsertImageUrl(): void {
+    if (!editor) return
+    const trimmed = imageUrlInput.trim()
+    if (!/^https?:\/\//i.test(trimmed)) {
+      toast.error('Enter a valid http:// or https:// image URL')
+      return
+    }
+    editor.chain().focus().setImage({ src: trimmed }).run()
+    setImageUrlInput('')
+    setImageUrlOpen(false)
+  }
+
   function handleReplaceAll(): void {
     if (!editor || !findText || readOnly) return
     const html = editor.getHTML()
@@ -498,7 +518,7 @@ export function DocxDocument({
           <div className="vault-pptx-ribbon-group">
             <select
               aria-label="Block style"
-              className="h-7 rounded border border-border bg-transparent px-1.5 text-xs"
+              className="h-7 rounded border border-border bg-background px-1.5 text-xs text-foreground"
               value={
                 editor.isActive('heading', { level: 1 })
                   ? 'h1'
@@ -521,7 +541,7 @@ export function DocxDocument({
             </select>
             <select
               aria-label="Font family"
-              className="h-7 rounded border border-border bg-transparent px-1.5 text-xs"
+              className="h-7 rounded border border-border bg-background px-1.5 text-xs text-foreground"
               value={(editor.getAttributes('textStyle').fontFamily as string) || ''}
               onChange={(e) => {
                 const f = e.target.value
@@ -617,13 +637,15 @@ export function DocxDocument({
                 <Highlighter size={14} />
               </Button>
             </HintTooltip>
-            <input
-              type="color"
-              aria-label="Text color"
-              className="h-6 w-6 cursor-pointer rounded border border-border bg-transparent p-0"
-              value={(editor.getAttributes('textStyle').color as string) || '#2d2830'}
-              onChange={(e) => editor.chain().focus().setColor(e.target.value).run()}
-            />
+            <HintTooltip label="Text color">
+              <input
+                type="color"
+                aria-label="Text color"
+                className="h-7 w-7 cursor-pointer rounded border border-border bg-background p-0.5"
+                value={(editor.getAttributes('textStyle').color as string) || '#2d2830'}
+                onChange={(e) => editor.chain().focus().setColor(e.target.value).run()}
+              />
+            </HintTooltip>
             <HintTooltip label="Clear formatting">
               <Button
                 type="button"
@@ -752,16 +774,40 @@ export function DocxDocument({
                 <Link2 size={14} />
               </Button>
             </HintTooltip>
-            <HintTooltip label="Insert image">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => imageInputRef.current?.click()}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Insert image"
+                    title="Insert image"
+                  />
+                }
               >
                 <ImagePlus size={14} />
-              </Button>
-            </HintTooltip>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem
+                  className="cursor-pointer"
+                  onClick={() => imageInputRef.current?.click()}
+                >
+                  <Upload size={14} />
+                  <span>Upload from device</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="cursor-pointer"
+                  onClick={() => {
+                    setImageUrlInput('')
+                    setImageUrlOpen(true)
+                  }}
+                >
+                  <Link2 size={14} />
+                  <span>From image URL…</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       )}
@@ -879,6 +925,39 @@ export function DocxDocument({
           ))}
         </select>
       </div>
+
+      <Dialog open={imageUrlOpen} onOpenChange={setImageUrlOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Insert Image from URL</DialogTitle>
+            <DialogDescription>Paste an image URL (https:// or http://) to embed it in the document.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="grid gap-3 py-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              handleInsertImageUrl()
+            }}
+          >
+            <div className="grid gap-1.5">
+              <Label htmlFor="docx-image-url">Image URL</Label>
+              <Input
+                id="docx-image-url"
+                autoFocus
+                placeholder="https://example.com/image.png"
+                value={imageUrlInput}
+                onChange={(e) => setImageUrlInput(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setImageUrlOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Insert</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={pageSetupOpen} onOpenChange={setPageSetupOpen}>
         <DialogContent className="max-w-md">

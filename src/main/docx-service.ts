@@ -301,8 +301,45 @@ function htmlToDocxChildren(html: string): Array<Paragraph | Table> {
   return children
 }
 
+async function inlineRemoteImages(html: string): Promise<string> {
+  const urls = Array.from(
+    new Set(
+      Array.from(html.matchAll(/<img\b[^>]*\bsrc=["'](https?:\/\/[^"']+)["']/gi), (m) => m[1])
+    )
+  )
+  if (urls.length === 0) return html
+
+  let nextHtml = html
+  await Promise.all(
+    urls.map(async (url) => {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
+        if (!res.ok) return
+        const contentType = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? ''
+        const imgType =
+          contentType === 'image/png'
+            ? 'png'
+            : contentType === 'image/jpeg' || contentType === 'image/jpg'
+              ? 'jpeg'
+              : contentType === 'image/gif'
+                ? 'gif'
+                : null
+        if (!imgType) return
+        const buf = Buffer.from(await res.arrayBuffer())
+        if (buf.length === 0 || buf.length > 5 * 1024 * 1024) return
+        const dataUri = `data:image/${imgType};base64,${buf.toString('base64')}`
+        nextHtml = nextHtml.split(url).join(dataUri)
+      } catch {
+        // Skip unreachable remote images during .docx export
+      }
+    })
+  )
+  return nextHtml
+}
+
 export async function buildDocxBuffer(rawBody: string, fallbackTitle = 'Document'): Promise<Buffer> {
-  const { html, pageSetup } = extractDocxData(rawBody)
+  const { html: rawHtml, pageSetup } = extractDocxData(rawBody)
+  const html = await inlineRemoteImages(rawHtml)
   const children = htmlToDocxChildren(html)
 
   const isA4 = (pageSetup?.paperSize ?? 'A4') === 'A4'

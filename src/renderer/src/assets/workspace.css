@@ -912,14 +912,53 @@ input:focus-visible + .vault-folder-swatch {
 }
 .vault-mdx-block-editor {
   position: relative;
+  padding: 24px max(24px, calc((100% - 720px) / 2)) 72px max(56px, calc((100% - 720px) / 2 + 24px));
+  cursor: text;
 }
 :is(.vault-mdx-block-editor, .vault-preview-code-gap) {
   line-height: 1.65;
 }
 .vault-mdx-block {
+  position: relative;
   min-width: 0;
   margin-block: 2px;
   border-radius: 5px;
+}
+.vault-block-controls {
+  position: absolute;
+  top: 3px;
+  left: -48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.vault-mdx-block:is(:hover, :focus-within) > .vault-block-controls {
+  opacity: 1;
+}
+.vault-block-gutter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-ink);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+.vault-block-gutter-btn:hover,
+.vault-block-gutter-btn:focus-visible {
+  background: var(--hover);
+  color: var(--ink);
+}
+.vault-block-remove:hover,
+.vault-block-remove:focus-visible {
+  color: #b42318;
 }
 .vault-mdx-block :is(textarea, .vault-mdx-inline-field) {
   display: block;
@@ -945,6 +984,9 @@ input:focus-visible + .vault-folder-swatch {
   content: attr(data-placeholder);
   color: var(--muted-ink);
   pointer-events: none;
+}
+.vault-mdx-block:not(:first-child) .vault-mdx-inline-field:empty:not(:focus)::before {
+  content: none;
 }
 .vault-mdx-inline-field:focus-visible {
   background: color-mix(in srgb, var(--selection) 45%, transparent);

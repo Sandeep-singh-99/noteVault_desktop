@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type RefCallback
 } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
 import { focusEditorField, isSourceField, readEditorField, type EditorField } from './inline-field'
 import { InlineToolbar } from './inline-toolbar'
 import { blockAtCaret, markdownBlocks, type MarkdownBlock } from './markdown-blocks'
@@ -62,6 +63,7 @@ export function MdxBlockEditor({
   const scrollArea = useRef<HTMLDivElement>(null)
   const fields = useRef(new Map<number, EditorField | HTMLInputElement>())
   const pendingCaret = useRef<number | null>(null)
+  const pendingSlash = useRef(false)
   const activeBlock = useRef<MarkdownBlock | null>(null)
   const dismissed = useRef<number | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
@@ -88,7 +90,13 @@ export function MdxBlockEditor({
     if (field instanceof HTMLInputElement) {
       field.focus()
       field.select()
-    } else focusEditorField(field as EditorField, local)
+    } else {
+      focusEditorField(field as EditorField, local)
+      if (pendingSlash.current) {
+        pendingSlash.current = false
+        refreshMenu(field as EditorField, block, value)
+      }
+    }
   }, [blocks, value])
 
   function commit(next: string, caret: number): void {
@@ -233,6 +241,24 @@ export function MdxBlockEditor({
     const selection = readEditorField(field)
     const start = block.contentStart + sourceOffset(raw, selection.start)
     const end = block.contentStart + sourceOffset(raw, selection.end)
+
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !isSourceField(field)) {
+      const key = event.key.toLowerCase()
+      const shortcutFormat: InlineFormat | undefined =
+        key === 'b' ? 'bold' : key === 'i' ? 'italic' : key === 'e' ? 'code' : undefined
+      if (shortcutFormat && selection.start !== selection.end) {
+        event.preventDefault()
+        const formatted = formatInline(raw, selection.start, selection.end, shortcutFormat)
+        if (formatted) {
+          setFormatting(null)
+          commit(
+            value.slice(0, block.contentStart) + formatted.value + value.slice(block.contentEnd),
+            block.contentStart + formatted.caret
+          )
+        }
+        return
+      }
+    }
     if (event.key === 'Enter') {
       setMenu(null)
       setFormatting(null)
@@ -267,6 +293,18 @@ export function MdxBlockEditor({
                 : ''
       const inserted = lineEnding + prefix
       commit(value.slice(0, start) + inserted + value.slice(end), start + inserted.length)
+      return
+    }
+
+    if (
+      event.key === 'Backspace' &&
+      start === end &&
+      start === block.contentStart &&
+      block.kind === 'code' &&
+      !raw
+    ) {
+      event.preventDefault()
+      removeBlock(block)
       return
     }
 
@@ -312,12 +350,51 @@ export function MdxBlockEditor({
     }
   }
 
+  function removeBlock(block: MarkdownBlock): void {
+    if (readOnly) return
+    setMenu(null)
+    setFormatting(null)
+    const before = value.slice(0, block.start)
+    const after = value.slice(block.end)
+    const next =
+      before.endsWith(lineEnding) && after.startsWith(lineEnding)
+        ? before + after.slice(lineEnding.length)
+        : !before
+          ? after.replace(/^(?:\r\n|\n|\r)+/, '')
+          : before + after
+    commit(next, Math.min(block.start, next.length))
+  }
+
+  function insertBlockBelow(block: MarkdownBlock): void {
+    if (readOnly) return
+    const raw = value.slice(block.contentStart, block.contentEnd)
+    pendingSlash.current = true
+    if (block.kind === 'text' && !raw.trim()) {
+      commit(value.slice(0, block.contentStart) + '/' + value.slice(block.contentEnd), block.contentStart + 1)
+      return
+    }
+    const inserted = lineEnding + '/'
+    commit(value.slice(0, block.end) + inserted + value.slice(block.end), block.end + inserted.length)
+  }
+
   return (
     <div
       className="vault-mdx-block-editor"
       ref={scrollArea}
       role="group"
       aria-label="Note body"
+      onClick={(event) => {
+        if (event.target !== event.currentTarget || readOnly) return
+        const last = blocks[blocks.length - 1]
+        if (last && last.kind === 'text') {
+          const field = fields.current.get(last.start)
+          if (field && !(field instanceof HTMLInputElement)) {
+            focusEditorField(field, last.contentEnd - last.contentStart)
+            return
+          }
+        }
+        commit(value + lineEnding, value.length + lineEnding.length)
+      }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFormatting(null)
       }}
@@ -332,15 +409,47 @@ export function MdxBlockEditor({
               : block.kind === 'text'
                 ? 'Paragraph'
                 : 'List item'
-        if (block.kind === 'divider') return <hr className="vault-mdx-divider" key={index} />
         const registerField: RefCallback<EditorField | HTMLInputElement> = (field) => {
           if (field) fields.current.set(block.start, field)
           else fields.current.delete(block.start)
         }
+        const wrapBlock = (node: JSX.Element): JSX.Element => (
+          <div
+            key={index}
+            className="vault-mdx-block"
+            data-kind={block.kind}
+            data-level={block.level}
+            data-checked={block.checked || undefined}
+          >
+            {!readOnly && (
+              <div className="vault-block-controls">
+                <button
+                  type="button"
+                  className="vault-block-gutter-btn"
+                  aria-label="Add block below"
+                  title="Add block below"
+                  onClick={() => insertBlockBelow(block)}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="vault-block-gutter-btn vault-block-remove"
+                  aria-label="Remove block"
+                  title="Remove block"
+                  onClick={() => removeBlock(block)}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {node}
+          </div>
+        )
+        if (block.kind === 'divider') return wrapBlock(<hr className="vault-mdx-divider" />)
         if (block.image)
-          return (
+          return wrapBlock(
             <MdxImage
-              key={index}
               image={block.image}
               readOnly={readOnly}
               inputRef={registerField}
@@ -352,9 +461,8 @@ export function MdxBlockEditor({
             />
           )
         if (block.callout)
-          return (
+          return wrapBlock(
             <MdxCallout
-              key={index}
               callout={block.callout}
               readOnly={readOnly}
               inputRef={registerField}
@@ -373,9 +481,8 @@ export function MdxBlockEditor({
             />
           )
         if (block.table)
-          return (
+          return wrapBlock(
             <MdxTable
-              key={index}
               table={block.table}
               readOnly={readOnly}
               firstCell={registerField}
@@ -395,8 +502,8 @@ export function MdxBlockEditor({
             : block.kind === 'code'
               ? codePlaceholder
               : index === 0
-                ? 'Write something or type / for blocks…'
-                : undefined
+                ? "Write something or type '/' for commands…"
+                : "Type '/' for commands…"
         const fieldProps = {
           'aria-label': label,
           'aria-autocomplete': block.kind === 'text' && !readOnly ? ('list' as const) : undefined,
@@ -474,14 +581,8 @@ export function MdxBlockEditor({
               }}
             />
           )
-        return (
-          <div
-            key={index}
-            className="vault-mdx-block"
-            data-kind={block.kind}
-            data-level={block.level}
-            data-checked={block.checked || undefined}
-          >
+        return wrapBlock(
+          <>
             {block.kind === 'bullet' && <span aria-hidden="true">•</span>}
             {block.kind === 'number' && <span aria-hidden="true">{block.ordinal}.</span>}
             {block.checkOffset !== undefined && (
@@ -519,7 +620,7 @@ export function MdxBlockEditor({
             ) : (
               content
             )}
-          </div>
+          </>
         )
       })}
       {menu && (

@@ -300,7 +300,7 @@ export function DocxDocument({
       TableHeader,
       TableCell,
       Link.configure({ openOnClick: false }),
-      ResizableImage,
+      ResizableImage.configure({ allowBase64: true }),
       TaskList,
       TaskItem.configure({ nested: true }),
       PageBreakExtension

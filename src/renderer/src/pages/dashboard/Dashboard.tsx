@@ -1115,6 +1115,20 @@ export default function Dashboard(): JSX.Element {
         onCreateRootFile={() => openFolderDialog({ mode: 'file' })}
         onOpenNote={openFolderNote}
         onRenameNote={(note) => openFolderDialog({ mode: 'rename-file', note })}
+        onMoveNote={(note, folderId) =>
+          saveNotes(
+            notes.map((n) =>
+              n.id === note.id ? { ...n, folder: folderId, updatedAt: currentTimestamp() } : n
+            ),
+            true
+          )
+        }
+        onMoveFolder={(folder, parentId) =>
+          saveFolders(
+            customFolders.map((f) => (f.id === folder.id ? { ...f, parentId } : f)),
+            true
+          )
+        }
         onToggleFavorite={(note) =>
           saveNotes(notes.map((n) => (n.id === note.id ? { ...n, favorite: !n.favorite } : n)))
         }

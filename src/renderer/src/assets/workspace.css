@@ -267,14 +267,20 @@
   position: relative;
   display: flex;
   align-items: center;
-  height: 24px;
+  height: 28px;
   border-radius: 6px;
   padding-inline-start: calc(6px + var(--tree-depth, 0) * 14px);
   padding-inline-end: 4px;
   color: var(--sidebar-foreground);
+  cursor: pointer;
   transition:
     background-color 140ms ease,
-    box-shadow 140ms ease;
+    box-shadow 140ms ease,
+    opacity 140ms ease;
+}
+.vault-tree-row[data-dragging='true'] {
+  opacity: 0.45;
+  cursor: grabbing;
 }
 .vault-tree-row:hover {
   background-color: var(--sidebar-hover);
@@ -335,14 +341,40 @@
 .vault-tree-file-icon {
   flex-shrink: 0;
 }
+.vault-tree-row[data-drop-target='true'] {
+  background: var(--sidebar-selected);
+  outline: 1.5px solid var(--sidebar-ring);
+  outline-offset: -1.5px;
+}
+.vault-tree[data-drop-target='true'] {
+  min-height: 36px;
+  border-radius: 8px;
+  background: rgb(182 151 234 / 7%);
+  outline: 1.5px dashed var(--sidebar-ring);
+  outline-offset: -1px;
+}
 .vault-tree-file-icon[data-ext='mdx'] {
-  color: #9ecbfa;
+  color: #c084fc;
+}
+.vault-tree-file-icon[data-ext='docx'] {
+  color: #60a5fa;
+}
+.vault-tree-file-icon[data-ext='xlsx'],
+.vault-tree-file-icon[data-ext='csv'] {
+  color: #4ade80;
 }
 .vault-tree-file-icon[data-ext='pptx'] {
-  color: #f1b690;
+  color: #fb923c;
 }
-.vault-tree-file-icon[data-ext='xlsx'] {
-  color: #a0d8bd;
+.vault-tree-file-icon[data-ext='excalidraw'] {
+  color: #a78bfa;
+}
+.vault-tree-file-icon[data-ext='json'],
+.vault-tree-file-icon[data-ext='yaml'] {
+  color: #fbbf24;
+}
+.vault-tree-file-icon[data-ext='sql'] {
+  color: #22d3ee;
 }
 .vault-tree-label {
   flex: 1 1 auto;
@@ -369,6 +401,8 @@
   border-radius: 4px;
   background: transparent;
   color: var(--sidebar-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 .vault-tree-action-btn:hover,
 .vault-tree-action-btn:focus-visible {

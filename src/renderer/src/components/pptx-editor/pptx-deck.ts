@@ -1,7 +1,62 @@
-export type SlideLayout = 'title' | 'content' | 'two-column' | 'section' | 'image' | 'table'
+export type SlideLayout =
+  | 'title'
+  | 'content'
+  | 'two-column'
+  | 'section'
+  | 'image'
+  | 'table'
+  | 'chart'
+  | 'media'
+  | 'shapes'
 export type SlideTheme = 'light' | 'dark' | 'royal' | 'warm' | 'emerald' | 'slate'
 export type SlideAlign = 'left' | 'center' | 'right'
 export type SlideTransition = 'none' | 'fade' | 'slide'
+export type SlideChartType = 'bar' | 'line' | 'pie' | 'doughnut' | 'area' | 'radar'
+export type SlideShapeKind =
+  | 'rect'
+  | 'roundRect'
+  | 'ellipse'
+  | 'triangle'
+  | 'rightArrow'
+  | 'leftArrow'
+  | 'star5'
+  | 'diamond'
+  | 'line'
+export type SlideMediaType = 'video' | 'audio' | 'online'
+
+export interface SlideChartSeries {
+  name: string
+  values: number[]
+  color?: string
+}
+
+export interface SlideChart {
+  type: SlideChartType
+  title?: string
+  categories: string[]
+  series: SlideChartSeries[]
+  showLegend?: boolean
+  showValue?: boolean
+}
+
+export interface SlideShape {
+  id: string
+  kind: SlideShapeKind
+  x: number
+  y: number
+  w: number
+  h: number
+  fill?: string
+  line?: string
+  text?: string
+  textColor?: string
+}
+
+export interface SlideMedia {
+  type: SlideMediaType
+  src: string
+  name?: string
+}
 
 export interface PptxSlide {
   id: string
@@ -13,9 +68,17 @@ export interface PptxSlide {
   leftHeading?: string
   rightHeading?: string
   imageUrl?: string
+  imageSizing?: 'contain' | 'cover'
+  imageRounding?: boolean
+  imageFlipH?: boolean
+  imageFlipV?: boolean
   tableData?: string[][]
+  chart?: SlideChart
+  media?: SlideMedia
+  shapes?: SlideShape[]
   theme?: SlideTheme
   bgColor?: string
+  textColor?: string
   hidden?: boolean
   align?: SlideAlign
   fontSize?: 'sm' | 'md' | 'lg'
@@ -123,7 +186,56 @@ export const slideLayoutLabels: Record<SlideLayout, string> = {
   'two-column': 'Two Columns',
   section: 'Section Header',
   image: 'Image & Text',
-  table: 'Data Table'
+  table: 'Data Table',
+  chart: 'Chart',
+  media: 'Media',
+  shapes: 'Shapes Canvas'
+}
+
+export const slideChartTypeLabels: Record<SlideChartType, string> = {
+  bar: 'Bar',
+  line: 'Line',
+  pie: 'Pie',
+  doughnut: 'Doughnut',
+  area: 'Area',
+  radar: 'Radar'
+}
+
+export const slideShapeLabels: Record<SlideShapeKind, string> = {
+  rect: 'Rectangle',
+  roundRect: 'Rounded Box',
+  ellipse: 'Circle / Oval',
+  triangle: 'Triangle',
+  rightArrow: 'Right Arrow',
+  leftArrow: 'Left Arrow',
+  star5: '5-Point Star',
+  diamond: 'Diamond',
+  line: 'Line'
+}
+
+export const defaultChartData = (type: SlideChartType = 'bar'): SlideChart => ({
+  type,
+  title: 'Quarterly Performance',
+  categories: ['Q1', 'Q2', 'Q3', 'Q4'],
+  series: [
+    { name: 'Revenue', values: [42, 68, 74, 92] },
+    { name: 'Target', values: [50, 60, 75, 85] }
+  ],
+  showLegend: true,
+  showValue: false
+})
+
+export function createShape(kind: SlideShapeKind = 'roundRect', index = 0): SlideShape {
+  const offset = (index % 5) * 0.45
+  return {
+    id: crypto.randomUUID(),
+    kind,
+    x: Number((1.2 + offset).toFixed(2)),
+    y: Number((1.9 + offset).toFixed(2)),
+    w: kind === 'line' ? 4 : 2.6,
+    h: kind === 'line' ? 0.1 : 1.5,
+    text: kind === 'line' ? undefined : slideShapeLabels[kind]
+  }
 }
 
 export const defaultTableData = (): string[][] => [
@@ -142,8 +254,15 @@ export function createSlide(layout: SlideLayout = 'content', title = ''): PptxSl
     leftHeading: layout === 'two-column' ? 'Column A' : undefined,
     rightHeading: layout === 'two-column' ? 'Column B' : undefined,
     tableData: layout === 'table' ? defaultTableData() : undefined,
+    chart: layout === 'chart' ? defaultChartData() : undefined,
+    shapes: layout === 'shapes' ? [createShape('roundRect', 0), createShape('rightArrow', 1)] : undefined,
     body:
-      layout === 'title' || layout === 'section' || layout === 'table'
+      layout === 'title' ||
+      layout === 'section' ||
+      layout === 'table' ||
+      layout === 'chart' ||
+      layout === 'media' ||
+      layout === 'shapes'
         ? ''
         : '• Key point one\n• Key point two\n• Key point three',
     rightBody: layout === 'two-column' ? '• Supporting detail\n• Next step' : undefined,
@@ -190,8 +309,90 @@ const validLayouts = new Set<SlideLayout>([
   'two-column',
   'section',
   'image',
-  'table'
+  'table',
+  'chart',
+  'media',
+  'shapes'
 ])
+
+const validChartTypes = new Set<SlideChartType>([
+  'bar',
+  'line',
+  'pie',
+  'doughnut',
+  'area',
+  'radar'
+])
+
+const validShapeKinds = new Set<SlideShapeKind>([
+  'rect',
+  'roundRect',
+  'ellipse',
+  'triangle',
+  'rightArrow',
+  'leftArrow',
+  'star5',
+  'diamond',
+  'line'
+])
+
+function parseChart(raw: unknown): SlideChart | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const c = raw as Partial<SlideChart>
+  const type: SlideChartType = c.type && validChartTypes.has(c.type) ? c.type : 'bar'
+  const categories = Array.isArray(c.categories)
+    ? c.categories.map((v) => String(v ?? ''))
+    : ['Q1', 'Q2', 'Q3']
+  const series = Array.isArray(c.series)
+    ? c.series
+        .filter((s): s is SlideChartSeries => Boolean(s && typeof s === 'object'))
+        .map((s) => ({
+          name: typeof s.name === 'string' ? s.name : 'Series',
+          values: Array.isArray(s.values) ? s.values.map((n) => Number(n) || 0) : [],
+          color: typeof s.color === 'string' ? s.color : undefined
+        }))
+    : []
+  return {
+    type,
+    title: typeof c.title === 'string' ? c.title : undefined,
+    categories,
+    series: series.length > 0 ? series : defaultChartData(type).series,
+    showLegend: c.showLegend ?? true,
+    showValue: Boolean(c.showValue)
+  }
+}
+
+function parseMedia(raw: unknown): SlideMedia | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const m = raw as Partial<SlideMedia>
+  if (typeof m.src !== 'string' || !m.src.trim()) return undefined
+  const type: SlideMediaType =
+    m.type === 'audio' || m.type === 'online' || m.type === 'video' ? m.type : 'video'
+  return {
+    type,
+    src: m.src,
+    name: typeof m.name === 'string' ? m.name : undefined
+  }
+}
+
+function parseShapes(raw: unknown): SlideShape[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const items = raw
+    .filter((item): item is Partial<SlideShape> => Boolean(item && typeof item === 'object'))
+    .map((s) => ({
+      id: typeof s.id === 'string' && s.id ? s.id : crypto.randomUUID(),
+      kind: s.kind && validShapeKinds.has(s.kind) ? s.kind : 'rect',
+      x: typeof s.x === 'number' && Number.isFinite(s.x) ? s.x : 1,
+      y: typeof s.y === 'number' && Number.isFinite(s.y) ? s.y : 1.5,
+      w: typeof s.w === 'number' && s.w > 0.2 ? s.w : 2.5,
+      h: typeof s.h === 'number' && s.h > 0.05 ? s.h : 1.4,
+      fill: typeof s.fill === 'string' ? s.fill : undefined,
+      line: typeof s.line === 'string' ? s.line : undefined,
+      text: typeof s.text === 'string' ? s.text : undefined,
+      textColor: typeof s.textColor === 'string' ? s.textColor : undefined
+    }))
+  return items.length > 0 ? items : undefined
+}
 
 export function parsePptxDeck(raw: string, fallbackTitle?: string): PptxDeck {
   try {
@@ -220,13 +421,24 @@ export function parsePptxDeck(raw: string, fallbackTitle?: string): PptxDeck {
           leftHeading: typeof slide.leftHeading === 'string' ? slide.leftHeading : undefined,
           rightHeading: typeof slide.rightHeading === 'string' ? slide.rightHeading : undefined,
           imageUrl: typeof slide.imageUrl === 'string' ? slide.imageUrl : undefined,
+          imageSizing:
+            slide.imageSizing === 'cover' || slide.imageSizing === 'contain'
+              ? slide.imageSizing
+              : undefined,
+          imageRounding: Boolean(slide.imageRounding),
+          imageFlipH: Boolean(slide.imageFlipH),
+          imageFlipV: Boolean(slide.imageFlipV),
           tableData: Array.isArray(slide.tableData)
             ? slide.tableData.map((row) =>
                 Array.isArray(row) ? row.map((cell) => String(cell ?? '')) : []
               )
             : undefined,
+          chart: parseChart(slide.chart),
+          media: parseMedia(slide.media),
+          shapes: parseShapes(slide.shapes),
           theme: slide.theme && Object.hasOwn(slideThemes, slide.theme) ? slide.theme : undefined,
           bgColor: typeof slide.bgColor === 'string' ? slide.bgColor : undefined,
+          textColor: typeof slide.textColor === 'string' ? slide.textColor : undefined,
           hidden: Boolean(slide.hidden),
           align:
             slide.align === 'left' || slide.align === 'center' || slide.align === 'right'

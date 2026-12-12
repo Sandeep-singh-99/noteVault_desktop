@@ -3,10 +3,14 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  BarChart3,
   Bold,
   ChevronDown,
   Copy,
   EyeOff,
+  Film,
+  FlipHorizontal2,
+  FlipVertical2,
   Hash,
   ImagePlus,
   Italic,
@@ -18,6 +22,7 @@ import {
   Plus,
   Redo2,
   RotateCcw,
+  Shapes,
   Sparkles,
   StickyNote,
   Table2,
@@ -34,14 +39,20 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import {
+  createShape,
+  defaultChartData,
+  slideChartTypeLabels,
   slideFontFamilies,
   slideFontSizes,
   slideLayoutLabels,
+  slideShapeLabels,
   slideThemes,
   type PptxDeck,
   type PptxSlide,
   type SlideAlign,
+  type SlideChartType,
   type SlideLayout,
+  type SlideShapeKind,
   type SlideTheme,
   type SlideTransition
 } from './pptx-deck'
@@ -148,7 +159,12 @@ export function PptxRibbon({
         </span>
       </div>
 
-      <div className="vault-pptx-ribbon-panel" role="tabpanel">
+      <div
+        className="vault-pptx-ribbon-panel"
+        role="toolbar"
+        aria-label={`${ribbonTabs.find((t) => t.id === tab)?.label ?? 'Slide'} tools`}
+        {...({ focusgroup: 'toolbar wrap' } as Record<string, string>)}
+      >
         {tab === 'home' && (
           <>
             {!readOnly && (
@@ -369,6 +385,15 @@ export function PptxRibbon({
                   >
                     <Underline size={14} />
                   </Button>
+                  <label className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground" title="Text color">
+                    <input
+                      type="color"
+                      aria-label="Text color"
+                      value={activeSlide.textColor || slideThemes[activeSlide.theme ?? deck.theme].fg}
+                      onChange={(e) => onUpdateSlide({ textColor: e.target.value })}
+                      className="h-5 w-6 cursor-pointer rounded border border-border bg-transparent p-0"
+                    />
+                  </label>
                 </div>
 
                 <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
@@ -430,7 +455,7 @@ export function PptxRibbon({
         )}
 
         {tab === 'insert' && !readOnly && (
-          <div className="vault-pptx-ribbon-group">
+          <div className="vault-pptx-ribbon-group" role="group" aria-label="Insert elements">
             <input
               ref={imageFileInput}
               type="file"
@@ -446,7 +471,7 @@ export function PptxRibbon({
               onClick={() => imageFileInput.current?.click()}
             >
               <ImagePlus size={13} aria-hidden="true" />
-              Insert Image
+              Image
             </Button>
             <Button
               type="button"
@@ -456,8 +481,86 @@ export function PptxRibbon({
               onClick={() => onSwitchLayout('table')}
             >
               <Table2 size={13} aria-hidden="true" />
-              Data Table
+              Table
             </Button>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1.5 px-2.5 text-xs"
+                  />
+                }
+              >
+                <BarChart3 size={13} aria-hidden="true" />
+                Chart
+                <ChevronDown size={11} aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {(Object.keys(slideChartTypeLabels) as SlideChartType[]).map((chartType) => (
+                  <DropdownMenuItem
+                    key={chartType}
+                    onClick={() =>
+                      onUpdateSlide({
+                        layout: 'chart',
+                        chart: activeSlide?.chart
+                          ? { ...activeSlide.chart, type: chartType }
+                          : defaultChartData(chartType)
+                      })
+                    }
+                  >
+                    {slideChartTypeLabels[chartType]} Chart
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1.5 px-2.5 text-xs"
+                  />
+                }
+              >
+                <Shapes size={13} aria-hidden="true" />
+                Shape
+                <ChevronDown size={11} aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {(Object.keys(slideShapeLabels) as SlideShapeKind[]).map((kind) => (
+                  <DropdownMenuItem
+                    key={kind}
+                    onClick={() => {
+                      const existing = activeSlide?.shapes ?? []
+                      onUpdateSlide({
+                        shapes: [...existing, createShape(kind, existing.length)]
+                      })
+                    }}
+                  >
+                    {slideShapeLabels[kind]}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1.5 px-2.5 text-xs"
+              onClick={() => onSwitchLayout('media')}
+            >
+              <Film size={13} aria-hidden="true" />
+              Media
+            </Button>
+
             <Button
               type="button"
               variant="ghost"
@@ -469,9 +572,69 @@ export function PptxRibbon({
               Two Columns
             </Button>
 
+            {activeSlide?.layout === 'image' && activeSlide.imageUrl && (
+              <>
+                <span
+                  className="vault-pptx-ribbon-sep"
+                  role="separator"
+                  aria-orientation="vertical"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  aria-pressed={activeSlide.imageSizing === 'cover'}
+                  onClick={() =>
+                    onUpdateSlide({
+                      imageSizing: activeSlide.imageSizing === 'cover' ? 'contain' : 'cover'
+                    })
+                  }
+                >
+                  {activeSlide.imageSizing === 'cover' ? 'Cover' : 'Contain'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  aria-pressed={Boolean(activeSlide.imageRounding)}
+                  onClick={() => onUpdateSlide({ imageRounding: !activeSlide.imageRounding })}
+                >
+                  Round
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Flip horizontal"
+                  aria-label="Flip image horizontally"
+                  aria-pressed={Boolean(activeSlide.imageFlipH)}
+                  onClick={() => onUpdateSlide({ imageFlipH: !activeSlide.imageFlipH })}
+                >
+                  <FlipHorizontal2 size={13} />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Flip vertical"
+                  aria-label="Flip image vertically"
+                  aria-pressed={Boolean(activeSlide.imageFlipV)}
+                  onClick={() => onUpdateSlide({ imageFlipV: !activeSlide.imageFlipV })}
+                >
+                  <FlipVertical2 size={13} />
+                </Button>
+              </>
+            )}
+
             {activeSlide?.layout === 'table' && (
               <>
-                <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
+                <span
+                  className="vault-pptx-ribbon-sep"
+                  role="separator"
+                  aria-orientation="vertical"
+                />
                 <Button
                   type="button"
                   variant="ghost"

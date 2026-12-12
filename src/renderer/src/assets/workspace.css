@@ -2575,6 +2575,233 @@ input:focus-visible + .vault-folder-swatch {
   font: inherit;
   outline: none;
 }
+.vault-pptx-chart-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(220px, 1fr);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+.vault-pptx-chart-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  padding: 6px;
+  border: 1px solid var(--slide-border);
+  border-radius: 10px;
+  background: var(--slide-card);
+}
+.vault-pptx-chart-svg {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+}
+.vault-pptx-chart-title {
+  fill: var(--slide-fg);
+  font-size: 12px;
+  font-weight: 650;
+}
+.vault-pptx-chart-axis {
+  fill: var(--slide-muted);
+  font-size: 10px;
+}
+.vault-pptx-chart-val-light {
+  fill: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+}
+.vault-pptx-chart-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--slide-border);
+  border-radius: 10px;
+  background: var(--slide-card);
+  font-size: 11px;
+}
+.vault-pptx-chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.vault-pptx-chart-controls :is(select, input[type='text']) {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--slide-border);
+  border-radius: 6px;
+  background: var(--slide-bg);
+  color: var(--slide-fg);
+  font-size: 11px;
+}
+.vault-pptx-chart-controls input[type='text'] {
+  flex: 1;
+  min-width: 90px;
+}
+.vault-pptx-chart-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--slide-muted);
+  cursor: pointer;
+}
+.vault-pptx-chart-grid {
+  overflow: auto;
+}
+.vault-pptx-chart-grid table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 4px;
+}
+.vault-pptx-chart-grid :is(th, td) {
+  border: 1px solid var(--slide-border);
+  padding: 2px 4px;
+}
+.vault-pptx-chart-grid input {
+  width: 100%;
+  min-width: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--slide-fg);
+  font-size: 11px;
+  outline: none;
+}
+.vault-pptx-media-empty,
+.vault-pptx-media-box {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px dashed var(--slide-border);
+  border-radius: 12px;
+  background: var(--slide-card);
+  color: var(--slide-muted);
+  overflow: hidden;
+}
+.vault-pptx-media-box {
+  border-style: solid;
+}
+.vault-pptx-media-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+}
+.vault-pptx-media-actions input[type='url'] {
+  height: 30px;
+  width: 220px;
+  padding: 0 10px;
+  border: 1px solid var(--slide-border);
+  border-radius: 7px;
+  background: var(--slide-bg);
+  color: var(--slide-fg);
+  font-size: 12px;
+}
+.vault-pptx-media-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+  background: #000;
+}
+.vault-pptx-audio-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--slide-fg);
+}
+.vault-pptx-shapes-hint {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--slide-muted);
+  font-size: 13px;
+}
+.vault-pptx-shapes-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.vault-pptx-shape-item {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  cursor: grab;
+  user-select: none;
+}
+.vault-pptx-shape-item[data-selected='true'] {
+  outline: 2px solid var(--slide-accent);
+  outline-offset: 2px;
+  cursor: grabbing;
+}
+.vault-pptx-shape-label {
+  position: absolute;
+  inset: 6px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.vault-pptx-shape-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 8px 24px #00000024;
+  pointer-events: auto;
+  z-index: 6;
+  font-size: 11px;
+}
+.vault-pptx-shape-bar input[type='text'] {
+  width: 110px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 11px;
+}
+.vault-pptx-shape-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.vault-pptx-shape-bar input[type='color'] {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
 .vault-pptx-presenter-slide {
   position: relative;
 }

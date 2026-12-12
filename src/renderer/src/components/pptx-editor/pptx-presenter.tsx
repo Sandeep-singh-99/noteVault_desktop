@@ -1,7 +1,14 @@
 import { useEffect, useState, type CSSProperties, type JSX } from 'react'
 import { ArrowLeft, ArrowRight, StickyNote, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { slideThemes, type PptxSlide, type SlideTheme, type SlideTransition } from './pptx-deck'
+import {
+  defaultChartData,
+  slideThemes,
+  type PptxSlide,
+  type SlideTheme,
+  type SlideTransition
+} from './pptx-deck'
+import { PptxChartSvg, PptxMediaView, PptxShapesLayer } from './pptx-elements'
 
 interface PptxPresenterProps {
   slides: PptxSlide[]
@@ -90,6 +97,7 @@ export function PptxPresenter({
   } as CSSProperties
 
   const bodyTextStyle: CSSProperties = {
+    color: activeSlide.textColor || undefined,
     fontFamily: activeSlide.fontFamily || undefined,
     fontSize: activeSlide.fontSizePt ? `${Math.round(activeSlide.fontSizePt * 1.15)}px` : undefined,
     fontWeight: activeSlide.bold ? 650 : undefined,
@@ -157,7 +165,18 @@ export function PptxPresenter({
                 </div>
                 {activeSlide.imageUrl && (
                   <div className="vault-pptx-image-box">
-                    <img src={activeSlide.imageUrl} alt={activeSlide.title || 'Slide visual'} />
+                    <img
+                      src={activeSlide.imageUrl}
+                      alt={activeSlide.title || 'Slide visual'}
+                      style={{
+                        objectFit: activeSlide.imageSizing ?? 'contain',
+                        borderRadius: activeSlide.imageRounding ? '9999px' : undefined,
+                        transform:
+                          activeSlide.imageFlipH || activeSlide.imageFlipV
+                            ? `scale(${activeSlide.imageFlipH ? -1 : 1}, ${activeSlide.imageFlipV ? -1 : 1})`
+                            : undefined
+                      }}
+                    />
                   </div>
                 )}
               </div>
@@ -175,13 +194,20 @@ export function PptxPresenter({
                   </tbody>
                 </table>
               </div>
-            ) : (
+            ) : activeSlide.layout === 'chart' ? (
+              <div className="vault-pptx-chart-stage">
+                <PptxChartSvg chart={activeSlide.chart ?? defaultChartData()} />
+              </div>
+            ) : activeSlide.layout === 'media' ? (
+              <PptxMediaView media={activeSlide.media} readOnly onChange={() => {}} />
+            ) : activeSlide.layout === 'shapes' ? null : (
               <div className="vault-pptx-present-body" style={bodyTextStyle}>
                 {activeSlide.body}
               </div>
             )}
           </div>
         )}
+        <PptxShapesLayer shapes={activeSlide.shapes} readOnly />
         {footerText?.trim() && <span className="vault-pptx-slide-footer">{footerText.trim()}</span>}
         {showNumbers && (
           <span className="vault-pptx-slide-number" aria-hidden="true">

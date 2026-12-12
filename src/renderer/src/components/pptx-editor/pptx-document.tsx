@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState, type CSSProperties, type JSX, type ReactN
 import { ExternalLink, ImagePlus, Play, Presentation, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
+  createShape,
   createSlide,
+  defaultChartData,
   defaultTableData,
   parsePptxDeck,
   serializePptxDeck,
@@ -12,6 +14,7 @@ import {
   type SlideLayout,
   type SlideTheme
 } from './pptx-deck'
+import { PptxChartView, PptxMediaView, PptxShapesLayer } from './pptx-elements'
 import { PptxPresenter } from './pptx-presenter'
 import { PptxRibbon } from './pptx-ribbon'
 import { PptxSlideRail } from './pptx-slide-rail'
@@ -165,7 +168,13 @@ export function PptxDocument({
       tableData:
         layout === 'table' && (!activeSlide.tableData || activeSlide.tableData.length === 0)
           ? defaultTableData()
-          : activeSlide.tableData
+          : activeSlide.tableData,
+      chart:
+        layout === 'chart' && !activeSlide.chart ? defaultChartData() : activeSlide.chart,
+      shapes:
+        layout === 'shapes' && (!activeSlide.shapes || activeSlide.shapes.length === 0)
+          ? [createShape('roundRect', 0), createShape('rightArrow', 1)]
+          : activeSlide.shapes
     })
   }
 
@@ -260,6 +269,7 @@ export function PptxDocument({
 
   const slideBodyStyle: CSSProperties = {
     textAlign: activeSlide?.align ?? 'left',
+    color: activeSlide?.textColor || undefined,
     fontFamily: activeSlide?.fontFamily || undefined,
     fontSize: activeSlide?.fontSizePt ? `${activeSlide.fontSizePt}px` : undefined,
     fontWeight: activeSlide?.bold ? 650 : undefined,
@@ -489,6 +499,14 @@ export function PptxDocument({
                                   <img
                                     src={activeSlide.imageUrl}
                                     alt={activeSlide.title || 'Slide visual'}
+                                    style={{
+                                      objectFit: activeSlide.imageSizing ?? 'contain',
+                                      borderRadius: activeSlide.imageRounding ? '9999px' : undefined,
+                                      transform:
+                                        activeSlide.imageFlipH || activeSlide.imageFlipV
+                                          ? `scale(${activeSlide.imageFlipH ? -1 : 1}, ${activeSlide.imageFlipV ? -1 : 1})`
+                                          : undefined
+                                    }}
                                   />
                                   {!readOnly && (
                                     <button
@@ -544,6 +562,23 @@ export function PptxDocument({
                               </tbody>
                             </table>
                           </div>
+                        ) : activeSlide.layout === 'chart' ? (
+                          <PptxChartView
+                            chart={activeSlide.chart ?? defaultChartData()}
+                            readOnly={readOnly}
+                            onChange={(chart) => updateSlide({ chart })}
+                          />
+                        ) : activeSlide.layout === 'media' ? (
+                          <PptxMediaView
+                            media={activeSlide.media}
+                            readOnly={readOnly}
+                            onChange={(media) => updateSlide({ media })}
+                          />
+                        ) : activeSlide.layout === 'shapes' ? (
+                          <div className="vault-pptx-shapes-hint">
+                            {(!activeSlide.shapes || activeSlide.shapes.length === 0) &&
+                              'Use Insert → Shape to add shapes on this slide'}
+                          </div>
                         ) : (
                           <textarea
                             className="vault-pptx-input-body"
@@ -557,6 +592,11 @@ export function PptxDocument({
                         )}
                       </div>
                     )}
+                    <PptxShapesLayer
+                      shapes={activeSlide.shapes}
+                      readOnly={readOnly}
+                      onChange={(shapes) => updateSlide({ shapes })}
+                    />
                     {deck.footerText?.trim() && (
                       <span className="vault-pptx-slide-footer">{deck.footerText.trim()}</span>
                     )}

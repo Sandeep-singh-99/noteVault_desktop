@@ -173,9 +173,42 @@ const pptxThemes: Record<string, { bg: string; fg: string; muted: string; accent
   slate: { bg: 'F8FAFC', fg: '0F172A', muted: '475569', accent: '2563EB' }
 }
 
+function cleanHex(value: string | undefined, fallback: string): string {
+  const hex = value?.trim().replace(/^#/, '') ?? ''
+  return /^[0-9a-f]{6}$/i.test(hex) ? hex : fallback
+}
+
+function addSlideHeader(
+  slide: PptxGenJS.Slide,
+  pres: PptxGenJS,
+  titleText: string,
+  align: 'left' | 'center' | 'right',
+  palette: { fg: string; accent: string }
+): void {
+  slide.addText(titleText, {
+    x: 0.7,
+    y: 0.45,
+    w: 11.9,
+    h: 0.75,
+    fontSize: 28,
+    bold: true,
+    align,
+    color: palette.fg,
+    fontFace: 'Segoe UI'
+  })
+  slide.addShape(pres.ShapeType.rect, {
+    x: 0.7,
+    y: 1.25,
+    w: 11.9,
+    h: 0.03,
+    fill: { color: palette.accent }
+  })
+}
+
 async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<Buffer> {
   const pres = new PptxGenJS()
   pres.layout = 'LAYOUT_16x9'
+  pres.title = fallbackTitle
 
   let deck: {
     theme?: string
@@ -190,9 +223,38 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
       leftHeading?: string
       rightHeading?: string
       imageUrl?: string
+      imageSizing?: 'contain' | 'cover'
+      imageRounding?: boolean
+      imageFlipH?: boolean
+      imageFlipV?: boolean
       tableData?: string[][]
+      chart?: {
+        type?: PptxGenJS.CHART_NAME
+        title?: string
+        categories?: string[]
+        series?: Array<{ name?: string; values?: number[]; color?: string }>
+        showLegend?: boolean
+        showValue?: boolean
+      }
+      media?: {
+        type?: 'video' | 'audio' | 'online'
+        src?: string
+        name?: string
+      }
+      shapes?: Array<{
+        kind?: PptxGenJS.SHAPE_NAME
+        x?: number
+        y?: number
+        w?: number
+        h?: number
+        fill?: string
+        line?: string
+        text?: string
+        textColor?: string
+      }>
       theme?: string
       bgColor?: string
+      textColor?: string
       hidden?: boolean
       align?: 'left' | 'center' | 'right'
       fontSize?: 'sm' | 'md' | 'lg'
@@ -225,10 +287,9 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
     const item = slides[idx]
     const palette = (item.theme && pptxThemes[item.theme]) || defaultPalette
     const slide = pres.addSlide()
-    const bgHex = item.bgColor?.trim().replace(/^#/, '')
-    slide.background = {
-      color: bgHex && /^[0-9a-f]{6}$/i.test(bgHex) ? bgHex : palette.bg
-    }
+    const bgHex = cleanHex(item.bgColor, palette.bg)
+    const bodyColor = cleanHex(item.textColor, palette.fg)
+    slide.background = { color: bgHex }
     if (item.hidden) slide.hidden = true
     const titleText = (item.title ?? '').trim() || 'Untitled Slide'
     const align = item.align ?? 'left'
@@ -370,34 +431,31 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
       const img = item.imageUrl?.trim()
       if (img) {
         try {
+          const imgOpts: PptxGenJS.ImageProps = {
+            x: 6.8,
+            y: 1.5,
+            w: 5.8,
+            h: 4.8,
+            rounding: Boolean(item.imageRounding),
+            flipH: Boolean(item.imageFlipH),
+            flipV: Boolean(item.imageFlipV),
+            sizing: {
+              type: item.imageSizing === 'cover' ? 'cover' : 'contain',
+              w: 5.8,
+              h: 4.8
+            }
+          }
           if (img.startsWith('data:image/')) {
-            slide.addImage({ data: img, x: 6.8, y: 1.5, w: 5.8, h: 4.8 })
+            slide.addImage({ ...imgOpts, data: img })
           } else if (/^https?:\/\//i.test(img)) {
-            slide.addImage({ path: img, x: 6.8, y: 1.5, w: 5.8, h: 4.8 })
+            slide.addImage({ ...imgOpts, path: img })
           }
         } catch {
           // Ignore invalid image URLs during .pptx export.
         }
       }
     } else if (item.layout === 'table') {
-      slide.addText(titleText, {
-        x: 0.7,
-        y: 0.45,
-        w: 11.9,
-        h: 0.75,
-        fontSize: 28,
-        bold: true,
-        align,
-        color: palette.fg,
-        fontFace: 'Segoe UI'
-      })
-      slide.addShape(pres.ShapeType.rect, {
-        x: 0.7,
-        y: 1.25,
-        w: 11.9,
-        h: 0.03,
-        fill: { color: palette.accent }
-      })
+      addSlideHeader(slide, pres, titleText, align, palette)
       const rows = (
         Array.isArray(item.tableData) && item.tableData.length > 0
           ? item.tableData
@@ -410,9 +468,9 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
           text: String(cell ?? ''),
           options: {
             bold: rowIndex === 0,
-            color: rowIndex === 0 ? 'FFFFFF' : palette.fg,
+            color: rowIndex === 0 ? 'FFFFFF' : bodyColor,
             fill: { color: rowIndex === 0 ? palette.accent : palette.bg },
-            fontFace: 'Segoe UI',
+            fontFace,
             fontSize: 14
           }
         }))
@@ -423,25 +481,72 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
         w: 11.9,
         border: { type: 'solid', pt: 1, color: palette.muted }
       })
+    } else if (item.layout === 'chart' && item.chart) {
+      addSlideHeader(slide, pres, titleText, align, palette)
+      const categories =
+        Array.isArray(item.chart.categories) && item.chart.categories.length > 0
+          ? item.chart.categories
+          : ['Q1', 'Q2', 'Q3']
+      const chartData = (item.chart.series ?? []).map((s) => ({
+        name: s.name || 'Series',
+        labels: categories,
+        values: categories.map((_, i) => Number(s.values?.[i]) || 0)
+      }))
+      if (chartData.length > 0) {
+        const chartType = item.chart.type ?? 'bar'
+        slide.addChart(chartType, chartData, {
+          x: 0.7,
+          y: 1.5,
+          w: 11.9,
+          h: 5.1,
+          showTitle: Boolean(item.chart.title?.trim()),
+          title: item.chart.title?.trim(),
+          titleColor: palette.fg,
+          showLegend: item.chart.showLegend !== false,
+          legendColor: palette.fg,
+          showValue: Boolean(item.chart.showValue),
+          catAxisLabelColor: palette.muted,
+          valAxisLabelColor: palette.muted,
+          chartColors: ['694476', '2563EB', '059669', 'D97706', 'DC2626', '0891B2']
+        })
+      }
+    } else if (item.layout === 'media' && item.media?.src) {
+      addSlideHeader(slide, pres, titleText, align, palette)
+      const mediaSrc = item.media.src.trim()
+      try {
+        if (item.media.type === 'online') {
+          slide.addMedia({ type: 'online', link: mediaSrc, x: 1.2, y: 1.55, w: 10.9, h: 5.0 })
+        } else {
+          const mediaType = item.media.type === 'audio' ? 'audio' : 'video'
+          if (mediaSrc.startsWith('data:')) {
+            const extMatch = mediaSrc.match(/^data:[^/]+\/([a-z0-9]+)/i)
+            slide.addMedia({
+              type: mediaType,
+              data: mediaSrc,
+              extn: extMatch?.[1] === 'mpeg' ? 'mp3' : extMatch?.[1],
+              x: mediaType === 'audio' ? 4.2 : 1.2,
+              y: mediaType === 'audio' ? 3.2 : 1.55,
+              w: mediaType === 'audio' ? 4.9 : 10.9,
+              h: mediaType === 'audio' ? 1.2 : 5.0
+            })
+          } else {
+            slide.addMedia({
+              type: mediaType,
+              path: mediaSrc,
+              x: mediaType === 'audio' ? 4.2 : 1.2,
+              y: mediaType === 'audio' ? 3.2 : 1.55,
+              w: mediaType === 'audio' ? 4.9 : 10.9,
+              h: mediaType === 'audio' ? 1.2 : 5.0
+            })
+          }
+        }
+      } catch {
+        // Ignore unsupported media sources during .pptx export.
+      }
+    } else if (item.layout === 'shapes') {
+      addSlideHeader(slide, pres, titleText, align, palette)
     } else {
-      slide.addText(titleText, {
-        x: 0.7,
-        y: 0.45,
-        w: 11.9,
-        h: 0.75,
-        fontSize: 28,
-        bold: true,
-        align,
-        color: palette.fg,
-        fontFace: 'Segoe UI'
-      })
-      slide.addShape(pres.ShapeType.rect, {
-        x: 0.7,
-        y: 1.25,
-        w: 11.9,
-        h: 0.03,
-        fill: { color: palette.accent }
-      })
+      addSlideHeader(slide, pres, titleText, align, palette)
       slide.addText(item.body ?? '', {
         x: 0.7,
         y: 1.5,
@@ -449,9 +554,47 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
         h: 5.2,
         ...bodyStyleOpts,
         align,
-        color: palette.fg,
+        color: bodyColor,
         valign: 'top'
       })
+    }
+
+    if (Array.isArray(item.shapes)) {
+      for (const shape of item.shapes) {
+        const shapeKind = shape.kind ?? pres.ShapeType.rect
+        const x = typeof shape.x === 'number' ? shape.x : 1
+        const y = typeof shape.y === 'number' ? shape.y : 1.5
+        const w = typeof shape.w === 'number' ? shape.w : 2.6
+        const h = typeof shape.h === 'number' ? shape.h : 1.5
+        const fill = { color: cleanHex(shape.fill, palette.accent) }
+        const line = { color: cleanHex(shape.line, palette.accent), width: 1.5 }
+        if (shapeKind !== 'line' && shape.text?.trim()) {
+          slide.addText(shape.text.trim(), {
+            shape: shapeKind,
+            x,
+            y,
+            w,
+            h,
+            fill,
+            line,
+            color: cleanHex(shape.textColor, 'FFFFFF'),
+            align: 'center',
+            valign: 'middle',
+            fontFace,
+            fontSize: 14,
+            bold: true
+          })
+        } else {
+          slide.addShape(shapeKind, {
+            x,
+            y,
+            w,
+            h,
+            fill: shapeKind === 'line' ? undefined : fill,
+            line
+          })
+        }
+      }
     }
 
     if (deck.footerText?.trim()) {

@@ -75,6 +75,14 @@ import {
 } from '@/pages/dashboard/notes'
 
 const libraryIcons = { all: LibraryBig, favorites: Star, recent: Clock, trash: Trash2 }
+const folderInkColors: Record<Folder['color'], string> = {
+  Lavender: '#694476',
+  Blue: '#2563eb',
+  Mint: '#15803d',
+  Gold: '#b45309',
+  Rose: '#be185d',
+  Peach: '#c2410c'
+}
 
 interface AppSidebarProps {
   view: View
@@ -386,16 +394,16 @@ export function AppSidebar({
                   {isExpanded ? (
                     <FolderOpen
                       size={15}
-                      color={folderColors[folder.color]}
-                      fill={isFolderActive ? `${folderColors[folder.color]}33` : 'none'}
+                      color={folderInkColors[folder.color]}
+                      fill={folderColors[folder.color]}
                       className="vault-tree-folder-icon"
                       aria-hidden="true"
                     />
                   ) : (
                     <FolderIcon
                       size={15}
-                      color={folderColors[folder.color]}
-                      fill={isFolderActive ? `${folderColors[folder.color]}33` : 'none'}
+                      color={folderInkColors[folder.color]}
+                      fill={folderColors[folder.color]}
                       className="vault-tree-folder-icon"
                       aria-hidden="true"
                     />

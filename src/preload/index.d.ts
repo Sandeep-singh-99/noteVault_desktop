@@ -48,6 +48,33 @@ export interface NoteVaultAPI {
       folders: unknown[]
     }) => Promise<VaultChangeLocationResult>
   }
+  xlsx?: {
+    importFile: (options?: { streaming?: boolean }) => Promise<{
+      canceled?: boolean
+      ok?: boolean
+      json?: string
+      filePath?: string
+      error?: string
+    }>
+    exportFile: (payload: {
+      rawBody: string
+      defaultName?: string
+      streaming?: boolean
+    }) => Promise<{ canceled?: boolean; ok?: boolean; filePath?: string; error?: string }>
+    importCsv: () => Promise<{
+      canceled?: boolean
+      ok?: boolean
+      json?: string
+      filePath?: string
+      error?: string
+    }>
+    exportCsv: (payload: {
+      rawBody: string
+      sheetIndex?: number
+      defaultName?: string
+    }) => Promise<{ canceled?: boolean; ok?: boolean; filePath?: string; error?: string }>
+    importBuffer: (bytes: Uint8Array) => Promise<{ ok: boolean; json?: string; error?: string }>
+  }
 }
 
 declare global {

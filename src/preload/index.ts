@@ -17,6 +17,16 @@ const api = {
       notes: unknown[]
       folders: unknown[]
     }) => ipcRenderer.invoke('vault:change-location', payload)
+  },
+  xlsx: {
+    importFile: (options?: { streaming?: boolean }) =>
+      ipcRenderer.invoke('xlsx:import-file', options),
+    exportFile: (payload: { rawBody: string; defaultName?: string; streaming?: boolean }) =>
+      ipcRenderer.invoke('xlsx:export-file', payload),
+    importCsv: () => ipcRenderer.invoke('xlsx:import-csv'),
+    exportCsv: (payload: { rawBody: string; sheetIndex?: number; defaultName?: string }) =>
+      ipcRenderer.invoke('xlsx:export-csv', payload),
+    importBuffer: (bytes: Uint8Array) => ipcRenderer.invoke('xlsx:import-buffer', bytes)
   }
 }
 

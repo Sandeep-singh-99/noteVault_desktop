@@ -1,8 +1,15 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
-import ExcelJS from 'exceljs'
 import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { dirname, join, normalize } from 'path'
 import PptxGenJS from 'pptxgenjs'
+import {
+  buildXlsxBuffer,
+  exportCsvFromWorkbook,
+  exportXlsxStreaming,
+  importCsvToWorkbookJson,
+  importXlsxFromBuffer,
+  importXlsxStreaming
+} from './xlsx-service'
 
 export interface VaultNoteRecord {
   id: string
@@ -632,85 +639,6 @@ async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<
   return Buffer.isBuffer(out) ? out : Buffer.from(out as ArrayBuffer)
 }
 
-async function buildXlsxBuffer(rawBody: string): Promise<Buffer> {
-  const workbook = new ExcelJS.Workbook()
-  let parsed: {
-    sheets?: Array<{
-      name?: string
-      cells?: Record<
-        string,
-        {
-          v?: string
-          f?: {
-            bold?: boolean
-            italic?: boolean
-            align?: 'left' | 'center' | 'right'
-            bg?: string
-            color?: string
-            numFmt?: 'general' | 'currency' | 'percent'
-          }
-        }
-      >
-    }>
-  } = {}
-
-  try {
-    parsed = JSON.parse(rawBody) as typeof parsed
-  } catch {
-    parsed = {}
-  }
-
-  const sheets =
-    Array.isArray(parsed.sheets) && parsed.sheets.length > 0
-      ? parsed.sheets
-      : [{ name: 'Sheet1', cells: {} }]
-
-  for (let idx = 0; idx < sheets.length; idx++) {
-    const sheetData = sheets[idx]
-    const sheet = workbook.addWorksheet(sheetData.name?.trim() || `Sheet${idx + 1}`)
-    const cells = sheetData.cells ?? {}
-    for (const [ref, cellInfo] of Object.entries(cells)) {
-      if (!/^[A-Z]+\d+$/i.test(ref)) continue
-      const cell = sheet.getCell(ref.toUpperCase())
-      const raw = cellInfo.v ?? ''
-      if (raw.startsWith('=')) {
-        cell.value = { formula: raw.slice(1) }
-      } else if (raw !== '' && !Number.isNaN(Number(raw))) {
-        cell.value = Number(raw)
-      } else {
-        cell.value = raw
-      }
-      const fmt = cellInfo.f
-      if (fmt) {
-        const font: Partial<ExcelJS.Font> = { name: 'Segoe UI', size: 11 }
-        if (fmt.bold) font.bold = true
-        if (fmt.italic) font.italic = true
-        const colorHex = fmt.color?.replace(/^#/, '')
-        if (colorHex && /^[0-9a-f]{6}$/i.test(colorHex)) {
-          font.color = { argb: `FF${colorHex.toUpperCase()}` }
-        }
-        cell.font = font
-        if (fmt.align) {
-          cell.alignment = { horizontal: fmt.align }
-        }
-        const bgHex = fmt.bg?.replace(/^#/, '')
-        if (bgHex && /^[0-9a-f]{6}$/i.test(bgHex)) {
-          cell.fill = {
-            type: 'pattern',
-            pattern: 'solid',
-            fgColor: { argb: `FF${bgHex.toUpperCase()}` }
-          }
-        }
-        if (fmt.numFmt === 'currency') cell.numFmt = '$#,##0.00'
-        else if (fmt.numFmt === 'percent') cell.numFmt = '0.00%'
-      }
-    }
-  }
-
-  const out = await workbook.xlsx.writeBuffer()
-  return Buffer.isBuffer(out) ? out : Buffer.from(out)
-}
-
 async function syncNoteFilesToDisk(
   vaultPath: string,
   notes: VaultNoteRecord[],
@@ -930,4 +858,123 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
       }
     }
   )
+
+  ipcMain.handle('xlsx:import-file', async (_event, options?: { streaming?: boolean }) => {
+    const win = getMainWindow()
+    const dialogOpts: Electron.OpenDialogOptions = {
+      title: 'Import Excel Workbook (.xlsx)',
+      filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }],
+      properties: ['openFile']
+    }
+    const res =
+      win && !win.isDestroyed()
+        ? await dialog.showOpenDialog(win, dialogOpts)
+        : await dialog.showOpenDialog(dialogOpts)
+    if (res.canceled || !res.filePaths.length) return { canceled: true }
+    try {
+      const filePath = res.filePaths[0]
+      const json = options?.streaming
+        ? await importXlsxStreaming(filePath)
+        : await importXlsxFromBuffer(await readFile(filePath))
+      return { canceled: false, ok: true, json, filePath }
+    } catch (error) {
+      return {
+        canceled: false,
+        ok: false,
+        error: error instanceof Error ? error.message : 'Failed to import .xlsx'
+      }
+    }
+  })
+
+  ipcMain.handle(
+    'xlsx:export-file',
+    async (_event, payload: { rawBody: string; defaultName?: string; streaming?: boolean }) => {
+      const win = getMainWindow()
+      const dialogOpts: Electron.SaveDialogOptions = {
+        title: 'Export Excel Workbook (.xlsx)',
+        defaultPath: payload.defaultName || 'workbook.xlsx',
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res =
+        win && !win.isDestroyed()
+          ? await dialog.showSaveDialog(win, dialogOpts)
+          : await dialog.showSaveDialog(dialogOpts)
+      if (res.canceled || !res.filePath) return { canceled: true }
+      try {
+        if (payload.streaming) {
+          await exportXlsxStreaming(payload.rawBody, res.filePath)
+        } else {
+          const buffer = await buildXlsxBuffer(payload.rawBody)
+          await writeFile(res.filePath, buffer)
+        }
+        return { canceled: false, ok: true, filePath: res.filePath }
+      } catch (error) {
+        return {
+          canceled: false,
+          ok: false,
+          error: error instanceof Error ? error.message : 'Failed to export .xlsx'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle('xlsx:import-csv', async () => {
+    const win = getMainWindow()
+    const dialogOpts: Electron.OpenDialogOptions = {
+      title: 'Import CSV File (.csv)',
+      filters: [{ name: 'CSV Files', extensions: ['csv'] }],
+      properties: ['openFile']
+    }
+    const res =
+      win && !win.isDestroyed()
+        ? await dialog.showOpenDialog(win, dialogOpts)
+        : await dialog.showOpenDialog(dialogOpts)
+    if (res.canceled || !res.filePaths.length) return { canceled: true }
+    try {
+      const json = await importCsvToWorkbookJson(res.filePaths[0])
+      return { canceled: false, ok: true, json, filePath: res.filePaths[0] }
+    } catch (error) {
+      return {
+        canceled: false,
+        ok: false,
+        error: error instanceof Error ? error.message : 'Failed to import .csv'
+      }
+    }
+  })
+
+  ipcMain.handle(
+    'xlsx:export-csv',
+    async (_event, payload: { rawBody: string; sheetIndex?: number; defaultName?: string }) => {
+      const win = getMainWindow()
+      const dialogOpts: Electron.SaveDialogOptions = {
+        title: 'Export CSV File (.csv)',
+        defaultPath: payload.defaultName || 'sheet.csv',
+        filters: [{ name: 'CSV Files', extensions: ['csv'] }]
+      }
+      const res =
+        win && !win.isDestroyed()
+          ? await dialog.showSaveDialog(win, dialogOpts)
+          : await dialog.showSaveDialog(dialogOpts)
+      if (res.canceled || !res.filePath) return { canceled: true }
+      try {
+        await exportCsvFromWorkbook(payload.rawBody, res.filePath, payload.sheetIndex ?? 0)
+        return { canceled: false, ok: true, filePath: res.filePath }
+      } catch (error) {
+        return {
+          canceled: false,
+          ok: false,
+          error: error instanceof Error ? error.message : 'Failed to export .csv'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle('xlsx:import-buffer', async (_event, bytes: Uint8Array) => {
+    try {
+      const json = await importXlsxFromBuffer(Buffer.from(bytes))
+      return { ok: true, json }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Failed to parse .xlsx' }
+    }
+  })
 }

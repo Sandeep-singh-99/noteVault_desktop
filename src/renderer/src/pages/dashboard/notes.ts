@@ -41,6 +41,7 @@ export interface Note {
   id: string
   title: string
   fileName?: string
+  externalPath?: string
   body: string
   folder: FolderId | null
   tags: Tag[]

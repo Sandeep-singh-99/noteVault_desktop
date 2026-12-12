@@ -13,6 +13,56 @@ asarUnpack:
   - resources/**
 win:
   executableName: notevault-desktop
+fileAssociations:
+  - ext:
+      - md
+      - mdx
+    name: NoteVault Markdown
+    description: Markdown / MDX Document
+    role: Editor
+    icon: build/icons/mdx.ico
+  - ext: docx
+    name: NoteVault Word Document
+    description: Word Document
+    role: Editor
+    icon: build/icons/docx.ico
+  - ext: xlsx
+    name: NoteVault Spreadsheet
+    description: Excel Spreadsheet
+    role: Editor
+    icon: build/icons/xlsx.ico
+  - ext: csv
+    name: NoteVault CSV Table
+    description: Comma-Separated Values
+    role: Editor
+    icon: build/icons/csv.ico
+  - ext: pptx
+    name: NoteVault Presentation
+    description: PowerPoint Presentation
+    role: Editor
+    icon: build/icons/pptx.ico
+  - ext: excalidraw
+    name: NoteVault Whiteboard
+    description: Excalidraw Drawing
+    role: Editor
+    icon: build/icons/excalidraw.ico
+  - ext: json
+    name: NoteVault JSON
+    description: JSON Data File
+    role: Editor
+    icon: build/icons/json.ico
+  - ext:
+      - yaml
+      - yml
+    name: NoteVault YAML
+    description: YAML Config File
+    role: Editor
+    icon: build/icons/yaml.ico
+  - ext: sql
+    name: NoteVault SQL Query
+    description: SQL Query File
+    role: Editor
+    icon: build/icons/sql.ico
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}

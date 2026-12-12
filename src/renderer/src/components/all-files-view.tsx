@@ -48,6 +48,7 @@ interface AllFilesViewProps {
   onTypeFilterChange: (next: FileTypeFilter) => void
   onSortChange: (next: FileSortMode) => void
   onClearSearch: () => void
+  onOpenExternalFile?: () => void
   onCreateFile: () => void
   onOpenFile: (note: Note) => void
   onRenameFile: (note: Note) => void
@@ -208,6 +209,7 @@ export function AllFilesView({
   onTypeFilterChange,
   onSortChange,
   onClearSearch,
+  onOpenExternalFile,
   onCreateFile,
   onOpenFile,
   onRenameFile,
@@ -353,6 +355,18 @@ export function AllFilesView({
               <List size={15} aria-hidden="true" />
             </button>
           </div>
+
+          {onOpenExternalFile && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="vault-files-sort-btn cursor-pointer gap-1.5"
+              onClick={onOpenExternalFile}
+            >
+              <FolderOpen size={15} aria-hidden="true" />
+              <span>Open file</span>
+            </Button>
+          )}
 
           <Button size="sm" className="vault-files-new-btn cursor-pointer gap-1.5" onClick={onCreateFile}>
             <FilePlus size={15} aria-hidden="true" />

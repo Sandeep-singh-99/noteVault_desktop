@@ -35,6 +35,36 @@ const api = {
     importFile: () => ipcRenderer.invoke('docx:import-file'),
     exportFile: (payload: { rawBody: string; defaultName?: string }) =>
       ipcRenderer.invoke('docx:export-file', payload)
+  },
+  externalFile: {
+    consumePending: () => ipcRenderer.invoke('external-file:consume-pending'),
+    openDialog: () => ipcRenderer.invoke('external-file:open-dialog'),
+    save: (payload: { filePath: string; body: string }) =>
+      ipcRenderer.invoke('external-file:save', payload),
+    onOpened: (
+      listener: (payload: {
+        ok: boolean
+        filePath: string
+        fileName: string
+        body: string
+        matchedNoteId?: string
+        error?: string
+      }) => void
+    ) => {
+      const handler = (
+        _event: Electron.IpcRendererEvent,
+        payload: {
+          ok: boolean
+          filePath: string
+          fileName: string
+          body: string
+          matchedNoteId?: string
+          error?: string
+        }
+      ): void => listener(payload)
+      ipcRenderer.on('external-file:opened', handler)
+      return () => ipcRenderer.removeListener('external-file:opened', handler)
+    }
   }
 }
 

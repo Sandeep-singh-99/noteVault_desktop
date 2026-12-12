@@ -102,6 +102,39 @@ export interface NoteVaultAPI {
       defaultName?: string
     }) => Promise<{ canceled?: boolean; ok?: boolean; filePath?: string; error?: string }>
   }
+  externalFile?: {
+    consumePending: () => Promise<{
+      ok: boolean
+      filePath: string
+      fileName: string
+      body: string
+      matchedNoteId?: string
+      error?: string
+    } | null>
+    openDialog: () => Promise<
+      | { canceled: true }
+      | {
+          canceled?: false
+          ok: boolean
+          filePath: string
+          fileName: string
+          body: string
+          matchedNoteId?: string
+          error?: string
+        }
+    >
+    save: (payload: { filePath: string; body: string }) => Promise<{ ok: boolean; error?: string }>
+    onOpened: (
+      listener: (payload: {
+        ok: boolean
+        filePath: string
+        fileName: string
+        body: string
+        matchedNoteId?: string
+        error?: string
+      }) => void
+    ) => () => void
+  }
 }
 
 declare global {

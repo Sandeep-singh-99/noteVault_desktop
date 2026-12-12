@@ -4,8 +4,36 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import splashHtml from '../../resources/splash.html?asset'
 import { registerVaultIpc } from './vault-storage'
+import {
+  extractSupportedFileFromArgv,
+  isSupportedExternalFile,
+  readExternalFilePayload,
+  registerExternalFileIpc
+} from './external-files'
+import { registerWindowsFileAssociations } from './windows-associations'
 
 const SPLASH_DURATION_MS = 3000
+let pendingExternalFilePath: string | null = extractSupportedFileFromArgv(process.argv)
+let mainWindowRef: BrowserWindow | null = null
+
+function deliverExternalFileToWindow(filePath: string): void {
+  const targetWindow = mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : null
+  if (!targetWindow) {
+    pendingExternalFilePath = filePath
+    return
+  }
+  if (targetWindow.isMinimized()) targetWindow.restore()
+  targetWindow.focus()
+  if (targetWindow.webContents.isLoading()) {
+    pendingExternalFilePath = filePath
+    return
+  }
+  void readExternalFilePayload(filePath).then((payload) => {
+    if (!targetWindow.isDestroyed()) {
+      targetWindow.webContents.send('external-file:opened', payload)
+    }
+  })
+}
 
 function createSplashWindow(): BrowserWindow {
   const splashWindow = new BrowserWindow({
@@ -46,6 +74,7 @@ function createWindow(): void {
       sandbox: false
     }
   })
+  mainWindowRef = mainWindow
 
   const showMainIfReady = (): void => {
     if (!isMainReady || !isSplashDone) return
@@ -69,6 +98,7 @@ function createWindow(): void {
   })
 
   mainWindow.on('closed', () => {
+    if (mainWindowRef === mainWindow) mainWindowRef = null
     clearTimeout(splashTimer)
     if (!splashWindow.isDestroyed()) {
       splashWindow.close()
@@ -89,34 +119,69 @@ function createWindow(): void {
   }
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
-app.whenReady().then(() => {
-  // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+const hasSingleInstanceLock = app.requestSingleInstanceLock()
 
-  // Default open or close DevTools by F12 in development
-  // and ignore CommandOrControl + R in production.
-  // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
-  app.on('browser-window-created', (_, window) => {
-    optimizer.watchWindowShortcuts(window)
+if (!hasSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', (_event, commandLine) => {
+    const filePath = extractSupportedFileFromArgv(commandLine)
+    if (filePath) {
+      deliverExternalFileToWindow(filePath)
+      return
+    }
+    const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+    if (win) {
+      if (win.isMinimized()) win.restore()
+      win.focus()
+    }
   })
 
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
-  registerVaultIpc(
-    () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
-  )
-
-  createWindow()
-
-  app.on('activate', function () {
-    // On macOS it's common to re-create a window in the app when the
-    // dock icon is clicked and there are no other windows open.
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault()
+    if (!isSupportedExternalFile(filePath)) return
+    if (app.isReady()) {
+      deliverExternalFileToWindow(filePath)
+    } else {
+      pendingExternalFilePath = filePath
+    }
   })
-})
+
+  // This method will be called when Electron has finished
+  // initialization and is ready to create browser windows.
+  // Some APIs can only be used after this event occurs.
+  app.whenReady().then(() => {
+    // Set app user model id for windows
+    electronApp.setAppUserModelId('com.electron')
+
+    // Default open or close DevTools by F12 in development
+    // and ignore CommandOrControl + R in production.
+    // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
+    app.on('browser-window-created', (_, window) => {
+      optimizer.watchWindowShortcuts(window)
+    })
+
+    // IPC test
+    ipcMain.on('ping', () => console.log('pong'))
+    const getActiveWindow = (): BrowserWindow | null =>
+      BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
+    registerVaultIpc(getActiveWindow)
+    registerExternalFileIpc(getActiveWindow, () => {
+      const next = pendingExternalFilePath
+      pendingExternalFilePath = null
+      return next
+    })
+    void registerWindowsFileAssociations().catch(() => undefined)
+
+    createWindow()
+
+    app.on('activate', function () {
+      // On macOS it's common to re-create a window in the app when the
+      // dock icon is clicked and there are no other windows open.
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
+  })
+}
 
 // Quit when all windows are closed, except on macOS. There, it's common
 // for applications and their menu bar to stay active until the user quits

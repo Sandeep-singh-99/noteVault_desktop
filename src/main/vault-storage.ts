@@ -1,6 +1,7 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
+import { realpathSync } from 'fs'
 import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises'
-import { dirname, join, normalize } from 'path'
+import { dirname, join, normalize, resolve } from 'path'
 import PptxGenJS from 'pptxgenjs'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
 import { executeSqlQuery } from './sql-service'
@@ -167,6 +168,32 @@ async function writeVaultConfig(config: VaultConfig): Promise<VaultConfig> {
   return normalized
 }
 
+function canonicalPath(p: string): string {
+  try {
+    return normalize(realpathSync(p))
+  } catch {
+    return normalize(resolve(p))
+  }
+}
+
+export async function findVaultNoteIdByDiskPath(diskPath: string): Promise<string | null> {
+  const config = await getVaultConfig()
+  const stored = await readStoredVault(config.vaultPath)
+  if (!stored || !Array.isArray(stored.exportedFiles)) return null
+  const target = canonicalPath(diskPath)
+  const isWin = process.platform === 'win32'
+  for (let i = 0; i < stored.exportedFiles.length; i++) {
+    const rel = stored.exportedFiles[i]
+    const note = stored.notes[i]
+    if (!rel || !note || note.trashed) continue
+    const candidate = canonicalPath(join(config.vaultPath, rel))
+    if (isWin ? candidate.toLowerCase() === target.toLowerCase() : candidate === target) {
+      return note.id
+    }
+  }
+  return null
+}
+
 async function readStoredVault(vaultPath: string): Promise<StoredVault | null> {
   const data = await readJsonFile<StoredVault>(join(vaultPath, '.notevault', 'vault.json'))
   if (!data || !Array.isArray(data.notes) || !Array.isArray(data.folders)) return null
@@ -214,7 +241,7 @@ function addSlideHeader(
   })
 }
 
-async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<Buffer> {
+export async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<Buffer> {
   const pres = new PptxGenJS()
   pres.layout = 'LAYOUT_16x9'
   pres.title = fallbackTitle

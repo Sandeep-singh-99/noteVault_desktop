@@ -654,8 +654,9 @@ async function syncNoteFilesToDisk(
     const isPptx = !!note.fileName?.toLowerCase().endsWith('.pptx')
     const isXlsx = !!note.fileName?.toLowerCase().endsWith('.xlsx')
     const isExcalidraw = !!note.fileName?.toLowerCase().endsWith('.excalidraw')
+    const plainExtMatch = /\.(json|yaml|yml|sql|csv)$/i.exec(note.fileName ?? '')
     const rawBase = note.fileName
-      ? note.fileName.replace(/\.(?:mdx|pptx|xlsx|excalidraw)$/i, '')
+      ? note.fileName.replace(/\.(?:mdx|pptx|xlsx|excalidraw|json|yaml|yml|sql|csv)$/i, '')
       : note.title || 'Untitled'
     const ext = isExcalidraw
       ? '.excalidraw'
@@ -663,9 +664,11 @@ async function syncNoteFilesToDisk(
         ? '.pptx'
         : isXlsx
           ? '.xlsx'
-          : note.fileName
-            ? '.mdx'
-            : '.md'
+          : plainExtMatch
+            ? `.${plainExtMatch[1].toLowerCase()}`
+            : note.fileName
+              ? '.mdx'
+              : '.md'
     const safeBase = sanitizeSegment(rawBase, 'Untitled')
 
     let candidateRel = join(...dirSegments, `${safeBase}${ext}`)

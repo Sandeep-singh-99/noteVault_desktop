@@ -829,8 +829,8 @@ export function excelJSWorkbookToJson(workbook: ExcelJS.Workbook): string {
     sheets.push({
       id: crypto.randomUUID(),
       name: ws.name,
-      rows: Math.min(200, maxRow + 5),
-      cols: Math.min(50, maxCol + 2),
+      rows: Math.max(25, maxRow + 5),
+      cols: Math.max(10, maxCol + 2),
       state: ws.state ?? 'visible',
       freezeHeader: views?.[0]?.state === 'frozen' && (views[0].ySplit ?? 0) >= 1,
       properties: {
@@ -902,8 +902,8 @@ export async function importXlsxStreaming(filePath: string): Promise<string> {
     sheets.push({
       id: crypto.randomUUID(),
       name: (worksheetReader as unknown as { name?: string }).name || `Sheet${sheetIdx}`,
-      rows: Math.min(200, maxRow + 5),
-      cols: Math.min(50, maxCol + 2),
+      rows: Math.max(25, maxRow + 5),
+      cols: Math.max(10, maxCol + 2),
       cells
     })
   }

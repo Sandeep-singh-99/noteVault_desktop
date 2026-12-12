@@ -42,6 +42,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { HintTooltip } from '@/components/ui/tooltip'
 
 const LIBRARY_STORAGE_KEY = 'notevault.excalidraw.library'
 
@@ -343,118 +344,128 @@ export function ExcalidrawDocument({
 
         <div className="vault-pptx-header-cta flex flex-wrap items-center gap-1.5">
           {!readOnly && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 gap-1 px-2 text-xs"
-              title="Import .excalidraw file"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Upload size={13} aria-hidden="true" />
-              Import
-            </Button>
+            <HintTooltip label="Import .excalidraw file">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 cursor-pointer gap-1 px-2 text-xs"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={13} aria-hidden="true" />
+                Import
+              </Button>
+            </HintTooltip>
           )}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1 px-2 text-xs"
-            title="Export as PNG"
-            onClick={() => void handleExportPng()}
-          >
-            <ImageIcon size={13} aria-hidden="true" />
-            PNG
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1 px-2 text-xs"
-            title="Export as SVG"
-            onClick={() => void handleExportSvg()}
-          >
-            <Download size={13} aria-hidden="true" />
-            SVG
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1 px-2 text-xs"
-            title="Copy PNG to clipboard"
-            onClick={() => void handleCopyPng()}
-          >
-            <ClipboardCopy size={13} aria-hidden="true" />
-            Copy
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            title="Zoom to fit content"
-            aria-label="Zoom to fit"
-            onClick={() => excalidrawAPI?.scrollToContent(undefined, { fitToContent: true })}
-          >
-            <Focus size={14} />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            title="Toggle grid"
-            aria-label="Toggle grid"
-            aria-pressed={gridMode}
-            onClick={() => setGridMode((v) => !v)}
-          >
-            <Grid2x2 size={14} />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            title="Toggle zen mode"
-            aria-label="Toggle zen mode"
-            aria-pressed={zenMode}
-            onClick={() => setZenMode((v) => !v)}
-          >
-            <Maximize2 size={14} />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            title="Toggle canvas theme"
-            aria-label="Toggle canvas theme"
-            onClick={() => setTheme((t) => (t === THEME.LIGHT ? THEME.DARK : THEME.LIGHT))}
-          >
-            {theme === THEME.LIGHT ? <Moon size={14} /> : <Sun size={14} />}
-          </Button>
-          <Button
-            type="button"
-            variant={isFullscreen ? 'secondary' : 'outline'}
-            size="sm"
-            className="h-7 cursor-pointer gap-1 px-2 text-xs"
-            title={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen'}
-            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-            aria-pressed={isFullscreen}
-            onClick={() => void toggleFullscreen()}
-          >
-            {isFullscreen ? <Shrink size={13} aria-hidden="true" /> : <Expand size={13} aria-hidden="true" />}
-            <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
-          </Button>
-          {window.api?.vault?.openNoteFile && (
+          <HintTooltip label="Export as PNG">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 gap-1 px-2 text-xs"
-              title="Open .excalidraw file on disk"
-              onClick={() => void window.api.vault.openNoteFile(noteId)}
+              className="h-7 cursor-pointer gap-1 px-2 text-xs"
+              onClick={() => void handleExportPng()}
             >
-              <ExternalLink size={13} aria-hidden="true" />
-              Open
+              <ImageIcon size={13} aria-hidden="true" />
+              PNG
             </Button>
+          </HintTooltip>
+          <HintTooltip label="Export as SVG">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 cursor-pointer gap-1 px-2 text-xs"
+              onClick={() => void handleExportSvg()}
+            >
+              <Download size={13} aria-hidden="true" />
+              SVG
+            </Button>
+          </HintTooltip>
+          <HintTooltip label="Copy PNG to clipboard">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 cursor-pointer gap-1 px-2 text-xs"
+              onClick={() => void handleCopyPng()}
+            >
+              <ClipboardCopy size={13} aria-hidden="true" />
+              Copy
+            </Button>
+          </HintTooltip>
+          <HintTooltip label="Zoom to fit content">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Zoom to fit"
+              onClick={() => excalidrawAPI?.scrollToContent(undefined, { fitToContent: true })}
+            >
+              <Focus size={14} />
+            </Button>
+          </HintTooltip>
+          <HintTooltip label="Toggle grid">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Toggle grid"
+              aria-pressed={gridMode}
+              onClick={() => setGridMode((v) => !v)}
+            >
+              <Grid2x2 size={14} />
+            </Button>
+          </HintTooltip>
+          <HintTooltip label="Toggle zen mode">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Toggle zen mode"
+              aria-pressed={zenMode}
+              onClick={() => setZenMode((v) => !v)}
+            >
+              <Maximize2 size={14} />
+            </Button>
+          </HintTooltip>
+          <HintTooltip label="Toggle canvas theme">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Toggle canvas theme"
+              onClick={() => setTheme((t) => (t === THEME.LIGHT ? THEME.DARK : THEME.LIGHT))}
+            >
+              {theme === THEME.LIGHT ? <Moon size={14} /> : <Sun size={14} />}
+            </Button>
+          </HintTooltip>
+          <HintTooltip label={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen'}>
+            <Button
+              type="button"
+              variant={isFullscreen ? 'secondary' : 'outline'}
+              size="sm"
+              className="h-7 cursor-pointer gap-1 px-2 text-xs"
+              aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+              aria-pressed={isFullscreen}
+              onClick={() => void toggleFullscreen()}
+            >
+              {isFullscreen ? <Shrink size={13} aria-hidden="true" /> : <Expand size={13} aria-hidden="true" />}
+              <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
+            </Button>
+          </HintTooltip>
+          {window.api?.vault?.openNoteFile && (
+            <HintTooltip label="Open .excalidraw file on disk">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 cursor-pointer gap-1 px-2 text-xs"
+                onClick={() => void window.api.vault.openNoteFile(noteId)}
+              >
+                <ExternalLink size={13} aria-hidden="true" />
+                Open
+              </Button>
+            </HintTooltip>
           )}
         </div>
       </header>

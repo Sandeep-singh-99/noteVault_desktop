@@ -18,6 +18,12 @@ import {
   X
 } from 'lucide-react'
 import { AppSidebar } from '@/components/app-sidebar'
+import {
+  CodeDataDocument,
+  createDefaultCodeDataBody,
+  type CodeDataKind
+} from '@/components/code-data-editor/code-data-document'
+import { CsvDocument, createDefaultCsvBody } from '@/components/code-data-editor/csv-document'
 import { MdxDocument } from '@/components/mdx-editor/mdx-document'
 import {
   createDefaultExcalidrawScene,
@@ -176,10 +182,19 @@ export default function Dashboard(): JSX.Element {
         : b.updatedAt - a.updatedAt
     )
   const selected = visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
-  const isPptx = !!selected?.fileName?.toLowerCase().endsWith('.pptx')
-  const isXlsx = !!selected?.fileName?.toLowerCase().endsWith('.xlsx')
-  const isExcalidraw = !!selected?.fileName?.toLowerCase().endsWith('.excalidraw')
-  const isMdx = !!selected?.fileName && !isPptx && !isXlsx && !isExcalidraw
+  const lowerFileName = selected?.fileName?.toLowerCase() ?? ''
+  const isPptx = lowerFileName.endsWith('.pptx')
+  const isXlsx = lowerFileName.endsWith('.xlsx')
+  const isExcalidraw = lowerFileName.endsWith('.excalidraw')
+  const isCsv = lowerFileName.endsWith('.csv')
+  const codeDataKind: CodeDataKind | null = lowerFileName.endsWith('.json')
+    ? 'json'
+    : lowerFileName.endsWith('.yaml') || lowerFileName.endsWith('.yml')
+      ? 'yaml'
+      : lowerFileName.endsWith('.sql')
+        ? 'sql'
+        : null
+  const isMdx = !!selected?.fileName && !isPptx && !isXlsx && !isExcalidraw && !isCsv && !codeDataKind
   const selectedFolder = folderOptions.find(({ id }) => id === selected?.folder)
 
   const scheduleDiskSave = useCallback(
@@ -458,9 +473,18 @@ export default function Dashboard(): JSX.Element {
       setFolderError('A file with this name already exists in this folder.')
       return
     }
-    const isPresentation = fileName.toLowerCase().endsWith('.pptx')
-    const isSpreadsheet = fileName.toLowerCase().endsWith('.xlsx')
-    const isDrawing = fileName.toLowerCase().endsWith('.excalidraw')
+    const lowerNew = fileName.toLowerCase()
+    const isPresentation = lowerNew.endsWith('.pptx')
+    const isSpreadsheet = lowerNew.endsWith('.xlsx')
+    const isDrawing = lowerNew.endsWith('.excalidraw')
+    const isCsvFile = lowerNew.endsWith('.csv')
+    const newCodeKind: CodeDataKind | null = lowerNew.endsWith('.json')
+      ? 'json'
+      : lowerNew.endsWith('.yaml') || lowerNew.endsWith('.yml')
+        ? 'yaml'
+        : lowerNew.endsWith('.sql')
+          ? 'sql'
+          : null
     const note: Note = {
       id: crypto.randomUUID(),
       title: fileName,
@@ -471,7 +495,11 @@ export default function Dashboard(): JSX.Element {
           ? serializeWorkbook(createDefaultWorkbook())
           : isDrawing
             ? createDefaultExcalidrawScene()
-            : '',
+            : isCsvFile
+              ? createDefaultCsvBody()
+              : newCodeKind
+                ? createDefaultCodeDataBody(newCodeKind, fileName)
+                : '',
       folder: folder.id,
       tags: [],
       updatedAt: currentTimestamp()
@@ -484,13 +512,23 @@ export default function Dashboard(): JSX.Element {
   function renameFile(value: string, note: Note): void {
     if (note.fileName) {
       const lower = note.fileName.toLowerCase()
-      const defaultExt: '.mdx' | '.pptx' | '.xlsx' | '.excalidraw' = lower.endsWith('.pptx')
+      const defaultExt = lower.endsWith('.pptx')
         ? '.pptx'
         : lower.endsWith('.xlsx')
           ? '.xlsx'
           : lower.endsWith('.excalidraw')
             ? '.excalidraw'
-            : '.mdx'
+            : lower.endsWith('.json')
+              ? '.json'
+              : lower.endsWith('.yaml')
+                ? '.yaml'
+                : lower.endsWith('.yml')
+                  ? '.yml'
+                  : lower.endsWith('.sql')
+                    ? '.sql'
+                    : lower.endsWith('.csv')
+                      ? '.csv'
+                      : '.mdx'
       const nextFileName = mdxFileName(value, defaultExt)
       if (!nextFileName) {
         setFolderError('Enter a file name without path separators or reserved filename characters.')
@@ -674,7 +712,9 @@ export default function Dashboard(): JSX.Element {
                 id="folder-name"
                 name="name"
                 placeholder={
-                  isFileDialog ? 'example.mdx, deck.pptx, sheet.xlsx, or sketch.excalidraw' : undefined
+                  isFileDialog
+                    ? 'note.mdx, deck.pptx, sheet.xlsx, sketch.excalidraw, data.json, query.sql, table.csv'
+                    : undefined
                 }
                 defaultValue={
                   fileBeingRenamed
@@ -885,7 +925,9 @@ export default function Dashboard(): JSX.Element {
 
             <section
               className="vault-editor"
-              data-mdx={isMdx || isPptx || isXlsx || isExcalidraw || undefined}
+              data-mdx={
+                isMdx || isPptx || isXlsx || isExcalidraw || isCsv || !!codeDataKind || undefined
+              }
               aria-label="Note editor"
             >
               {selected ? (
@@ -1014,6 +1056,29 @@ export default function Dashboard(): JSX.Element {
                       <ExcalidrawDocument
                         noteId={selected.id}
                         fileName={selected.fileName ?? 'Drawing.excalidraw'}
+                        heading={documentHeading}
+                        value={selected.body}
+                        readOnly={selected.trashed}
+                        onChange={(body) =>
+                          updateNote(selected.id, { body, updatedAt: Date.now() })
+                        }
+                      />
+                    ) : isCsv ? (
+                      <CsvDocument
+                        noteId={selected.id}
+                        fileName={selected.fileName ?? 'data.csv'}
+                        heading={documentHeading}
+                        value={selected.body}
+                        readOnly={selected.trashed}
+                        onChange={(body) =>
+                          updateNote(selected.id, { body, updatedAt: Date.now() })
+                        }
+                      />
+                    ) : codeDataKind ? (
+                      <CodeDataDocument
+                        noteId={selected.id}
+                        fileName={selected.fileName ?? `file.${codeDataKind}`}
+                        kind={codeDataKind}
                         heading={documentHeading}
                         value={selected.body}
                         readOnly={selected.trashed}

@@ -3,7 +3,10 @@ import {
   ChevronRight,
   ChevronsDownUp,
   Clock,
+  Database,
   Ellipsis,
+  FileCode2,
+  FileJson,
   FilePlus,
   FileSpreadsheet,
   FileText,
@@ -16,6 +19,7 @@ import {
   Presentation,
   Settings,
   Star,
+  TableProperties,
   Tags,
   Trash2
 } from 'lucide-react'
@@ -108,6 +112,31 @@ export function AppSidebar({
           size={15}
           className="vault-tree-file-icon"
           data-ext="excalidraw"
+          aria-hidden="true"
+        />
+      )
+    }
+    if (lower.endsWith('.json')) {
+      return (
+        <FileJson size={15} className="vault-tree-file-icon" data-ext="json" aria-hidden="true" />
+      )
+    }
+    if (lower.endsWith('.yaml') || lower.endsWith('.yml')) {
+      return (
+        <FileCode2 size={15} className="vault-tree-file-icon" data-ext="yaml" aria-hidden="true" />
+      )
+    }
+    if (lower.endsWith('.sql')) {
+      return (
+        <Database size={15} className="vault-tree-file-icon" data-ext="sql" aria-hidden="true" />
+      )
+    }
+    if (lower.endsWith('.csv')) {
+      return (
+        <TableProperties
+          size={15}
+          className="vault-tree-file-icon"
+          data-ext="csv"
           aria-hidden="true"
         />
       )

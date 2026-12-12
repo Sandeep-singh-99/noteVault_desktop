@@ -635,19 +635,21 @@ export function XlsxDocument({
       const lines = text.replace(/\r\n?/g, '\n').split('\n')
       updateActiveSheet((sheet) => {
         const nextCells = { ...sheet.cells }
+        let neededRows = sheet.rows
+        let neededCols = sheet.cols
         lines.forEach((line, rOffset) => {
           const cols = line.split('\t')
           cols.forEach((val, cOffset) => {
             const r = anchorCell.row + rOffset
             const c = anchorCell.col + cOffset
-            if (r < sheet.rows && c < sheet.cols) {
-              const ref = cellRef(r, c)
-              const existing = nextCells[ref]
-              nextCells[ref] = { ...existing, v: val }
-            }
+            if (r + 1 > neededRows) neededRows = r + 1
+            if (c + 1 > neededCols) neededCols = c + 1
+            const ref = cellRef(r, c)
+            const existing = nextCells[ref]
+            nextCells[ref] = { ...existing, v: val }
           })
         })
-        return { ...sheet, cells: nextCells }
+        return { ...sheet, rows: neededRows, cols: neededCols, cells: nextCells }
       })
     } catch {
       // Clipboard read not available.

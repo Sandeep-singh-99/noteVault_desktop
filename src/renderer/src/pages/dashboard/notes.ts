@@ -55,25 +55,25 @@ export interface Note {
 export const storageKey = 'notevault.notes'
 export const foldersStorageKey = 'notevault.folders'
 
+export type NoteFileExt =
+  | '.mdx'
+  | '.pptx'
+  | '.xlsx'
+  | '.excalidraw'
+  | '.json'
+  | '.yaml'
+  | '.yml'
+  | '.sql'
+  | '.csv'
+
 export function mdxFileName(
   value: string,
-  defaultExt: '.mdx' | '.pptx' | '.xlsx' | '.excalidraw' = '.mdx'
+  defaultExt: NoteFileExt = '.mdx'
 ): string | undefined {
   const trimmed = value.trim()
-  const hasExcalidraw = /\.excalidraw$/i.test(trimmed)
-  const hasPptx = /\.pptx$/i.test(trimmed)
-  const hasXlsx = /\.xlsx$/i.test(trimmed)
-  const hasMdx = /\.mdx$/i.test(trimmed)
-  const ext = hasExcalidraw
-    ? '.excalidraw'
-    : hasPptx
-      ? '.pptx'
-      : hasXlsx
-        ? '.xlsx'
-        : hasMdx
-          ? '.mdx'
-          : defaultExt
-  const name = trimmed.replace(/(?:\.(?:mdx|pptx|xlsx|excalidraw))+$/i, '').trim()
+  const match = /\.(mdx|pptx|xlsx|excalidraw|json|yaml|yml|sql|csv)$/i.exec(trimmed)
+  const ext = match ? (`.${match[1].toLowerCase()}` as NoteFileExt) : defaultExt
+  const name = trimmed.replace(/(?:\.(?:mdx|pptx|xlsx|excalidraw|json|yaml|yml|sql|csv))+$/i, '').trim()
   if (!name || /[\\/:*?"<>|]/.test(name)) return undefined
   return `${name}${ext}`
 }

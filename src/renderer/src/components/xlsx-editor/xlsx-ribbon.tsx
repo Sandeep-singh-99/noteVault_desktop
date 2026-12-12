@@ -63,6 +63,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { HintTooltip } from '@/components/ui/tooltip'
 import type { XlsxDialogType } from './xlsx-dialogs'
 import type { BorderStyle, CellAlign, CellFormat, CellNumFmt } from './xlsx-workbook'
 
@@ -265,28 +266,30 @@ export function XlsxRibbon({
 
           {/* History */}
           <div className="vault-pptx-ribbon-group">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Undo (Ctrl+Z)"
-              aria-label="Undo"
-              disabled={!canUndo}
-              onClick={onUndo}
-            >
-              <Undo2 size={14} />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Redo (Ctrl+Y)"
-              aria-label="Redo"
-              disabled={!canRedo}
-              onClick={onRedo}
-            >
-              <Redo2 size={14} />
-            </Button>
+            <HintTooltip label="Undo (Ctrl+Z)">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Undo"
+                disabled={!canUndo}
+                onClick={onUndo}
+              >
+                <Undo2 size={14} />
+              </Button>
+            </HintTooltip>
+            <HintTooltip label="Redo (Ctrl+Y)">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Redo"
+                disabled={!canRedo}
+                onClick={onRedo}
+              >
+                <Redo2 size={14} />
+              </Button>
+            </HintTooltip>
           </div>
 
           <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
@@ -317,50 +320,54 @@ export function XlsxRibbon({
                 </option>
               ))}
             </select>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Bold"
-              aria-label="Bold"
-              aria-pressed={!!activeFormat.bold}
-              onClick={() => onFormatChange({ bold: !activeFormat.bold })}
-            >
-              <Bold size={14} />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Italic"
-              aria-label="Italic"
-              aria-pressed={!!activeFormat.italic}
-              onClick={() => onFormatChange({ italic: !activeFormat.italic })}
-            >
-              <Italic size={14} />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Underline"
-              aria-label="Underline"
-              aria-pressed={!!activeFormat.underline}
-              onClick={() => onFormatChange({ underline: !activeFormat.underline })}
-            >
-              <Underline size={14} />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Strikethrough"
-              aria-label="Strikethrough"
-              aria-pressed={!!activeFormat.strike}
-              onClick={() => onFormatChange({ strike: !activeFormat.strike })}
-            >
-              <Strikethrough size={14} />
-            </Button>
+            <HintTooltip label="Bold">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Bold"
+                aria-pressed={!!activeFormat.bold}
+                onClick={() => onFormatChange({ bold: !activeFormat.bold })}
+              >
+                <Bold size={14} />
+              </Button>
+            </HintTooltip>
+            <HintTooltip label="Italic">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Italic"
+                aria-pressed={!!activeFormat.italic}
+                onClick={() => onFormatChange({ italic: !activeFormat.italic })}
+              >
+                <Italic size={14} />
+              </Button>
+            </HintTooltip>
+            <HintTooltip label="Underline">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Underline"
+                aria-pressed={!!activeFormat.underline}
+                onClick={() => onFormatChange({ underline: !activeFormat.underline })}
+              >
+                <Underline size={14} />
+              </Button>
+            </HintTooltip>
+            <HintTooltip label="Strikethrough">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Strikethrough"
+                aria-pressed={!!activeFormat.strike}
+                onClick={() => onFormatChange({ strike: !activeFormat.strike })}
+              >
+                <Strikethrough size={14} />
+              </Button>
+            </HintTooltip>
           </div>
 
           <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
@@ -374,77 +381,81 @@ export function XlsxRibbon({
                 { align: 'right', icon: AlignRight, label: 'Align right' }
               ] as const
             ).map(({ align, icon: Icon, label }) => (
+              <HintTooltip key={align} label={label}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={label}
+                  aria-pressed={(activeFormat.align ?? 'left') === align}
+                  onClick={() => onFormatChange({ align: align as CellAlign })}
+                >
+                  <Icon size={14} />
+                </Button>
+              </HintTooltip>
+            ))}
+            <HintTooltip label="Wrap text">
               <Button
-                key={align}
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                title={label}
-                aria-label={label}
-                aria-pressed={(activeFormat.align ?? 'left') === align}
-                onClick={() => onFormatChange({ align: align as CellAlign })}
+                aria-label="Wrap text"
+                aria-pressed={!!activeFormat.wrapText}
+                onClick={() => onFormatChange({ wrapText: !activeFormat.wrapText })}
               >
-                <Icon size={14} />
+                <WrapText size={14} />
               </Button>
-            ))}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Wrap text"
-              aria-label="Wrap text"
-              aria-pressed={!!activeFormat.wrapText}
-              onClick={() => onFormatChange({ wrapText: !activeFormat.wrapText })}
-            >
-              <WrapText size={14} />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title={isMerged ? 'Unmerge cells' : 'Merge selected cells'}
-              aria-label="Merge cells"
-              aria-pressed={isMerged}
-              onClick={onToggleMerge}
-            >
-              <Combine size={14} />
-            </Button>
+            </HintTooltip>
+            <HintTooltip label={isMerged ? 'Unmerge cells' : 'Merge selected cells'}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Merge cells"
+                aria-pressed={isMerged}
+                onClick={onToggleMerge}
+              >
+                <Combine size={14} />
+              </Button>
+            </HintTooltip>
           </div>
 
           <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
 
           {/* Number Formats */}
           <div className="vault-pptx-ribbon-group">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Currency ($)"
-              aria-label="Currency format"
-              aria-pressed={activeFormat.numFmt === 'currency'}
-              onClick={() =>
-                onFormatChange({
-                  numFmt: (activeFormat.numFmt === 'currency' ? 'general' : 'currency') as CellNumFmt
-                })
-              }
-            >
-              <DollarSign size={14} />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Percent (%)"
-              aria-label="Percent format"
-              aria-pressed={activeFormat.numFmt === 'percent'}
-              onClick={() =>
-                onFormatChange({
-                  numFmt: (activeFormat.numFmt === 'percent' ? 'general' : 'percent') as CellNumFmt
-                })
-              }
-            >
-              <Percent size={14} />
-            </Button>
+            <HintTooltip label="Currency ($)">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Currency format"
+                aria-pressed={activeFormat.numFmt === 'currency'}
+                onClick={() =>
+                  onFormatChange({
+                    numFmt: (activeFormat.numFmt === 'currency' ? 'general' : 'currency') as CellNumFmt
+                  })
+                }
+              >
+                <DollarSign size={14} />
+              </Button>
+            </HintTooltip>
+            <HintTooltip label="Percent (%)">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Percent format"
+                aria-pressed={activeFormat.numFmt === 'percent'}
+                onClick={() =>
+                  onFormatChange({
+                    numFmt: (activeFormat.numFmt === 'percent' ? 'general' : 'percent') as CellNumFmt
+                  })
+                }
+              >
+                <Percent size={14} />
+              </Button>
+            </HintTooltip>
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -602,16 +613,17 @@ export function XlsxRibbon({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Clear cell formatting"
-              aria-label="Clear cell formatting"
-              onClick={onClearFormat}
-            >
-              <Eraser size={14} />
-            </Button>
+            <HintTooltip label="Clear cell formatting">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Clear cell formatting"
+                onClick={onClearFormat}
+              >
+                <Eraser size={14} />
+              </Button>
+            </HintTooltip>
           </div>
 
           <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
@@ -685,37 +697,40 @@ export function XlsxRibbon({
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Sort column A to Z"
-              aria-label="Sort ascending"
-              onClick={() => onSortColumn('asc')}
-            >
-              <ArrowUpAZ size={14} />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Sort column Z to A"
-              aria-label="Sort descending"
-              onClick={() => onSortColumn('desc')}
-            >
-              <ArrowDownZA size={14} />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Toggle AutoFilter"
-              aria-label="AutoFilter"
-              aria-pressed={isAutoFiltered}
-              onClick={onToggleAutoFilter}
-            >
-              <Filter size={14} />
-            </Button>
+            <HintTooltip label="Sort column A to Z">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Sort ascending"
+                onClick={() => onSortColumn('asc')}
+              >
+                <ArrowUpAZ size={14} />
+              </Button>
+            </HintTooltip>
+            <HintTooltip label="Sort column Z to A">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Sort descending"
+                onClick={() => onSortColumn('desc')}
+              >
+                <ArrowDownZA size={14} />
+              </Button>
+            </HintTooltip>
+            <HintTooltip label="Toggle AutoFilter">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="AutoFilter"
+                aria-pressed={isAutoFiltered}
+                onClick={onToggleAutoFilter}
+              >
+                <Filter size={14} />
+              </Button>
+            </HintTooltip>
 
             {/* Rows & Columns Structure */}
             <DropdownMenu>

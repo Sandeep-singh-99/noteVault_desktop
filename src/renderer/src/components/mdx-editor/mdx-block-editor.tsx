@@ -8,7 +8,14 @@ import {
   type KeyboardEvent,
   type RefCallback
 } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Code, Plus, Trash2 } from 'lucide-react'
+import {
+  completeHtmlTag,
+  filterHtmlTags,
+  findAutoCloseTag,
+  getHtmlTagQuery,
+  VOID_HTML_TAGS
+} from './html-tags'
 import { focusEditorField, isSourceField, readEditorField, type EditorField } from './inline-field'
 import { InlineToolbar } from './inline-toolbar'
 import { blockAtCaret, markdownBlocks, type MarkdownBlock } from './markdown-blocks'
@@ -29,6 +36,15 @@ import { SlashMenu } from './slash-menu'
 
 interface MenuState {
   query: NonNullable<ReturnType<typeof getSlashQuery>>
+  selected: number
+  position: CSSProperties
+}
+
+interface HtmlMenuState {
+  blockStart: number
+  start: number
+  end: number
+  query: string
   selected: number
   position: CSSProperties
 }
@@ -67,10 +83,13 @@ export function MdxBlockEditor({
   const activeBlock = useRef<MarkdownBlock | null>(null)
   const dismissed = useRef<number | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
+  const [htmlMenu, setHtmlMenu] = useState<HtmlMenuState | null>(null)
   const [formatting, setFormatting] = useState<FormattingSelection | null>(null)
   const blocks = markdownBlocks(value)
   const commands = menu ? filterSlashCommands(menu.query.text) : []
   const activeCommand = menu && commands[menu.selected]
+  const htmlSuggestions = htmlMenu ? filterHtmlTags(htmlMenu.query) : []
+  const activeHtmlTag = htmlMenu ? htmlSuggestions[htmlMenu.selected] : undefined
   const lineEnding = /\r\n|\n|\r/.exec(value)?.[0] ?? '\n'
 
   useLayoutEffect(() => {
@@ -142,10 +161,59 @@ export function MdxBlockEditor({
     }))
   }
 
+  function refreshHtmlMenu(field: EditorField, block: MarkdownBlock, source: string): void {
+    const area = scrollArea.current
+    if (readOnly || !area || (block.kind !== 'text' && block.kind !== 'code')) {
+      setHtmlMenu(null)
+      return
+    }
+    const selection = readEditorField(field)
+    if (selection.start !== selection.end) {
+      setHtmlMenu(null)
+      return
+    }
+    const caret = block.contentStart + sourceOffset(source.slice(block.contentStart), selection.start)
+    const query = getHtmlTagQuery(source.slice(block.contentStart, caret))
+    if (!query || filterHtmlTags(query.query).length === 0) {
+      setHtmlMenu(null)
+      return
+    }
+    const bounds = area.getBoundingClientRect()
+    const anchor = selection.rect ?? field.getBoundingClientRect()
+    const gap = 4
+    const spaceBelow = bounds.bottom - anchor.bottom - gap
+    const spaceAbove = anchor.top - bounds.top - gap
+    const below = spaceBelow >= Math.min(220, spaceAbove)
+    setHtmlMenu((previous) => ({
+      blockStart: block.start,
+      start: block.contentStart + query.start,
+      end: block.contentStart + query.end,
+      query: query.query,
+      selected: previous?.query === query.query ? previous.selected : 0,
+      position: {
+        left: Math.max(4, Math.min(anchor.left - bounds.left, area.clientWidth - 270)),
+        top: (below ? anchor.bottom + gap : anchor.top - gap) - bounds.top + area.scrollTop,
+        transform: below ? undefined : 'translateY(-100%)',
+        width: Math.min(260, bounds.width - 8),
+        maxHeight: Math.max(48, Math.min(220, below ? spaceBelow : spaceAbove))
+      }
+    }))
+  }
+
+  function chooseHtmlTag(tag: string): void {
+    if (!htmlMenu || readOnly) return
+    const { text, caretOffset } = completeHtmlTag(tag)
+    const next = value.slice(0, htmlMenu.start) + text + value.slice(htmlMenu.end)
+    const caret = htmlMenu.start + caretOffset
+    setHtmlMenu(null)
+    commit(next, caret)
+  }
+
   function choose(command: SlashCommand): void {
     if (!menu || readOnly) return
     const next = insertSlashCommand(value, menu.query, command)
     setMenu(null)
+    setHtmlMenu(null)
     commit(next.value, next.caret)
   }
 
@@ -199,6 +267,7 @@ export function MdxBlockEditor({
     else {
       commit(next, caret)
       refreshMenu(field, block, next)
+      refreshHtmlMenu(field, block, next)
     }
   }
 
@@ -236,11 +305,51 @@ export function MdxBlockEditor({
       })
       return
     }
+    if (htmlMenu && event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      setHtmlMenu(null)
+      return
+    }
+    if (htmlMenu && activeHtmlTag && (event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey) {
+      event.preventDefault()
+      chooseHtmlTag(activeHtmlTag)
+      return
+    }
+    if (
+      htmlMenu &&
+      htmlSuggestions.length &&
+      (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+    ) {
+      event.preventDefault()
+      const direction = event.key === 'ArrowDown' ? 1 : -1
+      setHtmlMenu({
+        ...htmlMenu,
+        selected: (htmlMenu.selected + direction + htmlSuggestions.length) % htmlSuggestions.length
+      })
+      return
+    }
 
     const raw = value.slice(block.contentStart, block.contentEnd)
     const selection = readEditorField(field)
     const start = block.contentStart + sourceOffset(raw, selection.start)
     const end = block.contentStart + sourceOffset(raw, selection.end)
+
+    if (
+      event.key === '>' &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      start === end &&
+      (block.kind === 'text' || block.kind === 'code')
+    ) {
+      const closing = findAutoCloseTag(value.slice(block.contentStart, start))
+      if (closing) {
+        event.preventDefault()
+        setHtmlMenu(null)
+        commit(value.slice(0, start) + '>' + closing + value.slice(end), start + 1)
+        return
+      }
+    }
 
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !isSourceField(field)) {
       const key = event.key.toLowerCase()
@@ -516,14 +625,18 @@ export function MdxBlockEditor({
           onBlur: () => {
             activeBlock.current = null
             setMenu(null)
+            setHtmlMenu(null)
           },
           onSelect: (event: React.SyntheticEvent<EditorField>) => {
             if (menu && activeBlock.current) refreshMenu(event.currentTarget, block, value)
+            if (htmlMenu && activeBlock.current) refreshHtmlMenu(event.currentTarget, block, value)
             showFormatting(event.currentTarget, block)
           },
           onKeyDown: (event: KeyboardEvent<EditorField>) => handleKey(event, block, index),
-          onCompositionEnd: (event: React.CompositionEvent<EditorField>) =>
+          onCompositionEnd: (event: React.CompositionEvent<EditorField>) => {
             refreshMenu(event.currentTarget, block, value)
+            refreshHtmlMenu(event.currentTarget, block, value)
+          }
         }
         const content =
           block.kind === 'code' || raw.includes('\n') ? (
@@ -631,6 +744,30 @@ export function MdxBlockEditor({
           position={menu.position}
           onChoose={choose}
         />
+      )}
+      {htmlMenu && !menu && (
+        <div className="vault-slash-menu" style={htmlMenu.position}>
+          <div id={`${id}-html`} role="listbox" aria-label="HTML tag suggestions">
+            {htmlSuggestions.map((tag, index) => (
+              <button
+                key={tag}
+                id={`${id}-html-${tag}`}
+                type="button"
+                role="option"
+                aria-selected={index === htmlMenu.selected}
+                tabIndex={-1}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => chooseHtmlTag(tag)}
+              >
+                <Code size={15} aria-hidden="true" />
+                <span>{`<${tag}>`}</span>
+                <kbd aria-hidden="true">
+                  {VOID_HTML_TAGS.has(tag) ? `<${tag} />` : `</${tag}>`}
+                </kbd>
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {formatting && (
         <InlineToolbar

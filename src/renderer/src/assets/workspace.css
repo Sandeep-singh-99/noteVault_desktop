@@ -549,19 +549,57 @@ input:focus-visible + .vault-folder-swatch {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 23px 16px 16px 19px;
+  padding: 20px 14px 10px 16px;
 }
 .vault-list-header h1 {
   color: var(--ink);
-  font-size: 25px;
+  font-size: 22px;
   font-weight: 650;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.045em;
   line-height: 1.18;
 }
-.vault-list-header p {
-  margin-top: 5px;
+.vault-list-count {
+  display: inline-flex;
+  min-width: 22px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
   color: var(--muted-ink);
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.vault-list-filters {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 14px 10px 16px;
+}
+.vault-list-filter-chip {
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-ink);
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.vault-list-filter-chip:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.vault-list-filter-chip[aria-selected='true'] {
+  border-color: var(--selection-line);
+  background: var(--selection);
+  color: var(--accent-ink);
+  font-weight: 650;
 }
 .vault-sort {
   border: 1px solid var(--rule);
@@ -570,57 +608,82 @@ input:focus-visible + .vault-folder-swatch {
 .vault-note-list {
   min-height: 0;
   overflow: auto;
-  padding: 0 10px 14px;
+  padding: 2px 10px 16px;
 }
 .vault-note-row {
   position: relative;
   display: flex;
   width: 100%;
-  min-height: 72px;
   align-items: flex-start;
-  gap: 9px;
-  padding: 9px 8px;
+  gap: 10px;
+  padding: 10px 10px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 10px;
   text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 .vault-note-list li + li .vault-note-row {
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .vault-note-row:hover {
-  background: var(--hover);
+  border-color: var(--rule);
+  background: var(--paper);
 }
 .vault-note-row[aria-current='true'] {
   border-color: var(--selection-line);
   background: var(--selection);
+  box-shadow: inset 3px 0 0 var(--accent-ink);
 }
 .vault-note-icon {
   display: grid;
-  width: 30px;
+  width: 32px;
   height: 32px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--hover);
   color: var(--muted-ink);
 }
-.vault-note-icon[data-folder='personal'] {
-  background: var(--icon-personal);
-  color: var(--icon-personal-ink);
+.vault-note-icon[data-ext='xlsx'],
+.vault-note-icon[data-ext='csv'] {
+  background: #dcfce7;
+  color: #15803d;
 }
-.vault-note-icon[data-folder='work'] {
-  background: var(--icon-work);
-  color: var(--icon-work-ink);
+.vault-note-icon[data-ext='docx'] {
+  background: #dbeafe;
+  color: #1d4ed8;
 }
-.vault-note-icon[data-folder='ideas'] {
-  background: var(--icon-ideas);
-  color: var(--icon-ideas-ink);
+.vault-note-icon[data-ext='pptx'] {
+  background: #ffedd5;
+  color: #c2410c;
+}
+.vault-note-icon[data-ext='excalidraw'] {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+.vault-note-icon[data-ext='json'],
+.vault-note-icon[data-ext='yaml'],
+.vault-note-icon[data-ext='yml'] {
+  background: #fef3c7;
+  color: #b45309;
+}
+.vault-note-icon[data-ext='sql'] {
+  background: #cffafe;
+  color: #0e7490;
 }
 .vault-note-summary {
   display: grid;
   min-width: 0;
   flex: 1;
   gap: 3px;
+}
+.vault-note-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
 }
 .vault-note-title,
 .vault-note-preview {
@@ -634,24 +697,70 @@ input:focus-visible + .vault-folder-swatch {
   font-weight: 650;
   letter-spacing: -0.012em;
 }
-.vault-note-preview,
-.vault-note-summary time {
+.vault-note-preview {
   color: var(--muted-ink);
-  font-size: 11px;
-  line-height: 1.25;
+  font-size: 11.5px;
+  line-height: 1.3;
 }
-.vault-note-summary time {
+.vault-note-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 2px;
+  color: var(--muted-ink);
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+.vault-note-ext {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--muted-ink);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+}
+.vault-note-ext[data-ext='xlsx'],
+.vault-note-ext[data-ext='csv'] {
+  background: #dcfce7;
+  color: #15803d;
+}
+.vault-note-ext[data-ext='docx'] {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.vault-note-ext[data-ext='pptx'] {
+  background: #ffedd5;
+  color: #c2410c;
+}
+.vault-note-ext[data-ext='excalidraw'] {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+.vault-note-ext[data-ext='json'],
+.vault-note-ext[data-ext='yaml'],
+.vault-note-ext[data-ext='yml'] {
+  background: #fef3c7;
+  color: #b45309;
+}
+.vault-note-ext[data-ext='sql'] {
+  background: #cffafe;
+  color: #0e7490;
+}
+.vault-note-folder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vault-note-meta time {
+  margin-left: auto;
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 .vault-favorite {
   flex: none;
   color: var(--gold-ink);
   fill: currentColor;
-}
-.vault-note-row > .vault-favorite {
-  position: absolute;
-  right: 9px;
-  bottom: 10px;
 }
 .vault-list-empty {
   padding: 21px 8px;

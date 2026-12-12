@@ -83,7 +83,11 @@ import {
   type View
 } from './notes'
 
-const dateShort = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+const dateShort = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric'
+})
 const dateLong = new Intl.DateTimeFormat(undefined, {
   month: 'long',
   day: 'numeric',
@@ -92,6 +96,18 @@ const dateLong = new Intl.DateTimeFormat(undefined, {
 const shortcut = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 const noteName = (note: Note): string => note.title.trim() || 'Untitled note'
 const folderColorNames = Object.keys(folderColors) as FolderColor[]
+
+function renderNoteTypeIcon(fileName?: string): JSX.Element {
+  const lower = fileName?.toLowerCase() ?? ''
+  if (lower.endsWith('.pptx')) return <Presentation size={15} aria-hidden="true" />
+  if (lower.endsWith('.xlsx')) return <FileSpreadsheet size={15} aria-hidden="true" />
+  if (lower.endsWith('.excalidraw')) return <PenTool size={15} aria-hidden="true" />
+  if (lower.endsWith('.json')) return <FileJson size={15} aria-hidden="true" />
+  if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return <FileCode2 size={15} aria-hidden="true" />
+  if (lower.endsWith('.sql')) return <Database size={15} aria-hidden="true" />
+  if (lower.endsWith('.csv')) return <TableProperties size={15} aria-hidden="true" />
+  return <FileText size={15} aria-hidden="true" />
+}
 
 const NEW_FILE_TYPES: Array<{
   ext: NoteFileExt
@@ -174,6 +190,7 @@ export default function Dashboard(): JSX.Element {
   const [view, setView] = useState<View>('all')
   const [selectedId, setSelectedId] = useState<string>()
   const [query, setQuery] = useState('')
+  const [typeFilter, setTypeFilter] = useState<'all' | 'notes' | 'office' | 'draw' | 'data'>('all')
   const [sort, setSort] = useState<'updated' | 'title'>('updated')
   const [editorOpen, setEditorOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -200,6 +217,20 @@ export default function Dashboard(): JSX.Element {
   const term = query.trim().toLowerCase()
   const visibleNotes = notes
     .filter((note) => inView(note, view))
+    .filter((note) => {
+      if (typeFilter === 'all') return true
+      const lower = note.fileName?.toLowerCase() ?? ''
+      if (typeFilter === 'notes') return !lower || lower.endsWith('.md') || lower.endsWith('.mdx')
+      if (typeFilter === 'office') return lower.endsWith('.docx') || lower.endsWith('.pptx') || lower.endsWith('.xlsx')
+      if (typeFilter === 'draw') return lower.endsWith('.excalidraw')
+      return (
+        lower.endsWith('.json') ||
+        lower.endsWith('.yaml') ||
+        lower.endsWith('.yml') ||
+        lower.endsWith('.sql') ||
+        lower.endsWith('.csv')
+      )
+    })
     .filter((note) =>
       `${noteName(note)} ${note.body} ${note.tags.join(' ')}`.toLowerCase().includes(term)
     )
@@ -934,12 +965,14 @@ export default function Dashboard(): JSX.Element {
             <section className="vault-list" aria-label="Notes list" hidden={isFolderView}>
               <div className="vault-list-header">
                 <div>
-                  <h1>{sectionName}</h1>
-                  {!isFolderView && (
-                    <p aria-live="polite">
-                      {visibleNotes.length} {visibleNotes.length === 1 ? 'note' : 'notes'}
-                    </p>
-                  )}
+                  <div className="flex items-center gap-2">
+                    <h1>{sectionName}</h1>
+                    {!isFolderView && (
+                      <span className="vault-list-count" aria-live="polite">
+                        {visibleNotes.length}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {view !== 'recent' && (
                   <DropdownMenu>
@@ -948,7 +981,7 @@ export default function Dashboard(): JSX.Element {
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          className="vault-tool vault-sort"
+                          className="vault-tool vault-sort cursor-pointer"
                           aria-label="Sort notes"
                           title="Sort notes"
                         />
@@ -967,36 +1000,74 @@ export default function Dashboard(): JSX.Element {
                   </DropdownMenu>
                 )}
               </div>
-              <ul className="vault-note-list">
-                {visibleNotes.map((note) => (
-                  <li key={note.id}>
+              {!isFolderView && (
+                <div className="vault-list-filters" role="tablist" aria-label="Filter by file type">
+                  {(
+                    [
+                      ['all', 'All'],
+                      ['notes', 'Notes'],
+                      ['office', 'Docs'],
+                      ['draw', 'Draw'],
+                      ['data', 'Data']
+                    ] as const
+                  ).map(([id, label]) => (
                     <button
+                      key={id}
                       type="button"
-                      className="vault-note-row"
-                      aria-current={selected?.id === note.id ? 'true' : undefined}
-                      onClick={() => {
-                        setSelectedId(note.id)
-                        setEditorOpen(true)
-                      }}
+                      role="tab"
+                      aria-selected={typeFilter === id}
+                      onClick={() => setTypeFilter(id)}
+                      className="vault-list-filter-chip"
                     >
-                      <span className="vault-note-icon" data-folder={note.folder ?? undefined}>
-                        <FileText size={15} />
-                      </span>
-                      <span className="vault-note-summary">
-                        <span className="vault-note-title">{noteName(note)}</span>
-                        <span className="vault-note-preview">
-                          {note.body.trim() || 'Empty note'}
-                        </span>
-                        <time dateTime={new Date(note.updatedAt).toISOString()}>
-                          {dateShort.format(note.updatedAt)}
-                        </time>
-                      </span>
-                      {note.favorite && (
-                        <Star className="vault-favorite" size={12} aria-label="Favorite" />
-                      )}
+                      {label}
                     </button>
-                  </li>
-                ))}
+                  ))}
+                </div>
+              )}
+              <ul className="vault-note-list">
+                {visibleNotes.map((note) => {
+                  const extLabel = note.fileName?.includes('.')
+                    ? `.${note.fileName.split('.').pop()?.toLowerCase()}`
+                    : '.md'
+                  const extKey = extLabel.slice(1)
+                  return (
+                    <li key={note.id}>
+                      <button
+                        type="button"
+                        className="vault-note-row"
+                        aria-current={selected?.id === note.id ? 'true' : undefined}
+                        onClick={() => {
+                          setSelectedId(note.id)
+                          setEditorOpen(true)
+                        }}
+                      >
+                        <span
+                          className="vault-note-icon"
+                          data-folder={note.folder ?? undefined}
+                          data-ext={extKey}
+                        >
+                          {renderNoteTypeIcon(note.fileName)}
+                        </span>
+                        <span className="vault-note-summary">
+                          <span className="vault-note-top">
+                            <span className="vault-note-title">{noteName(note)}</span>
+                            {note.favorite && (
+                              <Star className="vault-favorite" size={12} aria-label="Favorite" />
+                            )}
+                          </span>
+                          <span className="vault-note-meta">
+                            <span className="vault-note-ext" data-ext={extKey}>
+                              {extLabel}
+                            </span>
+                            <time dateTime={new Date(note.updatedAt).toISOString()}>
+                              {dateShort.format(note.updatedAt)}
+                            </time>
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
                 {!isFolderView && !visibleNotes.length && (
                   <li className="vault-list-empty">
                     {term ? 'No matching notes' : 'No notes in this view'}

@@ -628,7 +628,16 @@ export function PptxShapesLayer({
       setSelectedId(null)
     }
     const onKeyDown = (ev: KeyboardEvent): void => {
-      if (ev.key === 'Escape') setSelectedId(null)
+      if (ev.key === 'Escape') {
+        setSelectedId(null)
+      } else if ((ev.key === 'Delete' || ev.key === 'Backspace') && onChange && shapes) {
+        const tag = (ev.target as Element | null)?.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return
+        ev.preventDefault()
+        const next = shapes.filter((s) => s.id !== selectedId)
+        onChange(next.length > 0 ? next : undefined)
+        setSelectedId(null)
+      }
     }
     document.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)

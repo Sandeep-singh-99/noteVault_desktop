@@ -572,58 +572,72 @@ export function PptxRibbon({
               Two Columns
             </Button>
 
-            {activeSlide?.layout === 'image' && activeSlide.imageUrl && (
+            {activeSlide?.layout === 'image' && (
               <>
                 <span
                   className="vault-pptx-ribbon-sep"
                   role="separator"
                   aria-orientation="vertical"
                 />
+                {activeSlide.imageUrl && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      aria-pressed={activeSlide.imageSizing === 'cover'}
+                      onClick={() =>
+                        onUpdateSlide({
+                          imageSizing: activeSlide.imageSizing === 'cover' ? 'contain' : 'cover'
+                        })
+                      }
+                    >
+                      {activeSlide.imageSizing === 'cover' ? 'Cover' : 'Contain'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      aria-pressed={Boolean(activeSlide.imageRounding)}
+                      onClick={() => onUpdateSlide({ imageRounding: !activeSlide.imageRounding })}
+                    >
+                      Round
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      title="Flip horizontal"
+                      aria-label="Flip image horizontally"
+                      aria-pressed={Boolean(activeSlide.imageFlipH)}
+                      onClick={() => onUpdateSlide({ imageFlipH: !activeSlide.imageFlipH })}
+                    >
+                      <FlipHorizontal2 size={13} />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      title="Flip vertical"
+                      aria-label="Flip image vertically"
+                      aria-pressed={Boolean(activeSlide.imageFlipV)}
+                      onClick={() => onUpdateSlide({ imageFlipV: !activeSlide.imageFlipV })}
+                    >
+                      <FlipVertical2 size={13} />
+                    </Button>
+                  </>
+                )}
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 px-2 text-xs"
-                  aria-pressed={activeSlide.imageSizing === 'cover'}
-                  onClick={() =>
-                    onUpdateSlide({
-                      imageSizing: activeSlide.imageSizing === 'cover' ? 'contain' : 'cover'
-                    })
-                  }
+                  className="h-7 gap-1 px-2 text-xs text-destructive"
+                  onClick={() => onUpdateSlide({ imageUrl: undefined, layout: 'content' })}
                 >
-                  {activeSlide.imageSizing === 'cover' ? 'Cover' : 'Contain'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  aria-pressed={Boolean(activeSlide.imageRounding)}
-                  onClick={() => onUpdateSlide({ imageRounding: !activeSlide.imageRounding })}
-                >
-                  Round
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Flip horizontal"
-                  aria-label="Flip image horizontally"
-                  aria-pressed={Boolean(activeSlide.imageFlipH)}
-                  onClick={() => onUpdateSlide({ imageFlipH: !activeSlide.imageFlipH })}
-                >
-                  <FlipHorizontal2 size={13} />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Flip vertical"
-                  aria-label="Flip image vertically"
-                  aria-pressed={Boolean(activeSlide.imageFlipV)}
-                  onClick={() => onUpdateSlide({ imageFlipV: !activeSlide.imageFlipV })}
-                >
-                  <FlipVertical2 size={13} />
+                  <Trash2 size={12} aria-hidden="true" />
+                  Remove Image
                 </Button>
               </>
             )}
@@ -670,6 +684,81 @@ export function PptxRibbon({
                   onClick={() => onTableAction('remove-col')}
                 >
                   - Col
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 px-2 text-xs text-destructive"
+                  onClick={() => onUpdateSlide({ tableData: undefined, layout: 'content' })}
+                >
+                  <Trash2 size={12} aria-hidden="true" />
+                  Remove Table
+                </Button>
+              </>
+            )}
+
+            {activeSlide?.layout === 'chart' && (
+              <>
+                <span
+                  className="vault-pptx-ribbon-sep"
+                  role="separator"
+                  aria-orientation="vertical"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 px-2 text-xs text-destructive"
+                  onClick={() => onUpdateSlide({ chart: undefined, layout: 'content' })}
+                >
+                  <Trash2 size={12} aria-hidden="true" />
+                  Remove Chart
+                </Button>
+              </>
+            )}
+
+            {activeSlide?.layout === 'media' && (
+              <>
+                <span
+                  className="vault-pptx-ribbon-sep"
+                  role="separator"
+                  aria-orientation="vertical"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 px-2 text-xs text-destructive"
+                  onClick={() => onUpdateSlide({ media: undefined, layout: 'content' })}
+                >
+                  <Trash2 size={12} aria-hidden="true" />
+                  Remove Media
+                </Button>
+              </>
+            )}
+
+            {(activeSlide?.shapes?.length ?? 0) > 0 && (
+              <>
+                <span
+                  className="vault-pptx-ribbon-sep"
+                  role="separator"
+                  aria-orientation="vertical"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1 px-2 text-xs text-destructive"
+                  onClick={() =>
+                    onUpdateSlide({
+                      shapes: undefined,
+                      layout: activeSlide?.layout === 'shapes' ? 'content' : activeSlide?.layout
+                    })
+                  }
+                >
+                  <Trash2 size={12} aria-hidden="true" />
+                  Clear Shapes
                 </Button>
               </>
             )}

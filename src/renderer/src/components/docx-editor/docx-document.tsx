@@ -15,6 +15,9 @@ import TaskList from '@tiptap/extension-task-list'
 import TextAlign from '@tiptap/extension-text-align'
 import { TextStyle } from '@tiptap/extension-text-style'
 import Underline from '@tiptap/extension-underline'
+import { Extension } from '@tiptap/core'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import {
@@ -75,13 +78,27 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { HintTooltip } from '@/components/ui/tooltip'
 
+export type DocxPaperSize = 'A4' | 'A3' | 'A5' | 'B5' | 'Letter' | 'Legal' | 'Executive' | 'Tabloid'
+
 export interface DocxPageSetup {
   orientation?: 'portrait' | 'landscape'
-  paperSize?: 'A4' | 'Letter'
+  paperSize?: DocxPaperSize
   headerText?: string
   footerText?: string
   showPageNumbers?: boolean
 }
+
+const PAPER_DIMENSIONS: Record<DocxPaperSize, { label: string; w: number; h: number }> = {
+  A4: { label: 'A4 (210 × 297 mm)', w: 794, h: 1123 },
+  A3: { label: 'A3 (297 × 420 mm)', w: 1123, h: 1587 },
+  A5: { label: 'A5 (148 × 210 mm)', w: 559, h: 794 },
+  B5: { label: 'B5 (176 × 250 mm)', w: 665, h: 945 },
+  Letter: { label: 'Letter (8.5 × 11 in)', w: 816, h: 1056 },
+  Legal: { label: 'Legal (8.5 × 14 in)', w: 816, h: 1344 },
+  Executive: { label: 'Executive (7.25 × 10.5 in)', w: 696, h: 1008 },
+  Tabloid: { label: 'Tabloid (11 × 17 in)', w: 1056, h: 1632 }
+}
+const PAPER_SIZE_KEYS = Object.keys(PAPER_DIMENSIONS) as DocxPaperSize[]
 
 interface DocxDocumentProps {
   noteId: string
@@ -115,6 +132,88 @@ function parseDocxPayload(raw: string): { html: string; pageSetup: DocxPageSetup
   return { html: trimmed, pageSetup: {} }
 }
 
+const PAGE_BREAK_PLUGIN_KEY = new PluginKey<DecorationSet>('docxPageBreaks')
+
+interface BreakSpec {
+  pos: number
+  height: number
+  gapOffset: number
+  pageNum: number
+  totalPages: number
+  headerText?: string
+  footerText?: string
+  showPageNumbers?: boolean
+}
+
+function createBreakWidget(spec: BreakSpec): HTMLElement {
+  const wrap = document.createElement('div')
+  wrap.className = 'vault-docx-break-spacer'
+  wrap.contentEditable = 'false'
+  wrap.style.height = `${spec.height}px`
+
+  const footerTop = Math.max(8, spec.gapOffset - 30)
+  if (spec.footerText?.trim() || spec.showPageNumbers) {
+    const footer = document.createElement('div')
+    footer.className = 'vault-docx-break-footer'
+    footer.style.top = `${footerTop}px`
+    const parts: string[] = []
+    if (spec.footerText?.trim()) parts.push(spec.footerText.trim())
+    if (spec.showPageNumbers) parts.push(`Page ${spec.pageNum} of ${spec.totalPages}`)
+    footer.textContent = parts.join(' · ')
+    wrap.appendChild(footer)
+  }
+
+  const band = document.createElement('div')
+  band.className = 'vault-docx-page-break'
+  band.style.top = `${spec.gapOffset}px`
+  wrap.appendChild(band)
+
+  if (spec.headerText?.trim()) {
+    const header = document.createElement('div')
+    header.className = 'vault-docx-break-header'
+    header.style.top = `${spec.gapOffset + 24 + 18}px`
+    header.textContent = spec.headerText.trim()
+    wrap.appendChild(header)
+  }
+
+  return wrap
+}
+
+const PageBreakExtension = Extension.create({
+  name: 'docxPageBreaks',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: PAGE_BREAK_PLUGIN_KEY,
+        state: {
+          init: () => DecorationSet.empty,
+          apply(tr, old) {
+            const nextSpecs = tr.getMeta(PAGE_BREAK_PLUGIN_KEY) as BreakSpec[] | undefined
+            if (nextSpecs) {
+              return DecorationSet.create(
+                tr.doc,
+                nextSpecs.map((spec) =>
+                  Decoration.widget(spec.pos, () => createBreakWidget(spec), {
+                    side: -1,
+                    ignoreSelection: true,
+                    key: `brk-${spec.pageNum}-${spec.pos}-${spec.height}`
+                  })
+                )
+              )
+            }
+            return tr.docChanged ? old.map(tr.mapping, tr.doc) : old
+          }
+        },
+        props: {
+          decorations(state) {
+            return PAGE_BREAK_PLUGIN_KEY.getState(state) ?? DecorationSet.empty
+          }
+        }
+      })
+    ]
+  }
+})
+
 export function DocxDocument({
   noteId,
   fileName,
@@ -132,13 +231,21 @@ export function DocxDocument({
   const [imageUrlOpen, setImageUrlOpen] = useState(false)
   const [imageUrlInput, setImageUrlInput] = useState('')
   const [zoomScale, setZoomScale] = useState(100)
+  const [pageCount, setPageCount] = useState(1)
   const [headings, setHeadings] = useState<Array<{ level: number; text: string; pos: number }>>([])
   const containerRef = useRef<HTMLElement>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
+  const proseWrapRef = useRef<HTMLDivElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const lastSerializedRef = useRef<string>(value)
 
   const initialPayload = useMemo(() => parseDocxPayload(value), [noteId])
   const [pageSetup, setPageSetup] = useState<DocxPageSetup>(initialPayload.pageSetup)
+  const paperKey: DocxPaperSize =
+    pageSetup.paperSize && pageSetup.paperSize in PAPER_DIMENSIONS ? pageSetup.paperSize : 'A4'
+  const baseDims = PAPER_DIMENSIONS[paperKey]
+  const pageW = pageSetup.orientation === 'landscape' ? baseDims.h : baseDims.w
+  const pageH = pageSetup.orientation === 'landscape' ? baseDims.w : baseDims.h
 
   const serializeDoc = (html: string, ps: DocxPageSetup) =>
     JSON.stringify({ version: 1, html, pageSetup: ps })
@@ -162,7 +269,8 @@ export function DocxDocument({
       Link.configure({ openOnClick: false }),
       Image,
       TaskList,
-      TaskItem.configure({ nested: true })
+      TaskItem.configure({ nested: true }),
+      PageBreakExtension
     ],
     content: initialPayload.html,
     onUpdate: ({ editor: ed }) => {
@@ -186,6 +294,168 @@ export function DocxDocument({
       }
     }
   })
+
+  const PAGE_PAD_Y = 64
+  const PAGE_GAP = 24
+  const pageStride = pageH + PAGE_GAP
+  const footerReserve = pageSetup.footerText?.trim() || pageSetup.showPageNumbers ? 32 : 0
+  const headerReserve = pageSetup.headerText?.trim() ? 28 : 0
+
+  useEffect(() => {
+    const pageEl = pageRef.current
+    const host = proseWrapRef.current
+    if (!pageEl || !host || !editor) return
+
+    let rafId = 0
+    const paginate = (): void => {
+      cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => {
+        const tiptapEl = host.querySelector('.tiptap') as HTMLElement | null
+        if (!tiptapEl || editor.isDestroyed) return
+
+        const scale = zoomScale / 100
+        const pageTop = pageEl.getBoundingClientRect().top
+
+        // Single-pass layout read across all top-level blocks, skipping existing break widgets
+        const rawBlocks: Array<{ el: HTMLElement; top: number; height: number }> = []
+        let activeBreakOffset = 0
+        for (const node of Array.from(tiptapEl.children) as HTMLElement[]) {
+          if (node.classList.contains('vault-docx-break-spacer')) {
+            activeBreakOffset += node.offsetHeight
+            continue
+          }
+          const rect = node.getBoundingClientRect()
+          rawBlocks.push({
+            el: node,
+            top: (rect.top - pageTop) / scale - activeBreakOffset,
+            height: rect.height / scale
+          })
+        }
+
+        const maxBlockH = pageH - PAGE_PAD_Y * 2 - footerReserve - headerReserve
+        const rawBreaks: Array<Omit<BreakSpec, 'totalPages'>> = []
+        let pushedOffset = 0
+        let currentPage = 0
+
+        const findTextLineBreak = (
+          blockEl: HTMLElement,
+          usableBottom: number
+        ): { pos: number; lineTop: number } | null => {
+          const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT)
+          let textNode = walker.nextNode() as Text | null
+          while (textNode) {
+            const len = textNode.textContent?.length ?? 0
+            if (len > 0) {
+              const range = document.createRange()
+              range.selectNodeContents(textNode)
+              const rects = range.getClientRects()
+              const lastRect = rects[rects.length - 1]
+              if (
+                lastRect &&
+                (lastRect.bottom - pageTop) / scale - activeBreakOffset + pushedOffset > usableBottom
+              ) {
+                // Binary search character index where line crosses usableBottom
+                let lo = 0
+                let hi = len
+                while (lo < hi) {
+                  const mid = (lo + hi) >> 1
+                  range.setStart(textNode, mid)
+                  range.setEnd(textNode, Math.min(len, mid + 1))
+                  const r = range.getBoundingClientRect()
+                  const lineBottom = (r.bottom - pageTop) / scale - activeBreakOffset + pushedOffset
+                  if (lineBottom > usableBottom) hi = mid
+                  else lo = mid + 1
+                }
+                if (lo > 0) {
+                  range.setStart(textNode, lo)
+                  range.setEnd(textNode, Math.min(len, lo + 1))
+                  const lineRect = range.getBoundingClientRect()
+                  const docPos = editor.view.posAtDOM(textNode, lo)
+                  return {
+                    pos: docPos,
+                    lineTop: (lineRect.top - pageTop) / scale - activeBreakOffset + pushedOffset
+                  }
+                }
+              }
+            }
+            textNode = walker.nextNode() as Text | null
+          }
+          return null
+        }
+
+        for (const block of rawBlocks) {
+          const top = block.top + pushedOffset
+          const height = block.height
+          const p = Math.max(currentPage, Math.floor(top / pageStride))
+          const usableBottom = p * pageStride + pageH - PAGE_PAD_Y - footerReserve
+
+          if (top + height <= usableBottom) continue
+
+          if (height <= maxBlockH) {
+            const nextStart = (p + 1) * pageStride + PAGE_PAD_Y + headerReserve
+            const push = Math.ceil(nextStart - top)
+            if (push > 0) {
+              const docPos = Math.max(0, editor.view.posAtDOM(block.el, 0) - 1)
+              rawBreaks.push({
+                pos: docPos,
+                height: push,
+                gapOffset: Math.max(0, p * pageStride + pageH - top),
+                pageNum: p + 1,
+                headerText: pageSetup.headerText,
+                footerText: pageSetup.footerText,
+                showPageNumbers: pageSetup.showPageNumbers
+              })
+              pushedOffset += push
+              currentPage = p + 1
+            }
+          } else {
+            // Tall paragraph/block: split at the first text line crossing usableBottom
+            const lineHit = findTextLineBreak(block.el, usableBottom)
+            if (lineHit) {
+              const nextStart = (p + 1) * pageStride + PAGE_PAD_Y + headerReserve
+              const push = Math.ceil(nextStart - lineHit.lineTop)
+              if (push > 0) {
+                rawBreaks.push({
+                  pos: lineHit.pos,
+                  height: push,
+                  gapOffset: Math.max(0, p * pageStride + pageH - lineHit.lineTop),
+                  pageNum: p + 1,
+                  headerText: pageSetup.headerText,
+                  footerText: pageSetup.footerText,
+                  showPageNumbers: pageSetup.showPageNumbers
+                })
+                pushedOffset += push
+                currentPage = p + 1
+              }
+            }
+          }
+        }
+
+        const lastBlock = rawBlocks[rawBlocks.length - 1]
+        const lastBottom = lastBlock ? lastBlock.top + lastBlock.height + pushedOffset : PAGE_PAD_Y
+        const nextCount = Math.max(1, Math.ceil((lastBottom + PAGE_PAD_Y + footerReserve) / pageStride))
+        const specs: BreakSpec[] = rawBreaks.map((b) => ({ ...b, totalPages: nextCount }))
+
+        const currentDecos = PAGE_BREAK_PLUGIN_KEY.getState(editor.state)
+        const currentCount = currentDecos?.find().length ?? 0
+        if (specs.length > 0 || currentCount > 0) {
+          editor.view.dispatch(editor.state.tr.setMeta(PAGE_BREAK_PLUGIN_KEY, specs))
+        }
+        setPageCount((prev) => (prev === nextCount ? prev : nextCount))
+      })
+    }
+
+    paginate()
+    const observer = new ResizeObserver(paginate)
+    observer.observe(host)
+    editor.on('update', paginate)
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      observer.disconnect()
+      editor.off('update', paginate)
+    }
+  }, [editor, pageH, pageStride, zoomScale, noteId, footerReserve, headerReserve, pageSetup.headerText, pageSetup.footerText, pageSetup.showPageNumbers])
 
   useEffect(() => {
     if (!editor) return
@@ -885,23 +1155,28 @@ export function DocxDocument({
 
         <div className="vault-docx-page-wrap flex-1">
           <div
+            ref={pageRef}
             className="vault-docx-page"
             style={{
-              maxWidth: pageSetup.orientation === 'landscape' ? '1056px' : '816px',
+              width: `${pageW}px`,
+              maxWidth: `${pageW}px`,
+              minHeight: `${pageCount * pageH + (pageCount - 1) * PAGE_GAP}px`,
               zoom: zoomScale !== 100 ? `${zoomScale}%` : undefined
             }}
           >
             {pageSetup.headerText?.trim() && (
-              <div className="mb-4 border-b border-border/60 pb-1 text-right text-xs text-muted-foreground">
+              <div className="mb-6 shrink-0 border-b border-border/60 pb-1.5 text-right text-xs text-muted-foreground">
                 {pageSetup.headerText}
               </div>
             )}
-            <EditorContent editor={editor} className="vault-docx-prose" />
+            <div ref={proseWrapRef} className="min-h-0 flex-1">
+              <EditorContent editor={editor} className="vault-docx-prose" />
+            </div>
             {(pageSetup.footerText?.trim() || pageSetup.showPageNumbers) && (
-              <div className="mt-6 border-t border-border/60 pt-2 text-center text-xs text-muted-foreground">
+              <div className="mt-auto shrink-0 border-t border-border/60 pt-2.5 text-center text-xs text-muted-foreground">
                 {pageSetup.footerText?.trim()}
                 {pageSetup.footerText?.trim() && pageSetup.showPageNumbers ? ' · ' : ''}
-                {pageSetup.showPageNumbers ? 'Page 1' : ''}
+                {pageSetup.showPageNumbers ? `Page ${pageCount} of ${pageCount}` : ''}
               </div>
             )}
           </div>
@@ -910,20 +1185,40 @@ export function DocxDocument({
 
       <div className="vault-xlsx-footer-bar text-xs text-muted-foreground">
         <span>
-          {wordCount} words · {charCount} characters · ~{readMins} min read
+          {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {wordCount} words · {charCount} characters · ~{readMins} min read
         </span>
-        <select
-          aria-label="Document zoom"
-          value={zoomScale}
-          onChange={(e) => setZoomScale(Number(e.target.value))}
-          className="h-6 rounded border border-border bg-transparent px-1 text-xs text-foreground"
-        >
-          {[75, 90, 100, 125, 150].map((z) => (
-            <option key={z} value={z}>
-              {z}%
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Paper size"
+            value={paperKey}
+            disabled={readOnly}
+            onChange={(e) =>
+              updatePageSetup({
+                ...pageSetup,
+                paperSize: e.target.value as DocxPaperSize
+              })
+            }
+            className="h-6 rounded border border-border bg-background px-1.5 text-xs text-foreground"
+          >
+            {PAPER_SIZE_KEYS.map((key) => (
+              <option key={key} value={key}>
+                {PAPER_DIMENSIONS[key].label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Document zoom"
+            value={zoomScale}
+            onChange={(e) => setZoomScale(Number(e.target.value))}
+            className="h-6 rounded border border-border bg-background px-1 text-xs text-foreground"
+          >
+            {[75, 90, 100, 125, 150].map((z) => (
+              <option key={z} value={z}>
+                {z}%
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <Dialog open={imageUrlOpen} onOpenChange={setImageUrlOpen}>
@@ -986,16 +1281,19 @@ export function DocxDocument({
               <Label className="text-xs">Paper Size</Label>
               <select
                 className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                value={pageSetup.paperSize ?? 'A4'}
+                value={paperKey}
                 onChange={(e) =>
                   updatePageSetup({
                     ...pageSetup,
-                    paperSize: e.target.value as 'A4' | 'Letter'
+                    paperSize: e.target.value as DocxPaperSize
                   })
                 }
               >
-                <option value="A4">A4</option>
-                <option value="Letter">Letter</option>
+                {PAPER_SIZE_KEYS.map((key) => (
+                  <option key={key} value={key}>
+                    {PAPER_DIMENSIONS[key].label}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="col-span-2 space-y-1">

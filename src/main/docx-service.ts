@@ -20,12 +20,25 @@ import {
 } from 'docx'
 import mammoth from 'mammoth'
 
+export type DocxPaperSize = 'A4' | 'A3' | 'A5' | 'B5' | 'Letter' | 'Legal' | 'Executive' | 'Tabloid'
+
 export interface DocxPageSetup {
   orientation?: 'portrait' | 'landscape'
-  paperSize?: 'A4' | 'Letter'
+  paperSize?: DocxPaperSize
   headerText?: string
   footerText?: string
   showPageNumbers?: boolean
+}
+
+const PAPER_TWIPS: Record<DocxPaperSize, [number, number]> = {
+  A4: [11906, 16838],
+  A3: [16838, 23811],
+  A5: [8391, 11906],
+  B5: [9978, 14173],
+  Letter: [12240, 15840],
+  Legal: [12240, 20160],
+  Executive: [10440, 15120],
+  Tabloid: [15840, 24480]
 }
 
 interface StoredDocxBody {
@@ -342,10 +355,9 @@ export async function buildDocxBuffer(rawBody: string, fallbackTitle = 'Document
   const html = await inlineRemoteImages(rawHtml)
   const children = htmlToDocxChildren(html)
 
-  const isA4 = (pageSetup?.paperSize ?? 'A4') === 'A4'
+  const paperKey = pageSetup?.paperSize && pageSetup.paperSize in PAPER_TWIPS ? pageSetup.paperSize : 'A4'
   const isLandscape = pageSetup?.orientation === 'landscape'
-  const pageW = isA4 ? 11906 : 12240
-  const pageH = isA4 ? 16838 : 15840
+  const [pageW, pageH] = PAPER_TWIPS[paperKey]
 
   const headerFooterRuns: TextRun[] = []
   if (pageSetup?.footerText?.trim()) {

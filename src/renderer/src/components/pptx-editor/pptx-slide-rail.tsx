@@ -1,11 +1,19 @@
-import { useState, type CSSProperties, type JSX } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { ArrowDown, ArrowUp, Copy, EyeOff, Trash2 } from 'lucide-react'
-import { slideLayoutLabels, slideThemes, type PptxSlide, type SlideTheme } from './pptx-deck'
+import {
+  defaultChartData,
+  defaultTableData,
+  slideLayoutLabels,
+  slideThemes,
+  type PptxSlide,
+  type SlideTheme
+} from './pptx-deck'
+import { PptxChartSvg, PptxMediaView, PptxShapesLayer } from './pptx-elements'
 
-function thumbStyle(theme: SlideTheme): CSSProperties {
+function thumbStyle(theme: SlideTheme, bgOverride?: string): CSSProperties {
   const palette = slideThemes[theme]
   return {
-    '--slide-bg': palette.bg,
+    '--slide-bg': bgOverride || palette.bg,
     '--slide-fg': palette.fg,
     '--slide-muted': palette.muted,
     '--slide-accent': palette.accent,
@@ -14,12 +22,183 @@ function thumbStyle(theme: SlideTheme): CSSProperties {
   } as CSSProperties
 }
 
+function SlideThumbCanvas({
+  slide,
+  index,
+  theme,
+  showNumbers,
+  footerText
+}: {
+  slide: PptxSlide
+  index: number
+  theme: SlideTheme
+  showNumbers?: boolean
+  footerText?: string
+}): JSX.Element {
+  const hostRef = useRef<HTMLSpanElement>(null)
+  const [scale, setScale] = useState(0.18)
+
+  useEffect(() => {
+    const el = hostRef.current
+    if (!el) return
+    const update = (): void => {
+      if (el.clientWidth > 0) setScale(el.clientWidth / 960)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const bodySizeClass =
+    slide.fontSize === 'sm'
+      ? 'vault-pptx-size-sm'
+      : slide.fontSize === 'lg'
+        ? 'vault-pptx-size-lg'
+        : 'vault-pptx-size-md'
+
+  const bodyTextStyle: CSSProperties = {
+    color: slide.textColor || undefined,
+    fontFamily: slide.fontFamily || undefined,
+    fontSize: slide.fontSizePt ? `${slide.fontSizePt}px` : undefined,
+    fontWeight: slide.bold ? 650 : undefined,
+    fontStyle: slide.italic ? 'italic' : undefined,
+    textDecoration: slide.underline ? 'underline' : undefined
+  }
+
+  return (
+    <span ref={hostRef} className="vault-pptx-thumb-stage-host" aria-hidden="true">
+      <span
+        className={`vault-pptx-thumb-canvas ${bodySizeClass}`}
+        style={{
+          ...thumbStyle(slide.theme ?? theme, slide.bgColor),
+          fontFamily: slide.fontFamily || undefined,
+          textAlign: slide.align ?? 'left',
+          transform: `scale(${scale})`
+        }}
+        data-layout={slide.layout}
+      >
+        {slide.layout === 'title' || slide.layout === 'section' ? (
+          <span
+            className="vault-pptx-title-layout"
+            style={{
+              alignItems:
+                slide.align === 'center'
+                  ? 'center'
+                  : slide.align === 'right'
+                    ? 'flex-end'
+                    : 'flex-start'
+            }}
+          >
+            <span className="vault-pptx-accent-bar" />
+            <span
+              className="vault-pptx-input-hero"
+              style={{ textAlign: slide.align ?? 'left' }}
+            >
+              {slide.title.trim() || 'Untitled Slide'}
+            </span>
+            {slide.subtitle?.trim() && (
+              <span
+                className="vault-pptx-input-subtitle"
+                style={{ textAlign: slide.align ?? 'left' }}
+              >
+                {slide.subtitle}
+              </span>
+            )}
+          </span>
+        ) : (
+          <span className="vault-pptx-content-layout">
+            <span
+              className="vault-pptx-input-heading"
+              style={{ textAlign: slide.align ?? 'left' }}
+            >
+              {slide.title.trim() || 'Untitled Slide'}
+            </span>
+            <span className="vault-pptx-divider" />
+            {slide.layout === 'two-column' ? (
+              <span className="vault-pptx-columns">
+                <span className="vault-pptx-col-pane">
+                  {slide.leftHeading?.trim() && (
+                    <span className="vault-pptx-col-heading">{slide.leftHeading}</span>
+                  )}
+                  <span className="vault-pptx-present-body" style={bodyTextStyle}>
+                    {slide.body}
+                  </span>
+                </span>
+                <span className="vault-pptx-col-pane">
+                  {slide.rightHeading?.trim() && (
+                    <span className="vault-pptx-col-heading">{slide.rightHeading}</span>
+                  )}
+                  <span className="vault-pptx-present-body" style={bodyTextStyle}>
+                    {slide.rightBody}
+                  </span>
+                </span>
+              </span>
+            ) : slide.layout === 'image' ? (
+              <span className="vault-pptx-columns">
+                <span className="vault-pptx-present-body" style={bodyTextStyle}>
+                  {slide.body}
+                </span>
+                {slide.imageUrl && (
+                  <span className="vault-pptx-image-box">
+                    <img
+                      src={slide.imageUrl}
+                      alt=""
+                      style={{
+                        objectFit: slide.imageSizing ?? 'contain',
+                        borderRadius: slide.imageRounding ? '9999px' : undefined,
+                        transform:
+                          slide.imageFlipH || slide.imageFlipV
+                            ? `scale(${slide.imageFlipH ? -1 : 1}, ${slide.imageFlipV ? -1 : 1})`
+                            : undefined
+                      }}
+                    />
+                  </span>
+                )}
+              </span>
+            ) : slide.layout === 'table' ? (
+              <span className="vault-pptx-table-wrap">
+                <table className="vault-pptx-table">
+                  <tbody>
+                    {(slide.tableData ?? defaultTableData()).map((row, rowIdx) => (
+                      <tr key={rowIdx}>
+                        {row.map((cell, colIdx) =>
+                          rowIdx === 0 ? <th key={colIdx}>{cell}</th> : <td key={colIdx}>{cell}</td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </span>
+            ) : slide.layout === 'chart' ? (
+              <span className="vault-pptx-chart-stage">
+                <PptxChartSvg chart={slide.chart ?? defaultChartData()} />
+              </span>
+            ) : slide.layout === 'media' ? (
+              <PptxMediaView media={slide.media} readOnly onChange={() => {}} />
+            ) : slide.layout === 'shapes' ? null : (
+              <span className="vault-pptx-present-body" style={bodyTextStyle}>
+                {slide.body}
+              </span>
+            )}
+          </span>
+        )}
+        <PptxShapesLayer shapes={slide.shapes} readOnly />
+        {footerText?.trim() && <span className="vault-pptx-slide-footer">{footerText.trim()}</span>}
+        {showNumbers && <span className="vault-pptx-slide-number">{index + 1}</span>}
+      </span>
+    </span>
+  )
+}
+
 interface PptxSlideRailProps {
   slides: PptxSlide[]
   theme: SlideTheme
   activeSlideId: string
   gridView: boolean
   readOnly?: boolean
+  showNumbers?: boolean
+  footerText?: string
   onSelectSlide: (slideId: string) => void
   onMoveSlide: (index: number, delta: -1 | 1) => void
   onReorderSlide: (fromIndex: number, toIndex: number) => void
@@ -33,6 +212,8 @@ export function PptxSlideRail({
   activeSlideId,
   gridView,
   readOnly,
+  showNumbers,
+  footerText,
   onSelectSlide,
   onMoveSlide,
   onReorderSlide,
@@ -41,7 +222,6 @@ export function PptxSlideRail({
 }: PptxSlideRailProps): JSX.Element {
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dropIndex, setDropIndex] = useState<number | null>(null)
-  const style = thumbStyle(theme)
 
   return (
     <div
@@ -136,25 +316,17 @@ export function PptxSlideRail({
             <button
               type="button"
               className="vault-pptx-thumb"
-              style={
-                slide.theme || slide.bgColor
-                  ? {
-                      ...thumbStyle(slide.theme ?? theme),
-                      ...(slide.bgColor ? ({ '--slide-bg': slide.bgColor } as CSSProperties) : {})
-                    }
-                  : style
-              }
+              aria-label={`Slide ${index + 1}: ${slide.title.trim() || 'Untitled Slide'}`}
               aria-current={isActive ? 'true' : undefined}
               onClick={() => onSelectSlide(slide.id)}
             >
-              <span className="vault-pptx-thumb-title">
-                {slide.title.trim() || 'Untitled Slide'}
-              </span>
-              <span className="vault-pptx-thumb-sub">
-                {slide.layout === 'title' || slide.layout === 'section'
-                  ? slide.subtitle || ''
-                  : slide.body || ''}
-              </span>
+              <SlideThumbCanvas
+                slide={slide}
+                index={index}
+                theme={theme}
+                showNumbers={showNumbers}
+                footerText={footerText}
+              />
             </button>
           </div>
         )

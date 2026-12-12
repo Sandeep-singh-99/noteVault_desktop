@@ -349,6 +349,8 @@ export function PptxDocument({
           activeSlideId={activeSlide?.id ?? ''}
           gridView={true}
           readOnly={readOnly}
+          showNumbers={showNumbers}
+          footerText={deck.footerText}
           onSelectSlide={(id) => {
             setActiveSlideId(id)
             setGridView(false)
@@ -366,6 +368,8 @@ export function PptxDocument({
             activeSlideId={activeSlide?.id ?? ''}
             gridView={false}
             readOnly={readOnly}
+            showNumbers={showNumbers}
+            footerText={deck.footerText}
             onSelectSlide={setActiveSlideId}
             onMoveSlide={moveSlide}
             onReorderSlide={reorderSlide}

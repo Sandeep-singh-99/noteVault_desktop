@@ -2336,20 +2336,40 @@ input:focus-visible + .vault-folder-swatch {
   font-weight: 650;
 }
 .vault-pptx-thumb {
-  display: flex;
+  position: relative;
+  display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
   overflow: hidden;
-  padding: 8px 10px;
+  padding: 0;
   border: 1px solid var(--slide-border);
   border-radius: 6px;
   background: var(--slide-bg);
   color: var(--slide-fg);
   text-align: left;
   cursor: pointer;
+}
+.vault-pptx-thumb-stage-host {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.vault-pptx-thumb-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 960px;
+  height: 540px;
+  flex-direction: column;
+  padding: 40px;
+  background: var(--slide-bg);
+  color: var(--slide-fg);
+  transform-origin: top left;
+  pointer-events: none;
 }
 .vault-pptx-thumb-title {
   overflow: hidden;

@@ -3718,3 +3718,498 @@ input:focus-visible + .vault-folder-swatch {
   color: var(--accent-ink);
   text-decoration: underline;
 }
+
+
+/* ==========================================================================
+   All Files Browser (Redesigned "All notes" view)
+   ========================================================================== */
+
+.vault-main[data-files-editor='true'] .vault-back {
+  display: inline-flex;
+  margin-right: 4px;
+}
+
+.vault-files-view {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  background: var(--desk);
+  color: var(--ink);
+}
+
+.vault-files-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(18px, 2.5vw, 28px) clamp(18px, 3vw, 32px) 14px;
+  background: var(--topbar);
+}
+
+.vault-files-title-group {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vault-files-title-group h1 {
+  color: var(--ink);
+  font-size: clamp(22px, 2.2vw, 26px);
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+
+.vault-files-count {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  padding-inline: 9px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--muted-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.vault-files-subtitle {
+  color: var(--muted-ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.vault-files-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vault-files-sort-btn {
+  border-color: var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.vault-files-layout-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.vault-files-layout-btn {
+  display: grid;
+  width: 28px;
+  height: 26px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted-ink);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.vault-files-layout-btn:hover {
+  color: var(--ink);
+}
+
+.vault-files-layout-btn[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--accent-ink);
+}
+
+.vault-files-layout-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.vault-files-new-btn {
+  background: var(--accent-ink);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.vault-files-new-btn:hover {
+  background: color-mix(in srgb, var(--accent-ink) 88%, #000000);
+}
+
+.vault-files-tabs-bar {
+  flex: none;
+  border-bottom: 1px solid var(--rule);
+  background: var(--topbar);
+  padding-inline: clamp(18px, 3vw, 32px);
+}
+
+.vault-files-tablist {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.vault-files-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.vault-files-tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 12px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-ink);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.vault-files-tab:hover {
+  color: var(--ink);
+}
+
+.vault-files-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.vault-files-tab[aria-selected='true'] {
+  color: var(--accent-ink);
+}
+
+.vault-files-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 8px 0;
+  border-block-end: 2.5px solid var(--accent-ink);
+  border-radius: 2px 2px 0 0;
+}
+
+.vault-files-tab-count {
+  display: inline-flex;
+  min-width: 20px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 5px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--muted-ink);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.vault-files-tab[aria-selected='true'] .vault-files-tab-count {
+  background: var(--selection);
+  color: var(--accent-ink);
+}
+
+.vault-files-body {
+  container-type: inline-size;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: clamp(16px, 2.5vw, 28px) clamp(18px, 3vw, 32px) 32px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--selection-line) transparent;
+}
+
+.vault-files-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+@container (max-width: 520px) {
+  .vault-files-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vault-file-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 14px;
+  padding: 15px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--paper);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.vault-file-card:has(.vault-file-card-trigger:hover) {
+  border-color: var(--selection-line);
+  box-shadow: 0 6px 18px rgb(45 40 48 / 6%);
+  transform: translateY(-1px);
+}
+
+.vault-file-card:has(.vault-file-card-trigger:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.vault-file-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vault-file-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.vault-file-card-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.vault-file-action-btn {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--muted-ink);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.vault-file-action-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.vault-file-action-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.vault-file-card-heading {
+  min-width: 0;
+  margin: 0;
+}
+
+.vault-file-card-trigger {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.vault-file-card-trigger:focus-visible {
+  outline: none;
+}
+
+.vault-file-card-trigger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.vault-file-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted-ink);
+  font-size: 11.5px;
+}
+
+.vault-file-card-footer time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.vault-file-folder-pill {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-ink);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.vault-file-folder-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--muted-ink);
+}
+
+/* List / Table view */
+.vault-files-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.vault-files-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.vault-files-table thead th {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--list);
+  color: var(--muted-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.vault-files-row {
+  transition: background-color 140ms ease;
+}
+
+.vault-files-row + .vault-files-row td {
+  border-top: 1px solid var(--rule);
+}
+
+.vault-files-row:hover {
+  background: var(--hover);
+}
+
+.vault-files-table td {
+  padding: 10px 14px;
+  vertical-align: middle;
+}
+
+.vault-files-row-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vault-files-row-trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.vault-files-row-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.vault-files-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-files-row-date {
+  color: var(--muted-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vault-files-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+/* Empty state */
+.vault-files-empty {
+  display: grid;
+  max-width: 400px;
+  margin: 48px auto;
+  padding: 32px 24px;
+  place-items: center;
+  gap: 10px;
+  border: 1px dashed var(--rule);
+  border-radius: 14px;
+  background: var(--paper);
+  text-align: center;
+}
+
+.vault-files-empty-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--selection);
+  color: var(--accent-ink);
+}
+
+.vault-files-empty h2 {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.vault-files-empty p {
+  margin-bottom: 6px;
+  color: var(--muted-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vault-file-card,
+  .vault-files-tab,
+  .vault-files-layout-btn,
+  .vault-file-action-btn,
+  .vault-files-row {
+    transition: none;
+  }
+
+  .vault-file-card:has(.vault-file-card-trigger:hover) {
+    transform: none;
+  }
+}

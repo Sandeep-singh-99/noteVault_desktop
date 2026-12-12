@@ -26,6 +26,7 @@ import {
   X
 } from 'lucide-react'
 import { AppSidebar } from '@/components/app-sidebar'
+import { AllFilesView, type FileSortMode, type FileTypeFilter } from '@/components/all-files-view'
 import {
   CodeDataDocument,
   createDefaultCodeDataBody,
@@ -193,8 +194,8 @@ export default function Dashboard(): JSX.Element {
   const [view, setView] = useState<View>('all')
   const [selectedId, setSelectedId] = useState<string>()
   const [query, setQuery] = useState('')
-  const [typeFilter, setTypeFilter] = useState<'all' | 'notes' | 'office' | 'draw' | 'data'>('all')
-  const [sort, setSort] = useState<'updated' | 'title'>('updated')
+  const [typeFilter, setTypeFilter] = useState<FileTypeFilter>('all')
+  const [sort, setSort] = useState<FileSortMode>('updated')
   const [editorOpen, setEditorOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [vaultName, setVaultName] = useState('Personal Vault')
@@ -966,7 +967,11 @@ export default function Dashboard(): JSX.Element {
         onNavigate={navigate}
         onSettings={openSettings}
       />
-      <main className="vault-main" data-editor-open={editorOpen && !!selected}>
+      <main
+        className="vault-main"
+        data-editor-open={editorOpen && !!selected}
+        data-files-editor={view === 'all' && editorOpen && !!selected ? 'true' : undefined}
+      >
         <header className="vault-topbar">
           <SidebarTrigger className="vault-tool" />
           <div className="vault-breadcrumb">
@@ -1017,9 +1022,49 @@ export default function Dashboard(): JSX.Element {
             onDeleteFolderForever={permanentlyDeleteFolder}
             onEmptyTrash={emptyTrash}
           />
+        ) : view === 'all' && !editorOpen ? (
+          <AllFilesView
+            files={notes.filter((note) => inView(note, 'all'))}
+            folders={folderOptions}
+            typeFilter={typeFilter}
+            sort={sort}
+            searchTerm={query}
+            onTypeFilterChange={setTypeFilter}
+            onSortChange={setSort}
+            onClearSearch={() => setQuery('')}
+            onCreateFile={() =>
+              openFolderDialog({
+                mode: 'file',
+                folder: activeCustomFolders[0] ?? { id: 'work', title: 'Work', color: 'Blue' }
+              })
+            }
+            onOpenFile={(note) => {
+              setSelectedId(note.id)
+              setEditorOpen(true)
+            }}
+            onRenameFile={(note) => openFolderDialog({ mode: 'rename-file', note })}
+            onToggleFavorite={(note) =>
+              saveNotes(notes.map((n) => (n.id === note.id ? { ...n, favorite: !n.favorite } : n)))
+            }
+            onDeleteFile={(note) => {
+              saveNotes(
+                notes.map((n) =>
+                  n.id === note.id ? { ...n, trashed: true, trashedAt: Date.now() } : n
+                )
+              )
+              if (selected?.id === note.id) setSelectedId(undefined)
+            }}
+          />
         ) : (
-          <div className="vault-panes" data-folder-view={isFolderView || undefined}>
-            <section className="vault-list" aria-label="Notes list" hidden={isFolderView}>
+          <div
+            className="vault-panes"
+            data-folder-view={isFolderView || view === 'all' || undefined}
+          >
+            <section
+              className="vault-list"
+              aria-label="Notes list"
+              hidden={isFolderView || view === 'all'}
+            >
               <div className="vault-list-header">
                 <div>
                   <div className="flex items-center gap-2">
@@ -1147,7 +1192,13 @@ export default function Dashboard(): JSX.Element {
                       variant="ghost"
                       size="icon-sm"
                       className="vault-tool vault-back"
-                      aria-label={isFolderView ? 'Back to folders' : 'Back to notes'}
+                      aria-label={
+                        isFolderView
+                          ? 'Back to folders'
+                          : view === 'all'
+                            ? 'Back to files'
+                            : 'Back to notes'
+                      }
                       onClick={() => {
                         if (isFolderView) setOpenMobile(true)
                         else setEditorOpen(false)

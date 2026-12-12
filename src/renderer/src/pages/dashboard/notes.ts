@@ -226,7 +226,7 @@ export function loadNotes(): Note[] {
 export function inView(note: Note, view: View): boolean {
   if (view === 'trash') return !!note.trashed
   if (note.trashed) return false
-  if (view === 'all') return true
+  if (view === 'all') return !!note.fileName
   if (view === 'recent') return note.updatedAt >= Date.now() - 7 * 86_400_000
   if (view === 'favorites') return !!note.favorite
   return note.folder === view || note.tags.some((tag) => tag === view)

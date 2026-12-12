@@ -77,6 +77,7 @@ const folderColorNames = Object.keys(folderColors) as FolderColor[]
 type FolderDialog =
   | { mode: 'create'; parent?: NoteFolder }
   | { mode: 'rename' | 'delete' | 'file'; folder: NoteFolder }
+  | { mode: 'rename-file'; note: Note }
 
 function DocumentHeading({
   note,
@@ -472,6 +473,55 @@ export default function Dashboard(): JSX.Element {
     setFolderDialog(null)
   }
 
+  function renameFile(value: string, note: Note): void {
+    if (note.fileName) {
+      const lower = note.fileName.toLowerCase()
+      const defaultExt: '.mdx' | '.pptx' | '.xlsx' = lower.endsWith('.pptx')
+        ? '.pptx'
+        : lower.endsWith('.xlsx')
+          ? '.xlsx'
+          : '.mdx'
+      const nextFileName = mdxFileName(value, defaultExt)
+      if (!nextFileName) {
+        setFolderError('Enter a file name without path separators or reserved filename characters.')
+        return
+      }
+      if (
+        notes.some(
+          (item) =>
+            !item.trashed &&
+            item.id !== note.id &&
+            item.folder === note.folder &&
+            item.fileName?.toLowerCase() === nextFileName.toLowerCase()
+        )
+      ) {
+        setFolderError('A file with this name already exists in this folder.')
+        return
+      }
+      saveNotes(
+        notes.map((item) =>
+          item.id === note.id
+            ? { ...item, title: nextFileName, fileName: nextFileName, updatedAt: currentTimestamp() }
+            : item
+        )
+      )
+      setFolderDialog(null)
+      return
+    }
+
+    const name = value.trim()
+    if (!name) {
+      setFolderError('Enter a file name.')
+      return
+    }
+    saveNotes(
+      notes.map((item) =>
+        item.id === note.id ? { ...item, title: name, updatedAt: currentTimestamp() } : item
+      )
+    )
+    setFolderDialog(null)
+  }
+
   const createNote = useCallback((): void => {
     const folder = [...folders, ...customFolders].find(({ id }) => id === view)
     const tag = tags.find((tag) => tag === view)
@@ -535,7 +585,9 @@ export default function Dashboard(): JSX.Element {
   }
 
   const folderBeingRenamed = folderDialog?.mode === 'rename' ? folderDialog.folder : undefined
+  const fileBeingRenamed = folderDialog?.mode === 'rename-file' ? folderDialog.note : undefined
   const makingFile = folderDialog?.mode === 'file'
+  const isFileDialog = makingFile || !!fileBeingRenamed
   const folderAction = (
     <Dialog
       open={folderDialogOpen}
@@ -570,7 +622,7 @@ export default function Dashboard(): JSX.Element {
       ) : (
         <DialogContent>
           <DialogTitle className="flex items-center gap-2">
-            {makingFile ? (
+            {isFileDialog ? (
               <FileText size={19} aria-hidden="true" />
             ) : (
               <Folder
@@ -580,13 +632,21 @@ export default function Dashboard(): JSX.Element {
                 aria-hidden="true"
               />
             )}
-            {makingFile ? 'New file' : folderBeingRenamed ? 'Rename folder' : 'Create folder'}
+            {makingFile
+              ? 'New file'
+              : fileBeingRenamed
+                ? 'Rename file'
+                : folderBeingRenamed
+                  ? 'Rename folder'
+                  : 'Create folder'}
           </DialogTitle>
           <form
             key={
               folderDialog?.mode === 'rename' || folderDialog?.mode === 'file'
                 ? `${folderDialog.mode}:${folderDialog.folder.id}`
-                : 'create'
+                : folderDialog?.mode === 'rename-file'
+                  ? `rename-file:${folderDialog.note.id}`
+                  : 'create'
             }
             className="grid gap-4"
             onSubmit={(event) => {
@@ -594,16 +654,21 @@ export default function Dashboard(): JSX.Element {
               const fields = new FormData(event.currentTarget)
               const name = String(fields.get('name') ?? '')
               if (folderDialog?.mode === 'file') createFile(name, folderDialog.folder)
+              else if (folderDialog?.mode === 'rename-file') renameFile(name, folderDialog.note)
               else saveFolder(name, folderColor, folderDialog)
             }}
           >
             <div className="grid gap-2">
-              <Label htmlFor="folder-name">{makingFile ? 'File name' : 'Folder name'}</Label>
+              <Label htmlFor="folder-name">{isFileDialog ? 'File name' : 'Folder name'}</Label>
               <Input
                 id="folder-name"
                 name="name"
-                placeholder={makingFile ? 'example.mdx, deck.pptx, or sheet.xlsx' : undefined}
-                defaultValue={folderBeingRenamed?.title}
+                placeholder={isFileDialog ? 'example.mdx, deck.pptx, or sheet.xlsx' : undefined}
+                defaultValue={
+                  fileBeingRenamed
+                    ? (fileBeingRenamed.fileName ?? fileBeingRenamed.title)
+                    : folderBeingRenamed?.title
+                }
                 required
                 aria-invalid={!!folderError}
                 aria-describedby={folderError ? 'folder-error' : undefined}
@@ -615,7 +680,7 @@ export default function Dashboard(): JSX.Element {
                 </p>
               )}
             </div>
-            {!makingFile && (
+            {!isFileDialog && (
               <fieldset>
                 <legend className="mb-2 text-sm font-medium">Folder color</legend>
                 <div className="flex flex-wrap gap-2">
@@ -643,7 +708,9 @@ export default function Dashboard(): JSX.Element {
             )}
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-              <Button type="submit">{folderBeingRenamed ? 'Save' : 'Create'}</Button>
+              <Button type="submit">
+                {folderBeingRenamed || fileBeingRenamed ? 'Save' : 'Create'}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -672,6 +739,7 @@ export default function Dashboard(): JSX.Element {
           openFolderDialog(mode === 'create' ? { mode, parent: folder } : { mode, folder })
         }
         onOpenNote={openFolderNote}
+        onRenameNote={(note) => openFolderDialog({ mode: 'rename-file', note })}
         shortcut={shortcut}
         onNavigate={navigate}
         onSettings={openSettings}

@@ -56,6 +56,7 @@ interface AppSidebarProps {
   onNavigate: (view: View) => void
   onFolderAction: (mode: 'create' | 'file' | 'rename' | 'delete', folder: Folder) => void
   onOpenNote: (note: Note) => void
+  onRenameNote: (note: Note) => void
   onSettings: () => void
 }
 
@@ -69,6 +70,7 @@ export function AppSidebar({
   onNavigate,
   onFolderAction,
   onOpenNote,
+  onRenameNote,
   onSettings
 }: AppSidebarProps): JSX.Element {
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({})
@@ -196,22 +198,37 @@ export function AppSidebar({
                   const title = note.fileName ?? (note.title.trim() || 'Untitled note')
                   return (
                     <SidebarMenuItem key={note.id}>
-                      <SidebarMenuButton
-                        className="vault-nav-button"
-                        isActive={isCurrent}
-                        aria-current={isCurrent || undefined}
-                        tooltip={title}
-                        onClick={() => onOpenNote(note)}
-                      >
-                        {note.fileName?.toLowerCase().endsWith('.pptx') ? (
-                          <Presentation aria-hidden="true" />
-                        ) : note.fileName?.toLowerCase().endsWith('.xlsx') ? (
-                          <FileSpreadsheet aria-hidden="true" />
-                        ) : (
-                          <FileText aria-hidden="true" />
-                        )}
-                        <span>{title}</span>
-                      </SidebarMenuButton>
+                      <div className="vault-folder-row relative">
+                        <SidebarMenuButton
+                          className="vault-nav-button"
+                          isActive={isCurrent}
+                          aria-current={isCurrent || undefined}
+                          tooltip={title}
+                          onClick={() => onOpenNote(note)}
+                        >
+                          {note.fileName?.toLowerCase().endsWith('.pptx') ? (
+                            <Presentation aria-hidden="true" />
+                          ) : note.fileName?.toLowerCase().endsWith('.xlsx') ? (
+                            <FileSpreadsheet aria-hidden="true" />
+                          ) : (
+                            <FileText aria-hidden="true" />
+                          )}
+                          <span>{title}</span>
+                        </SidebarMenuButton>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={<SidebarMenuAction className="vault-folder-menu" />}
+                            aria-label={`Actions for ${title}`}
+                          >
+                            <Ellipsis aria-hidden="true" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => onRenameNote(note)}>
+                              Rename
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </SidebarMenuItem>
                   )
                 })}

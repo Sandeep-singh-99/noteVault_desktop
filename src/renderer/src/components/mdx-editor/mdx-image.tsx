@@ -1,5 +1,5 @@
-import { useState, type JSX, type RefCallback } from 'react'
-import { Image as ImageIcon } from 'lucide-react'
+import { useRef, useState, type JSX, type RefCallback } from 'react'
+import { Image as ImageIcon, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { imageUrl, type MarkdownImage } from './markdown-media'
@@ -19,20 +19,64 @@ export function MdxImage({
   const [editing, setEditing] = useState(!url)
   const [invalid, setInvalid] = useState(false)
   const [failedUrl, setFailedUrl] = useState<string>()
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  function handleLocalFile(file: File): void {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const next = imageUrl(String(reader.result ?? ''))
+      if (!next) {
+        setInvalid(true)
+        return
+      }
+      onChange({
+        ...image,
+        url: next,
+        alt: image.alt || file.name.replace(/\.[^.]+$/, '')
+      })
+      setFailedUrl(undefined)
+      setInvalid(false)
+      setEditing(false)
+    }
+    reader.readAsDataURL(file)
+  }
 
   return (
     <figure className="vault-mdx-image">
+      {!readOnly && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) handleLocalFile(file)
+            e.target.value = ''
+          }}
+        />
+      )}
       {url && failedUrl !== url && (
         <img
           src={url}
           alt={image.alt}
           title={image.title}
-          loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setFailedUrl(url)}
         />
       )}
-      {url && failedUrl === url && <p role="status">The image couldn’t be loaded.</p>}
+      {url && failedUrl === url && (
+        <p role="status">
+          The image couldn’t be loaded.{' '}
+          <button
+            type="button"
+            className="underline cursor-pointer"
+            onClick={() => setFailedUrl(undefined)}
+          >
+            Retry
+          </button>
+        </p>
+      )}
       {readOnly && !url && <p>{image.alt || 'Image URL missing'}</p>}
       {!readOnly &&
         (editing ? (
@@ -53,11 +97,10 @@ export function MdxImage({
             <label>
               Image URL
               <Input
-                type="url"
+                type="text"
                 name="url"
                 ref={inputRef}
-                defaultValue={image.url}
-                required
+                defaultValue={image.url.startsWith('data:') ? '' : image.url}
                 placeholder="https://example.com/image.png"
                 aria-invalid={invalid}
                 onChange={() => setInvalid(false)}
@@ -67,10 +110,18 @@ export function MdxImage({
               Alt text
               <Input name="alt" defaultValue={image.alt} placeholder="Describe the image" />
             </label>
-            {invalid && <p role="alert">Enter an HTTP or HTTPS image URL.</p>}
+            {invalid && <p role="alert">Enter an HTTP/HTTPS URL or upload an image file.</p>}
             <div className="vault-mdx-image-actions">
               <Button type="submit" size="sm">
                 {url ? 'Save image' : 'Insert image'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload aria-hidden="true" /> Upload file
               </Button>
               {url && (
                 <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>
@@ -80,9 +131,19 @@ export function MdxImage({
             </div>
           </form>
         ) : (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
-            <ImageIcon aria-hidden="true" /> Edit image
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
+              <ImageIcon aria-hidden="true" /> Edit image
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload aria-hidden="true" /> Upload file
+            </Button>
+          </div>
         ))}
     </figure>
   )

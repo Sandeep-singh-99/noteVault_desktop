@@ -23,9 +23,15 @@ export function readMarkdownImage(line: string): MarkdownImage | undefined {
   return undefined
 }
 
+const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|svg\+xml);base64,[a-z0-9+/=\s]+$/i
+
 export function imageUrl(value: string): string | undefined {
+  const trimmed = value.trim()
+  if (SAFE_DATA_IMAGE_RE.test(trimmed)) {
+    return trimmed.replace(/\s+/g, '')
+  }
   try {
-    const url = new URL(value)
+    const url = new URL(trimmed)
     if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
       return url.href.replace(/</g, '%3C').replace(/>/g, '%3E')
     }

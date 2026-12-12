@@ -823,7 +823,7 @@ async function saveVaultToPath(
     }
     await writeFile(
       join(vaultPath, '.notevault', 'vault.json'),
-      JSON.stringify(payload, null, 2),
+      JSON.stringify(payload),
       'utf-8'
     )
   })

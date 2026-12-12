@@ -68,6 +68,19 @@ async function hasDefaultProgId(ext: string): Promise<boolean> {
   }
 }
 
+async function readRegDefault(key: string): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync('reg.exe', ['query', key, '/ve'], {
+      windowsHide: true
+    })
+    const match = /REG_SZ\s+(.+)/i.exec(stdout)
+    const val = match?.[1]?.trim() ?? ''
+    return val === '(value not set)' ? '' : val
+  } catch {
+    return ''
+  }
+}
+
 export async function registerWindowsFileAssociations(): Promise<void> {
   if (process.platform !== 'win32') return
   const iconsDir = resolveIconsDir()
@@ -76,6 +89,14 @@ export async function registerWindowsFileAssociations(): Promise<void> {
   const openCommand = app.isPackaged
     ? `"${process.execPath}" "%1"`
     : `"${process.execPath}" "${app.getAppPath()}" "%1"`
+
+  const sentinelIcon = await readRegDefault('HKCU\\Software\\Classes\\NoteVault.mdx\\DefaultIcon')
+  const sentinelCmd = await readRegDefault(
+    'HKCU\\Software\\Classes\\NoteVault.mdx\\shell\\open\\command'
+  )
+  if (sentinelIcon === join(iconsDir, 'mdx.ico') && sentinelCmd === openCommand) {
+    return
+  }
 
   const registeredProgIds = new Set<string>()
   for (const spec of ASSOCIATIONS) {

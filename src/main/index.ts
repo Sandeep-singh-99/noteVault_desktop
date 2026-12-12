@@ -2,7 +2,6 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import splashHtml from '../../resources/splash.html?asset'
 import { registerVaultIpc } from './vault-storage'
 import {
   extractSupportedFileFromArgv,
@@ -12,7 +11,6 @@ import {
 } from './external-files'
 import { registerWindowsFileAssociations } from './windows-associations'
 
-const SPLASH_DURATION_MS = 3000
 let pendingExternalFilePath: string | null = extractSupportedFileFromArgv(process.argv)
 let mainWindowRef: BrowserWindow | null = null
 
@@ -35,40 +33,14 @@ function deliverExternalFileToWindow(filePath: string): void {
   })
 }
 
-function createSplashWindow(): BrowserWindow {
-  const splashWindow = new BrowserWindow({
-    width: 340,
-    height: 340,
-    frame: false,
-    transparent: true,
-    resizable: false,
-    movable: true,
-    center: true,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    show: false
-  })
-
-  splashWindow.once('ready-to-show', () => {
-    splashWindow.show()
-  })
-
-  splashWindow.loadFile(splashHtml)
-  return splashWindow
-}
-
 function createWindow(): void {
-  const splashWindow = createSplashWindow()
-  let isMainReady = false
-  let isSplashDone = false
-
   // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 900,
     height: 670,
     show: false,
     autoHideMenuBar: true,
-    ...(process.platform === 'linux' ? { icon } : {}),
+    icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
@@ -76,33 +48,14 @@ function createWindow(): void {
   })
   mainWindowRef = mainWindow
 
-  const showMainIfReady = (): void => {
-    if (!isMainReady || !isSplashDone) return
-
-    if (!splashWindow.isDestroyed()) {
-      splashWindow.close()
-    }
+  mainWindow.once('ready-to-show', () => {
     if (!mainWindow.isDestroyed()) {
       mainWindow.show()
     }
-  }
-
-  const splashTimer = setTimeout(() => {
-    isSplashDone = true
-    showMainIfReady()
-  }, SPLASH_DURATION_MS)
-
-  mainWindow.once('ready-to-show', () => {
-    isMainReady = true
-    showMainIfReady()
   })
 
   mainWindow.on('closed', () => {
     if (mainWindowRef === mainWindow) mainWindowRef = null
-    clearTimeout(splashTimer)
-    if (!splashWindow.isDestroyed()) {
-      splashWindow.close()
-    }
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -152,7 +105,7 @@ if (!hasSingleInstanceLock) {
   // Some APIs can only be used after this event occurs.
   app.whenReady().then(() => {
     // Set app user model id for windows
-    electronApp.setAppUserModelId('com.electron')
+    electronApp.setAppUserModelId('com.notevault.desktop')
 
     // Default open or close DevTools by F12 in development
     // and ignore CommandOrControl + R in production.

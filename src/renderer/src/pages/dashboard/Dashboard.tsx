@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type JSX, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type JSX, type RefObject } from 'react'
 import {
   ArrowDownWideNarrow,
   ArrowLeft,
@@ -32,24 +32,47 @@ import {
   type FileSortMode,
   type FileTypeFilter
 } from '@/components/all-files-view'
-import {
-  CodeDataDocument,
-  createDefaultCodeDataBody,
-  type CodeDataKind
-} from '@/components/code-data-editor/code-data-document'
-import { CsvDocument, createDefaultCsvBody } from '@/components/code-data-editor/csv-document'
-import { createDefaultDocxBody, DocxDocument } from '@/components/docx-editor/docx-document'
-import { MdxDocument } from '@/components/mdx-editor/mdx-document'
-import {
-  createDefaultExcalidrawScene,
-  ExcalidrawDocument
-} from '@/components/excalidraw-editor/excalidraw-document'
+import type { CodeDataKind } from '@/components/code-data-editor/code-data-document'
 import { createDefaultPptxDeck, serializePptxDeck } from '@/components/pptx-editor/pptx-deck'
-import { PptxDocument } from '@/components/pptx-editor/pptx-document'
 import { SettingsDialog } from '@/components/settings-dialog'
 import { TrashView } from '@/components/trash-view'
 import { createDefaultWorkbook, serializeWorkbook } from '@/components/xlsx-editor/xlsx-workbook'
-import { XlsxDocument } from '@/components/xlsx-editor/xlsx-document'
+
+const CodeDataDocument = lazy(() =>
+  import('@/components/code-data-editor/code-data-document').then((m) => ({
+    default: m.CodeDataDocument
+  }))
+)
+const CsvDocument = lazy(() =>
+  import('@/components/code-data-editor/csv-document').then((m) => ({
+    default: m.CsvDocument
+  }))
+)
+const DocxDocument = lazy(() =>
+  import('@/components/docx-editor/docx-document').then((m) => ({
+    default: m.DocxDocument
+  }))
+)
+const MdxDocument = lazy(() =>
+  import('@/components/mdx-editor/mdx-document').then((m) => ({
+    default: m.MdxDocument
+  }))
+)
+const ExcalidrawDocument = lazy(() =>
+  import('@/components/excalidraw-editor/excalidraw-document').then((m) => ({
+    default: m.ExcalidrawDocument
+  }))
+)
+const PptxDocument = lazy(() =>
+  import('@/components/pptx-editor/pptx-document').then((m) => ({
+    default: m.PptxDocument
+  }))
+)
+const XlsxDocument = lazy(() =>
+  import('@/components/xlsx-editor/xlsx-document').then((m) => ({
+    default: m.XlsxDocument
+  }))
+)
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -320,7 +343,7 @@ export default function Dashboard(): JSX.Element {
             if (result.vaultPath) setVaultPath(result.vaultPath)
           })
           .catch(() => setSaveError(true))
-      }, 250)
+      }, 800)
     },
     []
   )
@@ -659,14 +682,28 @@ export default function Dashboard(): JSX.Element {
         : isSpreadsheet
           ? serializeWorkbook(createDefaultWorkbook())
           : isWordDoc
-            ? createDefaultDocxBody(fileName)
+            ? JSON.stringify({
+                version: 1,
+                html: `<h1>${fileName.replace(/\.docx$/i, '') || 'Document'}</h1><p>Start writing your Word document here.</p>`,
+                pageSetup: { orientation: 'portrait', paperSize: 'A4', showPageNumbers: true }
+              })
             : isDrawing
-              ? createDefaultExcalidrawScene()
+              ? JSON.stringify({
+                  type: 'excalidraw',
+                  version: 2,
+                  source: 'notevault',
+                  elements: [],
+                  appState: { viewBackgroundColor: '#ffffff' }
+                })
               : isCsvFile
-                ? createDefaultCsvBody()
-                : newCodeKind
-                  ? createDefaultCodeDataBody(newCodeKind, fileName)
-                  : '',
+                ? 'Name,Role,Status\nAlice,Engineer,Active\nBob,Designer,Active\n'
+                : newCodeKind === 'json'
+                  ? JSON.stringify({ name: fileName, version: 1, items: [] }, null, 2)
+                  : newCodeKind === 'yaml'
+                    ? `name: ${fileName}\nversion: 1\nitems: []\n`
+                    : newCodeKind === 'sql'
+                      ? `-- ${fileName}\nSELECT 1 AS ok;\n`
+                      : '',
       folder: targetFolderId,
       tags: [],
       createdAt: now,
@@ -1556,100 +1593,104 @@ export default function Dashboard(): JSX.Element {
                     </div>
                   </div>
                   <div className="vault-paper-scroll" key={selected.id}>
-                    {isPptx ? (
-                      <PptxDocument
-                        noteId={selected.id}
-                        fileName={selected.fileName ?? 'Presentation.pptx'}
-                        heading={documentHeading}
-                        value={selected.body}
-                        readOnly={selected.trashed}
-                        onChange={(body) =>
-                          updateNote(selected.id, { body, updatedAt: Date.now() })
-                        }
-                      />
-                    ) : isXlsx ? (
-                      <XlsxDocument
-                        noteId={selected.id}
-                        heading={documentHeading}
-                        value={selected.body}
-                        readOnly={selected.trashed}
-                        onChange={(body) =>
-                          updateNote(selected.id, { body, updatedAt: Date.now() })
-                        }
-                      />
-                    ) : isExcalidraw ? (
-                      <ExcalidrawDocument
-                        noteId={selected.id}
-                        fileName={selected.fileName ?? 'Drawing.excalidraw'}
-                        heading={documentHeading}
-                        value={selected.body}
-                        readOnly={selected.trashed}
-                        onChange={(body) =>
-                          updateNote(selected.id, { body, updatedAt: Date.now() })
-                        }
-                      />
-                    ) : isDocx ? (
-                      <DocxDocument
-                        noteId={selected.id}
-                        fileName={selected.fileName ?? 'Document.docx'}
-                        heading={documentHeading}
-                        value={selected.body}
-                        readOnly={selected.trashed}
-                        onChange={(body) =>
-                          updateNote(selected.id, { body, updatedAt: Date.now() })
-                        }
-                      />
-                    ) : isCsv ? (
-                      <CsvDocument
-                        noteId={selected.id}
-                        fileName={selected.fileName ?? 'data.csv'}
-                        heading={documentHeading}
-                        value={selected.body}
-                        readOnly={selected.trashed}
-                        onChange={(body) =>
-                          updateNote(selected.id, { body, updatedAt: Date.now() })
-                        }
-                      />
-                    ) : codeDataKind ? (
-                      <CodeDataDocument
-                        noteId={selected.id}
-                        fileName={selected.fileName ?? `file.${codeDataKind}`}
-                        kind={codeDataKind}
-                        heading={documentHeading}
-                        value={selected.body}
-                        readOnly={selected.trashed}
-                        onChange={(body) =>
-                          updateNote(selected.id, { body, updatedAt: Date.now() })
-                        }
-                      />
-                    ) : isMdx ? (
-                      <MdxDocument
-                        heading={documentHeading}
-                        value={selected.body}
-                        readOnly={selected.trashed}
-                        onChange={(body) =>
-                          updateNote(selected.id, { body, updatedAt: Date.now() })
-                        }
-                      />
-                    ) : (
-                      <article className="vault-paper">
-                        {documentHeading}
-                        <div className="vault-document-divider" />
-                        <textarea
-                          className="vault-document-body"
-                          aria-label="Note body"
-                          placeholder="Start writing…"
+                    <Suspense
+                      fallback={<div className="p-6 text-sm text-muted-foreground">Loading editor…</div>}
+                    >
+                      {isPptx ? (
+                        <PptxDocument
+                          noteId={selected.id}
+                          fileName={selected.fileName ?? 'Presentation.pptx'}
+                          heading={documentHeading}
                           value={selected.body}
                           readOnly={selected.trashed}
-                          onChange={(event) =>
-                            updateNote(selected.id, {
-                              body: event.target.value,
-                              updatedAt: Date.now()
-                            })
+                          onChange={(body) =>
+                            updateNote(selected.id, { body, updatedAt: Date.now() })
                           }
                         />
-                      </article>
-                    )}
+                      ) : isXlsx ? (
+                        <XlsxDocument
+                          noteId={selected.id}
+                          heading={documentHeading}
+                          value={selected.body}
+                          readOnly={selected.trashed}
+                          onChange={(body) =>
+                            updateNote(selected.id, { body, updatedAt: Date.now() })
+                          }
+                        />
+                      ) : isExcalidraw ? (
+                        <ExcalidrawDocument
+                          noteId={selected.id}
+                          fileName={selected.fileName ?? 'Drawing.excalidraw'}
+                          heading={documentHeading}
+                          value={selected.body}
+                          readOnly={selected.trashed}
+                          onChange={(body) =>
+                            updateNote(selected.id, { body, updatedAt: Date.now() })
+                          }
+                        />
+                      ) : isDocx ? (
+                        <DocxDocument
+                          noteId={selected.id}
+                          fileName={selected.fileName ?? 'Document.docx'}
+                          heading={documentHeading}
+                          value={selected.body}
+                          readOnly={selected.trashed}
+                          onChange={(body) =>
+                            updateNote(selected.id, { body, updatedAt: Date.now() })
+                          }
+                        />
+                      ) : isCsv ? (
+                        <CsvDocument
+                          noteId={selected.id}
+                          fileName={selected.fileName ?? 'data.csv'}
+                          heading={documentHeading}
+                          value={selected.body}
+                          readOnly={selected.trashed}
+                          onChange={(body) =>
+                            updateNote(selected.id, { body, updatedAt: Date.now() })
+                          }
+                        />
+                      ) : codeDataKind ? (
+                        <CodeDataDocument
+                          noteId={selected.id}
+                          fileName={selected.fileName ?? `file.${codeDataKind}`}
+                          kind={codeDataKind}
+                          heading={documentHeading}
+                          value={selected.body}
+                          readOnly={selected.trashed}
+                          onChange={(body) =>
+                            updateNote(selected.id, { body, updatedAt: Date.now() })
+                          }
+                        />
+                      ) : isMdx ? (
+                        <MdxDocument
+                          heading={documentHeading}
+                          value={selected.body}
+                          readOnly={selected.trashed}
+                          onChange={(body) =>
+                            updateNote(selected.id, { body, updatedAt: Date.now() })
+                          }
+                        />
+                      ) : (
+                        <article className="vault-paper">
+                          {documentHeading}
+                          <div className="vault-document-divider" />
+                          <textarea
+                            className="vault-document-body"
+                            aria-label="Note body"
+                            placeholder="Start writing…"
+                            value={selected.body}
+                            readOnly={selected.trashed}
+                            onChange={(event) =>
+                              updateNote(selected.id, {
+                                body: event.target.value,
+                                updatedAt: Date.now()
+                              })
+                            }
+                          />
+                        </article>
+                      )}
+                    </Suspense>
                   </div>
                 </>
               ) : (

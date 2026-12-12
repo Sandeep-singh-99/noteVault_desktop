@@ -479,14 +479,23 @@ export function DocxDocument({
     }
 
     paginate()
+    let updateTimer: number | null = null
+    const schedulePaginate = (): void => {
+      if (updateTimer !== null) window.clearTimeout(updateTimer)
+      updateTimer = window.setTimeout(() => {
+        updateTimer = null
+        paginate()
+      }, 80)
+    }
     const observer = new ResizeObserver(paginate)
     observer.observe(host)
-    editor.on('update', paginate)
+    editor.on('update', schedulePaginate)
 
     return () => {
+      if (updateTimer !== null) window.clearTimeout(updateTimer)
       cancelAnimationFrame(rafId)
       observer.disconnect()
-      editor.off('update', paginate)
+      editor.off('update', schedulePaginate)
     }
   }, [editor, pageH, pageStride, zoomScale, noteId, footerReserve, headerReserve, pageSetup.headerText, pageSetup.footerText, pageSetup.showPageNumbers])
 

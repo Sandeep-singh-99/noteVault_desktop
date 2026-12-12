@@ -185,9 +185,12 @@ function DocumentHeading({
 }
 
 export default function Dashboard(): JSX.Element {
-  const [notes, setNotes] = useState(loadNotes)
-  const [customFolders, setCustomFolders] = useState(loadFolders)
-  const [customTags, setCustomTags] = useState(loadTags)
+  const hasDiskVault = !!window.api?.vault
+  const [notes, setNotes] = useState<Note[]>(() => (hasDiskVault ? [] : loadNotes()))
+  const [customFolders, setCustomFolders] = useState<NoteFolder[]>(() =>
+    hasDiskVault ? [] : loadFolders()
+  )
+  const [customTags, setCustomTags] = useState<string[]>(() => (hasDiskVault ? [] : loadTags()))
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null)
   const [folderColor, setFolderColor] = useState<FolderColor>('Lavender')
   const [newFileExt, setNewFileExt] = useState<NoteFileExt>('.mdx')
@@ -207,10 +210,10 @@ export default function Dashboard(): JSX.Element {
   const focusNewNote = useRef(false)
   const diskSaveTimer = useRef<number | null>(null)
   const externalSaveTimer = useRef<number | null>(null)
-  const latestVaultRef = useRef({ notes, folders: customFolders, vaultName })
+  const latestVaultRef = useRef({ notes, folders: customFolders, tags: customTags, vaultName })
   useEffect(() => {
-    latestVaultRef.current = { notes, folders: customFolders, vaultName }
-  }, [notes, customFolders, vaultName])
+    latestVaultRef.current = { notes, folders: customFolders, tags: customTags, vaultName }
+  }, [notes, customFolders, customTags, vaultName])
   const { setOpenMobile } = useSidebar()
 
   const folderDialogOpen = folderDialog !== null
@@ -271,7 +274,12 @@ export default function Dashboard(): JSX.Element {
     }
     const current = latestVaultRef.current
     void window.api.vault
-      .save({ notes: current.notes, folders: current.folders, vaultName: current.vaultName })
+      .save({
+        notes: current.notes,
+        folders: current.folders,
+        tags: current.tags,
+        vaultName: current.vaultName
+      })
       .then((result) => {
         setSaveError(!result.ok)
         if (result.vaultPath) setVaultPath(result.vaultPath)
@@ -280,14 +288,25 @@ export default function Dashboard(): JSX.Element {
   }, [])
 
   const scheduleDiskSave = useCallback(
-    (nextNotes: Note[], nextFolders: NoteFolder[], nextVaultName: string, immediate = false): void => {
-      latestVaultRef.current = { notes: nextNotes, folders: nextFolders, vaultName: nextVaultName }
+    (
+      nextNotes: Note[],
+      nextFolders: NoteFolder[],
+      nextTags: string[],
+      nextVaultName: string,
+      immediate = false
+    ): void => {
+      latestVaultRef.current = {
+        notes: nextNotes,
+        folders: nextFolders,
+        tags: nextTags,
+        vaultName: nextVaultName
+      }
       if (!window.api?.vault) return
       if (diskSaveTimer.current !== null) window.clearTimeout(diskSaveTimer.current)
       if (immediate) {
         diskSaveTimer.current = null
         void window.api.vault
-          .save({ notes: nextNotes, folders: nextFolders, vaultName: nextVaultName })
+          .save({ notes: nextNotes, folders: nextFolders, tags: nextTags, vaultName: nextVaultName })
           .then((result) => {
             setSaveError(!result.ok)
             if (result.vaultPath) setVaultPath(result.vaultPath)
@@ -298,7 +317,7 @@ export default function Dashboard(): JSX.Element {
       diskSaveTimer.current = window.setTimeout(() => {
         diskSaveTimer.current = null
         void window.api.vault
-          .save({ notes: nextNotes, folders: nextFolders, vaultName: nextVaultName })
+          .save({ notes: nextNotes, folders: nextFolders, tags: nextTags, vaultName: nextVaultName })
           .then((result) => {
             setSaveError(!result.ok)
             if (result.vaultPath) setVaultPath(result.vaultPath)
@@ -318,35 +337,46 @@ export default function Dashboard(): JSX.Element {
       if (result.vaultName) setVaultName(result.vaultName)
       if (result.exists) {
         const purged = purgeExpiredTrash(result.notes as Note[], result.folders as NoteFolder[])
+        const loadedTags = Array.isArray(result.tags) ? result.tags : []
         latestVaultRef.current = {
           notes: purged.notes,
           folders: purged.folders,
+          tags: loadedTags,
           vaultName: result.vaultName || latestVaultRef.current.vaultName
         }
         setNotes(purged.notes)
         setCustomFolders(purged.folders)
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(purged.notes))
-          localStorage.setItem(foldersStorageKey, JSON.stringify(purged.folders))
-        } catch {
-          // Ignore localStorage quota failures when disk storage is active.
-        }
+        setCustomTags(loadedTags)
         if (purged.changed) {
           void window.api.vault
             .save({
               notes: purged.notes,
               folders: purged.folders,
+              tags: loadedTags,
               vaultName: result.vaultName || latestVaultRef.current.vaultName
             })
             .catch(() => setSaveError(true))
         }
       } else {
-        const current = latestVaultRef.current
+        const initialNotes = loadNotes()
+        const initialFolders = loadFolders()
+        const initialTags = loadTags()
+        const nextVaultName = result.vaultName || latestVaultRef.current.vaultName
+        latestVaultRef.current = {
+          notes: initialNotes,
+          folders: initialFolders,
+          tags: initialTags,
+          vaultName: nextVaultName
+        }
+        setNotes(initialNotes)
+        setCustomFolders(initialFolders)
+        setCustomTags(initialTags)
         void window.api.vault
           .save({
-            notes: current.notes,
-            folders: current.folders,
-            vaultName: result.vaultName || current.vaultName
+            notes: initialNotes,
+            folders: initialFolders,
+            tags: initialTags,
+            vaultName: nextVaultName
           })
           .catch(() => setSaveError(true))
       }
@@ -371,15 +401,19 @@ export default function Dashboard(): JSX.Element {
     (nextNotes: Note[], immediate = false): void => {
       latestVaultRef.current = { ...latestVaultRef.current, notes: nextNotes }
       setNotes(nextNotes)
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(nextNotes))
-        setSaveError(false)
-      } catch {
-        setSaveError(true)
+      if (!window.api?.vault) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(nextNotes))
+          setSaveError(false)
+        } catch {
+          setSaveError(true)
+        }
+        return
       }
       scheduleDiskSave(
         nextNotes,
         latestVaultRef.current.folders,
+        latestVaultRef.current.tags,
         latestVaultRef.current.vaultName,
         immediate
       )
@@ -414,17 +448,20 @@ export default function Dashboard(): JSX.Element {
 
   function saveFolders(nextFolders: NoteFolder[], immediate = false): boolean {
     latestVaultRef.current = { ...latestVaultRef.current, folders: nextFolders }
-    try {
-      localStorage.setItem(foldersStorageKey, JSON.stringify(nextFolders))
-    } catch {
-      setFolderError('Could not save the change. Try again.')
-      return false
+    if (!window.api?.vault) {
+      try {
+        localStorage.setItem(foldersStorageKey, JSON.stringify(nextFolders))
+      } catch {
+        setFolderError('Could not save the change. Try again.')
+        return false
+      }
     }
     setCustomFolders(nextFolders)
     setFolderDialog(null)
     scheduleDiskSave(
       latestVaultRef.current.notes,
       nextFolders,
+      latestVaultRef.current.tags,
       latestVaultRef.current.vaultName,
       immediate
     )
@@ -770,12 +807,22 @@ export default function Dashboard(): JSX.Element {
   ).sort((a, b) => a.localeCompare(b))
 
   function saveTagsList(next: string[]): void {
+    latestVaultRef.current = { ...latestVaultRef.current, tags: next }
     setCustomTags(next)
-    try {
-      localStorage.setItem(tagsStorageKey, JSON.stringify(next))
-    } catch {
-      // Ignore storage errors
+    if (!window.api?.vault) {
+      try {
+        localStorage.setItem(tagsStorageKey, JSON.stringify(next))
+      } catch {
+        // Ignore storage errors
+      }
+      return
     }
+    scheduleDiskSave(
+      latestVaultRef.current.notes,
+      latestVaultRef.current.folders,
+      next,
+      latestVaultRef.current.vaultName
+    )
   }
 
   function createTag(raw: string, attachToNoteId?: string): void {
@@ -1654,12 +1701,14 @@ export default function Dashboard(): JSX.Element {
           setVaultPath(next.vaultPath)
           setNotes(next.notes)
           setCustomFolders(next.folders)
-          try {
-            localStorage.setItem(storageKey, JSON.stringify(next.notes))
-            localStorage.setItem(foldersStorageKey, JSON.stringify(next.folders))
-            setSaveError(false)
-          } catch {
-            // Ignore localStorage quota failures when disk storage is active.
+          if (!window.api?.vault) {
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(next.notes))
+              localStorage.setItem(foldersStorageKey, JSON.stringify(next.folders))
+              setSaveError(false)
+            } catch {
+              // Ignore localStorage quota failures in browser mode.
+            }
           }
         }}
       />

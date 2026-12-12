@@ -43,6 +43,7 @@ interface StoredVault {
   vaultName: string
   notes: VaultNoteRecord[]
   folders: VaultFolderRecord[]
+  tags?: string[]
   exportedFiles?: string[]
   updatedAt: number
 }
@@ -759,7 +760,8 @@ async function saveVaultToPath(
   vaultPath: string,
   vaultName: string,
   notes: VaultNoteRecord[],
-  folders: VaultFolderRecord[]
+  folders: VaultFolderRecord[],
+  tags?: string[]
 ): Promise<void> {
   const existing = await readStoredVault(vaultPath)
   const previousFiles = existing?.exportedFiles ?? []
@@ -770,6 +772,7 @@ async function saveVaultToPath(
     vaultName,
     notes,
     folders,
+    tags: tags ?? existing?.tags,
     exportedFiles,
     updatedAt: Date.now()
   }
@@ -826,7 +829,8 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
         vaultPath: config.vaultPath,
         vaultName: config.vaultName,
         notes: [],
-        folders: []
+        folders: [],
+        tags: []
       }
     }
     return {
@@ -834,7 +838,8 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
       vaultPath: config.vaultPath,
       vaultName: stored.vaultName || config.vaultName,
       notes: stored.notes,
-      folders: stored.folders
+      folders: stored.folders,
+      tags: Array.isArray(stored.tags) ? stored.tags : []
     }
   })
 
@@ -842,12 +847,23 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
     'vault:save',
     async (
       _event,
-      payload: { notes: VaultNoteRecord[]; folders: VaultFolderRecord[]; vaultName?: string }
+      payload: {
+        notes: VaultNoteRecord[]
+        folders: VaultFolderRecord[]
+        tags?: string[]
+        vaultName?: string
+      }
     ) => {
       try {
         const config = await getVaultConfig()
         const vaultName = payload.vaultName?.trim() || config.vaultName
-        await saveVaultToPath(config.vaultPath, vaultName, payload.notes, payload.folders)
+        await saveVaultToPath(
+          config.vaultPath,
+          vaultName,
+          payload.notes,
+          payload.folders,
+          payload.tags
+        )
         return { ok: true, vaultPath: config.vaultPath }
       } catch (error) {
         return {

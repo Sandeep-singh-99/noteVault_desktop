@@ -11,6 +11,7 @@ export interface VaultLoadResult {
   vaultName: string
   notes: unknown[]
   folders: unknown[]
+  tags?: string[]
 }
 
 export interface VaultSaveResult {
@@ -39,6 +40,7 @@ export interface NoteVaultAPI {
     save: (payload: {
       notes: unknown[]
       folders: unknown[]
+      tags?: string[]
       vaultName?: string
     }) => Promise<VaultSaveResult>
     changeLocation: (payload: {

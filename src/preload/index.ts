@@ -9,7 +9,7 @@ const api = {
     openFolder: (targetPath?: string) => ipcRenderer.invoke('vault:open-folder', targetPath),
     openNoteFile: (noteId: string) => ipcRenderer.invoke('vault:open-note-file', noteId),
     load: () => ipcRenderer.invoke('vault:load'),
-    save: (payload: { notes: unknown[]; folders: unknown[]; vaultName?: string }) =>
+    save: (payload: { notes: unknown[]; folders: unknown[]; tags?: string[]; vaultName?: string }) =>
       ipcRenderer.invoke('vault:save', payload),
     changeLocation: (payload: {
       nextPath: string

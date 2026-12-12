@@ -44,6 +44,7 @@ export interface Note {
   body: string
   folder: FolderId | null
   tags: Tag[]
+  createdAt?: number
   updatedAt: number
   favorite?: boolean
   trashed?: boolean
@@ -216,11 +217,15 @@ export function loadNotes(): Note[] {
     // The workspace remains usable when browser storage is unavailable.
   }
 
-  return examples.map((note, index) => ({
-    ...note,
-    id: `example-${index}`,
-    updatedAt: Date.now() - index * 86_400_000
-  }))
+  return examples.map((note, index) => {
+    const timestamp = Date.now() - index * 86_400_000
+    return {
+      ...note,
+      id: `example-${index}`,
+      createdAt: timestamp,
+      updatedAt: timestamp
+    }
+  })
 }
 
 export function inView(note: Note, view: View): boolean {

@@ -131,7 +131,8 @@ const NEW_FILE_TYPES: Array<{
 
 type FolderDialog =
   | { mode: 'create'; parent?: NoteFolder }
-  | { mode: 'rename' | 'delete' | 'file'; folder: NoteFolder }
+  | { mode: 'rename' | 'delete'; folder: NoteFolder }
+  | { mode: 'file'; folder?: NoteFolder }
   | { mode: 'rename-file'; note: Note }
 
 function DocumentHeading({
@@ -520,21 +521,26 @@ export default function Dashboard(): JSX.Element {
     setOpenMobile(false)
   }
 
-  function createFile(value: string, folder: NoteFolder, defaultExt: NoteFileExt = '.mdx'): void {
+  function createFile(value: string, folder?: NoteFolder, defaultExt: NoteFileExt = '.mdx'): void {
     const fileName = mdxFileName(value, defaultExt)
     if (!fileName) {
       setFolderError('Enter a file name without path separators or reserved filename characters.')
       return
     }
+    const targetFolderId = folder?.id ?? null
     if (
       notes.some(
         (note) =>
           !note.trashed &&
-          note.folder === folder.id &&
+          note.folder === targetFolderId &&
           note.fileName?.toLowerCase() === fileName.toLowerCase()
       )
     ) {
-      setFolderError('A file with this name already exists in this folder.')
+      setFolderError(
+        folder
+          ? 'A file with this name already exists in this folder.'
+          : 'A file with this name already exists.'
+      )
       return
     }
     const lowerNew = fileName.toLowerCase()
@@ -550,6 +556,7 @@ export default function Dashboard(): JSX.Element {
         : lowerNew.endsWith('.sql')
           ? 'sql'
           : null
+    const now = currentTimestamp()
     const note: Note = {
       id: crypto.randomUUID(),
       title: fileName,
@@ -567,9 +574,10 @@ export default function Dashboard(): JSX.Element {
                 : newCodeKind
                   ? createDefaultCodeDataBody(newCodeKind, fileName)
                   : '',
-      folder: folder.id,
+      folder: targetFolderId,
       tags: [],
-      updatedAt: currentTimestamp()
+      createdAt: now,
+      updatedAt: now
     }
     saveNotes([note, ...notes])
     openFolderNote(note)
@@ -642,11 +650,13 @@ export default function Dashboard(): JSX.Element {
   const createNote = useCallback((): void => {
     const folder = [...folders, ...customFolders].find(({ id }) => id === view)
     const tag = allTags.find((tag) => tag === view)
+    const now = Date.now()
     const note: Note = {
       id: crypto.randomUUID(),
       title: '',
       body: '',
-      updatedAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
       folder: folder?.id ?? null,
       tags: tag ? [tag] : [],
       favorite: view === 'favorites'
@@ -798,16 +808,25 @@ export default function Dashboard(): JSX.Element {
           </DialogTitle>
           {makingFile && folderDialog?.mode === 'file' && (
             <DialogDescription>
-              Choose a file type and name for <span className="font-medium text-foreground">{folderDialog.folder.title}</span>.
+              {folderDialog.folder ? (
+                <>
+                  Choose a file type and name for{' '}
+                  <span className="font-medium text-foreground">{folderDialog.folder.title}</span>.
+                </>
+              ) : (
+                'Choose a file type and name for your vault.'
+              )}
             </DialogDescription>
           )}
           <form
             key={
-              folderDialog?.mode === 'rename' || folderDialog?.mode === 'file'
-                ? `${folderDialog.mode}:${folderDialog.folder.id}`
-                : folderDialog?.mode === 'rename-file'
-                  ? `rename-file:${folderDialog.note.id}`
-                  : 'create'
+              folderDialog?.mode === 'rename'
+                ? `rename:${folderDialog.folder.id}`
+                : folderDialog?.mode === 'file'
+                  ? `file:${folderDialog.folder?.id ?? 'root'}`
+                  : folderDialog?.mode === 'rename-file'
+                    ? `rename-file:${folderDialog.note.id}`
+                    : 'create'
             }
             className="grid gap-4"
             onSubmit={(event) => {
@@ -947,6 +966,7 @@ export default function Dashboard(): JSX.Element {
         onFolderAction={(mode, folder) =>
           openFolderDialog(mode === 'create' ? { mode, parent: folder } : { mode, folder })
         }
+        onCreateRootFile={() => openFolderDialog({ mode: 'file' })}
         onOpenNote={openFolderNote}
         onRenameNote={(note) => openFolderDialog({ mode: 'rename-file', note })}
         onToggleFavorite={(note) =>
@@ -1032,12 +1052,7 @@ export default function Dashboard(): JSX.Element {
             onTypeFilterChange={setTypeFilter}
             onSortChange={setSort}
             onClearSearch={() => setQuery('')}
-            onCreateFile={() =>
-              openFolderDialog({
-                mode: 'file',
-                folder: activeCustomFolders[0] ?? { id: 'work', title: 'Work', color: 'Blue' }
-              })
-            }
+            onCreateFile={() => openFolderDialog({ mode: 'file' })}
             onOpenFile={(note) => {
               setSelectedId(note.id)
               setEditorOpen(true)

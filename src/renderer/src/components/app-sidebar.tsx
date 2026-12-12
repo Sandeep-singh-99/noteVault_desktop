@@ -93,6 +93,7 @@ interface AppSidebarProps {
   shortcut: string
   onNavigate: (view: View) => void
   onFolderAction: (mode: 'create' | 'file' | 'rename' | 'delete', folder: Folder) => void
+  onCreateRootFile: () => void
   onOpenNote: (note: Note) => void
   onRenameNote: (note: Note) => void
   onToggleFavorite: (note: Note) => void
@@ -113,6 +114,7 @@ export function AppSidebar({
   shortcut,
   onNavigate,
   onFolderAction,
+  onCreateRootFile,
   onOpenNote,
   onRenameNote,
   onToggleFavorite,
@@ -233,6 +235,80 @@ export function AppSidebar({
         {actions ? <div className="vault-folder-row relative">{row}</div> : row}
         {children}
       </SidebarMenuItem>
+    )
+  }
+
+  function renderFileNode(note: Note, depth: number, activeView: View): JSX.Element {
+    const isCurrent = view === activeView && selectedNoteId === note.id
+    const title = note.fileName ?? (note.title.trim() || 'Untitled note')
+    return (
+      <li key={note.id} className="vault-tree-node">
+        <ContextMenu>
+          <ContextMenuTrigger
+            render={
+              <div
+                className="vault-tree-row"
+                style={{ '--tree-depth': depth } as CSSProperties}
+                data-active={isCurrent || undefined}
+              />
+            }
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              className="vault-tree-item vault-tree-file h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit"
+              data-active={isCurrent || undefined}
+              aria-current={isCurrent ? 'page' : undefined}
+              title={title}
+              onClick={() => onOpenNote(note)}
+            >
+              <span className="vault-tree-spacer" aria-hidden="true" />
+              {renderFileIcon(note.fileName)}
+              <span className="vault-tree-label">{title}</span>
+            </Button>
+          </ContextMenuTrigger>
+          <ContextMenuContent className="vault-sidebar-menu w-52">
+            <ContextMenuItem onClick={() => onRenameNote(note)}>
+              <Pencil />
+              Rename
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => onToggleFavorite(note)}>
+              <Star className={note.favorite ? 'fill-amber-400 text-amber-400' : ''} />
+              {note.favorite ? 'Remove from Favorites' : 'Add to Favorites'}
+            </ContextMenuItem>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <Tags />
+                Tags
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent className="vault-sidebar-menu w-44 shadow-lg">
+                {tags.length === 0 ? (
+                  <ContextMenuItem disabled>No tags yet</ContextMenuItem>
+                ) : (
+                  tags.map((tag) => (
+                    <ContextMenuCheckboxItem
+                      key={tag}
+                      checked={note.tags.includes(tag)}
+                      onCheckedChange={() => onToggleNoteTag(note, tag)}
+                    >
+                      #{tag}
+                    </ContextMenuCheckboxItem>
+                  ))
+                )}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+            <ContextMenuItem onClick={() => setPropertiesNote(note)}>
+              <Info />
+              Properties
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem variant="destructive" onClick={() => onDeleteNote(note)}>
+              <Trash2 />
+              Delete
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      </li>
     )
   }
 
@@ -369,84 +445,7 @@ export function AppSidebar({
                     style={{ '--tree-depth': depth } as CSSProperties}
                   >
                     {subfolders}
-                    {folderNotes.map((note) => {
-                      const isCurrent = view === folder.id && selectedNoteId === note.id
-                      const title = note.fileName ?? (note.title.trim() || 'Untitled note')
-                      return (
-                        <li key={note.id} className="vault-tree-node">
-                          <ContextMenu>
-                            <ContextMenuTrigger
-                              render={
-                                <div
-                                  className="vault-tree-row"
-                                  style={{ '--tree-depth': depth + 1 } as CSSProperties}
-                                  data-active={isCurrent || undefined}
-                                />
-                              }
-                            >
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="vault-tree-item vault-tree-file h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit"
-                                data-active={isCurrent || undefined}
-                                aria-current={isCurrent ? 'page' : undefined}
-                                title={title}
-                                onClick={() => onOpenNote(note)}
-                              >
-                                <span className="vault-tree-spacer" aria-hidden="true" />
-                                {renderFileIcon(note.fileName)}
-                                <span className="vault-tree-label">{title}</span>
-                              </Button>
-                            </ContextMenuTrigger>
-                            <ContextMenuContent className="vault-sidebar-menu w-52">
-                              <ContextMenuItem onClick={() => onRenameNote(note)}>
-                                <Pencil />
-                                Rename
-                              </ContextMenuItem>
-                              <ContextMenuItem onClick={() => onToggleFavorite(note)}>
-                                <Star
-                                  className={note.favorite ? 'fill-amber-400 text-amber-400' : ''}
-                                />
-                                {note.favorite ? 'Remove from Favorites' : 'Add to Favorites'}
-                              </ContextMenuItem>
-                              <ContextMenuSub>
-                                <ContextMenuSubTrigger>
-                                  <Tags />
-                                  Tags
-                                </ContextMenuSubTrigger>
-                                <ContextMenuSubContent className="vault-sidebar-menu w-44 shadow-lg">
-                                  {tags.length === 0 ? (
-                                    <ContextMenuItem disabled>No tags yet</ContextMenuItem>
-                                  ) : (
-                                    tags.map((tag) => (
-                                      <ContextMenuCheckboxItem
-                                        key={tag}
-                                        checked={note.tags.includes(tag)}
-                                        onCheckedChange={() => onToggleNoteTag(note, tag)}
-                                      >
-                                        #{tag}
-                                      </ContextMenuCheckboxItem>
-                                    ))
-                                  )}
-                                </ContextMenuSubContent>
-                              </ContextMenuSub>
-                              <ContextMenuItem onClick={() => setPropertiesNote(note)}>
-                                <Info />
-                                Properties
-                              </ContextMenuItem>
-                              <ContextMenuSeparator />
-                              <ContextMenuItem
-                                variant="destructive"
-                                onClick={() => onDeleteNote(note)}
-                              >
-                                <Trash2 />
-                                Delete
-                              </ContextMenuItem>
-                            </ContextMenuContent>
-                          </ContextMenu>
-                        </li>
-                      )
-                    })}
+                    {folderNotes.map((note) => renderFileNode(note, depth + 1, folder.id))}
                   </ul>
                 </CollapsibleContent>
               )}
@@ -487,7 +486,7 @@ export function AppSidebar({
           </SidebarGroup>
           <SidebarGroup className="vault-folders-group">
             <div className="vault-folders-header">
-              <SidebarGroupLabel className="vault-folders-label">Folders</SidebarGroupLabel>
+              <SidebarGroupLabel className="vault-folders-label">Files</SidebarGroupLabel>
               <div className="vault-folders-toolbar">
                 {hasExpandedFolders && (
                   <button
@@ -500,11 +499,23 @@ export function AppSidebar({
                     <ChevronsDownUp size={14} aria-hidden="true" />
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="vault-folder-toolbar-btn cursor-pointer"
+                  aria-label="New file"
+                  title="New file..."
+                  onClick={onCreateRootFile}
+                >
+                  <FilePlus size={14} aria-hidden="true" />
+                </button>
                 {folderAction}
               </div>
             </div>
-            <ul className="vault-tree" aria-label="Folders">
+            <ul className="vault-tree" aria-label="Files">
               {renderFolders()}
+              {notes
+                .filter((note) => note.folder === null && !note.trashed && !!note.fileName)
+                .map((note) => renderFileNode(note, 0, 'all'))}
             </ul>
           </SidebarGroup>
           <SidebarGroup className="vault-folders-group">
@@ -650,7 +661,14 @@ export function AppSidebar({
                     <dt className="text-muted-foreground">Folder</dt>
                     <dd className="truncate text-foreground">
                       {folders.find((f) => f.id === propertiesNote.folder)?.title ??
-                        propertiesNote.folder}
+                        propertiesNote.folder ??
+                        'Unfiled'}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <dt className="text-muted-foreground">Created</dt>
+                    <dd className="text-foreground">
+                      {new Date(propertiesNote.createdAt ?? propertiesNote.updatedAt).toLocaleString()}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-4 py-2">

@@ -27,6 +27,9 @@ const api = {
     exportCsv: (payload: { rawBody: string; sheetIndex?: number; defaultName?: string }) =>
       ipcRenderer.invoke('xlsx:export-csv', payload),
     importBuffer: (bytes: Uint8Array) => ipcRenderer.invoke('xlsx:import-buffer', bytes)
+  },
+  sql: {
+    execute: (query: string) => ipcRenderer.invoke('sql:execute', query)
   }
 }
 

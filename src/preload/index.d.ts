@@ -75,6 +75,20 @@ export interface NoteVaultAPI {
     }) => Promise<{ canceled?: boolean; ok?: boolean; filePath?: string; error?: string }>
     importBuffer: (bytes: Uint8Array) => Promise<{ ok: boolean; json?: string; error?: string }>
   }
+  sql?: {
+    execute: (query: string) => Promise<{
+      ok: boolean
+      results?: Array<{
+        columns: string[]
+        values: unknown[][]
+        totalRows?: number
+        truncated?: boolean
+      }>
+      rowsModified?: number
+      durationMs: number
+      error?: string
+    }>
+  }
 }
 
 declare global {

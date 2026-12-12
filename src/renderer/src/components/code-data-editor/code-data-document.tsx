@@ -20,10 +20,12 @@ import {
   FileJson,
   ListTree,
   Minimize2,
+  Play,
   Shrink,
   Sparkles,
   Table2,
-  Upload
+  Upload,
+  X
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -59,7 +61,7 @@ export function createDefaultCodeDataBody(kind: CodeDataKind, fileName: string):
   if (kind === 'yaml') {
     return `name: ${fileName.replace(/\.(yaml|yml)$/i, '')}\nversion: 1.0.0\nservices:\n  api:\n    port: 8080\n    enabled: true\n  worker:\n    concurrency: 4\n`
   }
-  return `-- ${fileName}\nSELECT id, name, created_at\nFROM notes\nWHERE trashed = 0\nORDER BY updated_at DESC\nLIMIT 50;\n`
+  return `-- ${fileName}\nCREATE TABLE IF NOT EXISTS tasks (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL,\n  status TEXT NOT NULL,\n  points INTEGER DEFAULT 0\n);\n\nINSERT INTO tasks (title, status, points) VALUES\n  ('Design schema', 'done', 5),\n  ('Build SQL runner', 'active', 8),\n  ('Write tests', 'pending', 3);\n\nSELECT id, title, status, points\nFROM tasks\nORDER BY points DESC;\n`
 }
 
 function sortJsonKeys(input: unknown): unknown {
@@ -120,11 +122,25 @@ export function CodeDataDocument({
   const [viewMode, setViewMode] = useState<'code' | 'tree' | 'table' | 'outline'>('code')
   const [copied, setCopied] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [runningSql, setRunningSql] = useState(false)
+  const [sqlOutput, setSqlOutput] = useState<{
+    ok: boolean
+    results?: Array<{
+      columns: string[]
+      values: unknown[][]
+      totalRows?: number
+      truncated?: boolean
+    }>
+    rowsModified?: number
+    durationMs: number
+    error?: string
+  } | null>(null)
   const containerRef = useRef<HTMLElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setViewMode('code')
+    setSqlOutput(null)
   }, [noteId, kind])
 
   useEffect(() => {
@@ -302,6 +318,43 @@ export function CodeDataDocument({
     })
   }
 
+  async function runSql(): Promise<void> {
+    if (kind !== 'sql' || runningSql) return
+    if (!window.api?.sql?.execute) {
+      setSqlOutput({
+        ok: false,
+        durationMs: 0,
+        error: 'SQL execution requires the desktop Electron runtime.'
+      })
+      return
+    }
+    setRunningSql(true)
+    try {
+      const res = await window.api.sql.execute(value)
+      setSqlOutput(res)
+    } finally {
+      setRunningSql(false)
+    }
+  }
+
+  function exportSqlResultCsv(result: { columns: string[]; values: unknown[][] }, index: number): void {
+    const escape = (v: unknown) => {
+      const s = v === null || v === undefined ? '' : String(v)
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+    }
+    const lines = [
+      result.columns.map(escape).join(','),
+      ...result.values.map((row) => row.map(escape).join(','))
+    ]
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${fileName.replace(/\.sql$/i, '')}-result-${index + 1}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   const Icon = kind === 'sql' ? Database : FileJson
 
   return (
@@ -410,6 +463,21 @@ export function CodeDataDocument({
 
         {!readOnly && (
           <div className="vault-pptx-ribbon-group">
+            {kind === 'sql' && (
+              <HintTooltip label="Run SQL (Ctrl+Enter)">
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  disabled={runningSql}
+                  className="h-7 cursor-pointer gap-1 px-2.5 text-xs"
+                  onClick={() => void runSql()}
+                >
+                  <Play size={12} className="fill-current" />
+                  {runningSql ? 'Running…' : 'Run'}
+                </Button>
+              </HintTooltip>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -499,7 +567,15 @@ export function CodeDataDocument({
         </div>
       )}
 
-      <div className="vault-code-data-body">
+      <div
+        className="vault-code-data-body"
+        onKeyDown={(e) => {
+          if (kind === 'sql' && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault()
+            void runSql()
+          }
+        }}
+      >
         {viewMode === 'code' && (
           <CodeMirror
             value={value}
@@ -592,6 +668,105 @@ export function CodeDataDocument({
           </div>
         )}
       </div>
+
+      {kind === 'sql' && sqlOutput && (
+        <section
+          aria-label="SQL execution output"
+          className="flex max-h-64 flex-none flex-col overflow-hidden rounded-lg border border-border bg-card"
+        >
+          <div className="flex items-center justify-between border-b border-border bg-muted/40 px-3 py-1.5 text-xs">
+            <div className="flex items-center gap-2">
+              {sqlOutput.ok ? (
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                  <CheckCircle2 size={13} /> Query succeeded
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-medium text-destructive">
+                  <AlertCircle size={13} /> SQL Error
+                </span>
+              )}
+              <span className="text-muted-foreground">{sqlOutput.durationMs} ms</span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="h-6 w-6 cursor-pointer"
+              aria-label="Close SQL output"
+              onClick={() => setSqlOutput(null)}
+            >
+              <X size={13} />
+            </Button>
+          </div>
+
+          <div className="flex-1 overflow-auto p-2">
+            {!sqlOutput.ok ? (
+              <pre className="whitespace-pre-wrap rounded bg-destructive/10 p-2.5 font-mono text-xs text-destructive">
+                {sqlOutput.error}
+              </pre>
+            ) : !sqlOutput.results || sqlOutput.results.length === 0 ? (
+              <p className="px-1 py-2 text-xs text-muted-foreground">
+                Statement executed successfully ({sqlOutput.rowsModified ?? 0} rows affected).
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {sqlOutput.results.map((res, rIdx) => (
+                  <div key={rIdx} className="overflow-hidden rounded border border-border">
+                    <div className="flex items-center justify-between border-b border-border bg-muted/30 px-2.5 py-1 text-[11px] text-muted-foreground">
+                      <span>
+                        Result {sqlOutput.results!.length > 1 ? `#${rIdx + 1} · ` : ''}
+                        {res.values.length} rows × {res.columns.length} cols
+                        {res.truncated && res.totalRows
+                          ? ` (showing first ${res.values.length} of ${res.totalRows})`
+                          : ''}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 cursor-pointer gap-1 px-2 text-[11px]"
+                        onClick={() => exportSqlResultCsv(res, rIdx)}
+                      >
+                        <Download size={11} /> .csv
+                      </Button>
+                    </div>
+                    <div className="max-h-44 overflow-auto">
+                      <table className="vault-xlsx-grid w-full">
+                        <thead>
+                          <tr>
+                            <th className="w-10">#</th>
+                            {res.columns.map((col, cIdx) => (
+                              <th key={`${col}-${cIdx}`} className="px-2 text-left">
+                                {col}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {res.values.map((row, rowIdx) => (
+                            <tr key={rowIdx}>
+                              <th scope="row">{rowIdx + 1}</th>
+                              {row.map((val, colIdx) => (
+                                <td key={colIdx} className="max-w-xs truncate px-2 py-1 text-xs">
+                                  {val === null ? (
+                                    <span className="italic text-muted-foreground">NULL</span>
+                                  ) : (
+                                    String(val)
+                                  )}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
     </article>
   )
 }

@@ -2,6 +2,7 @@ import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { dirname, join, normalize } from 'path'
 import PptxGenJS from 'pptxgenjs'
+import { executeSqlQuery } from './sql-service'
 import {
   buildXlsxBuffer,
   exportCsvFromWorkbook,
@@ -1000,5 +1001,9 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : 'Failed to parse .xlsx' }
     }
+  })
+
+  ipcMain.handle('sql:execute', async (_event, query: string) => {
+    return executeSqlQuery(query)
   })
 }

@@ -16,12 +16,14 @@ import {
   LibraryBig,
   NotebookPen,
   PenTool,
+  Plus,
   Presentation,
   Settings,
   Star,
   TableProperties,
   Tags,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,11 +32,21 @@ import {
   CollapsibleTrigger
 } from '@/components/ui/collapsible'
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle
+} from '@/components/ui/dialog'
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Sidebar,
   SidebarContent,
@@ -51,7 +63,6 @@ import {
   folderColors,
   inView,
   library,
-  tags,
   type Folder,
   type Note,
   type View
@@ -64,12 +75,15 @@ interface AppSidebarProps {
   notes: Note[]
   selectedNoteId?: string
   folders: Folder[]
+  tags: string[]
   folderAction: JSX.Element
   shortcut: string
   onNavigate: (view: View) => void
   onFolderAction: (mode: 'create' | 'file' | 'rename' | 'delete', folder: Folder) => void
   onOpenNote: (note: Note) => void
   onRenameNote: (note: Note) => void
+  onCreateTag: (tag: string) => void
+  onDeleteTag: (tag: string) => void
   onSettings: () => void
 }
 
@@ -78,15 +92,21 @@ export function AppSidebar({
   notes,
   selectedNoteId,
   folders,
+  tags,
   folderAction,
   shortcut,
   onNavigate,
   onFolderAction,
   onOpenNote,
   onRenameNote,
+  onCreateTag,
+  onDeleteTag,
   onSettings
 }: AppSidebarProps): JSX.Element {
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({})
+  const [tagDialogOpen, setTagDialogOpen] = useState(false)
+  const [newTagName, setNewTagName] = useState('')
+  const [tagError, setTagError] = useState('')
   const hasExpandedFolders = Object.values(expandedFolders).some(Boolean)
 
   function renderFileIcon(fileName?: string): JSX.Element {
@@ -432,12 +452,118 @@ export function AppSidebar({
               {renderFolders()}
             </ul>
           </SidebarGroup>
-          <SidebarGroup>
-            <SidebarGroupLabel>Tags</SidebarGroupLabel>
+          <SidebarGroup className="vault-folders-group">
+            <div className="vault-folders-header">
+              <SidebarGroupLabel className="vault-folders-label">Tags</SidebarGroupLabel>
+              <div className="vault-folders-toolbar">
+                <button
+                  type="button"
+                  className="vault-folder-toolbar-btn cursor-pointer"
+                  title="Create tag"
+                  aria-label="Create tag"
+                  onClick={() => {
+                    setNewTagName('')
+                    setTagError('')
+                    setTagDialogOpen(true)
+                  }}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
             <SidebarMenu>
-              {tags.map((tag) => navItem(tag, tag, <Tags />, { showCount: false }))}
+              {tags.map((tag) => (
+                <SidebarMenuItem key={tag} className="group/tag">
+                  <SidebarMenuButton
+                    className="vault-nav-button"
+                    isActive={view === tag}
+                    aria-current={view === tag ? 'page' : undefined}
+                    onClick={() => onNavigate(tag)}
+                    tooltip={tag}
+                  >
+                    <Tags />
+                    <span>{tag}</span>
+                    <SidebarMenuBadge>
+                      {notes.filter((n) => !n.trashed && n.tags.includes(tag)).length}
+                    </SidebarMenuBadge>
+                  </SidebarMenuButton>
+                  <button
+                    type="button"
+                    aria-label={`Delete tag ${tag}`}
+                    title={`Delete tag ${tag}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onDeleteTag(tag)
+                    }}
+                    className="vault-tag-delete group-hover/tag:flex"
+                  >
+                    <X size={12} />
+                  </button>
+                </SidebarMenuItem>
+              ))}
+              {tags.length === 0 && (
+                <li className="px-3 py-1 text-xs" style={{ color: 'var(--sidebar-muted)' }}>
+                  No tags yet
+                </li>
+              )}
             </SidebarMenu>
           </SidebarGroup>
+
+          <Dialog open={tagDialogOpen} onOpenChange={setTagDialogOpen}>
+            <DialogContent className="sm:max-w-sm">
+              <DialogTitle className="flex items-center gap-2">
+                <Tags size={18} aria-hidden="true" />
+                Create tag
+              </DialogTitle>
+              <DialogDescription>
+                Create a custom tag to organize and filter your notes and files.
+              </DialogDescription>
+              <form
+                className="grid gap-4"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const clean = newTagName.trim().replace(/^#/, '').toLowerCase()
+                  if (!clean) {
+                    setTagError('Enter a tag name.')
+                    return
+                  }
+                  if (tags.includes(clean)) {
+                    setTagError('This tag already exists.')
+                    return
+                  }
+                  onCreateTag(clean)
+                  setTagDialogOpen(false)
+                  setNewTagName('')
+                }}
+              >
+                <div className="grid gap-2">
+                  <Label htmlFor="new-tag-name">Tag name</Label>
+                  <Input
+                    id="new-tag-name"
+                    autoFocus
+                    placeholder="e.g. work, finance, urgent"
+                    value={newTagName}
+                    onChange={(e) => {
+                      setNewTagName(e.target.value)
+                      setTagError('')
+                    }}
+                    aria-invalid={!!tagError}
+                  />
+                  {tagError && (
+                    <p role="alert" className="text-xs text-destructive">
+                      {tagError}
+                    </p>
+                  )}
+                </div>
+                <DialogFooter>
+                  <DialogClose render={<Button type="button" variant="outline" />}>
+                    Cancel
+                  </DialogClose>
+                  <Button type="submit">Create tag</Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
         </SidebarContent>
 
         <SidebarFooter className="vault-sidebar-footer">

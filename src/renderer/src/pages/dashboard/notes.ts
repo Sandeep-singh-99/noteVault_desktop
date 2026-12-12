@@ -4,8 +4,6 @@ export const folders = [
   { id: 'ideas', title: 'Ideas' }
 ] as const
 
-export const tags = ['project', 'reading', 'journal'] as const
-
 export const folderColors = {
   Lavender: '#d8b8e2',
   Blue: '#9ecbfa',
@@ -36,7 +34,7 @@ export interface Folder {
   trashed?: boolean
   trashedAt?: number
 }
-export type Tag = (typeof tags)[number]
+export type Tag = string
 export type View = (typeof library)[number]['id'] | FolderId | Tag
 
 export interface Note {
@@ -54,6 +52,19 @@ export interface Note {
 
 export const storageKey = 'notevault.notes'
 export const foldersStorageKey = 'notevault.folders'
+export const tagsStorageKey = 'notevault.tags'
+
+export function loadTags(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(tagsStorageKey) ?? '[]')
+    if (Array.isArray(saved)) {
+      return saved.filter((t): t is string => typeof t === 'string' && !!t.trim())
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return []
+}
 
 export type NoteFileExt =
   | '.mdx'
@@ -153,33 +164,33 @@ const examples: Omit<Note, 'id' | 'updatedAt'>[] = [
     title: 'A slower kind of morning',
     body: 'Open the window before opening the laptop. Put the kettle on, leave the phone where it is, and give the morning a little room.\n\nI want to read a few pages before the day gets loud. A chapter would be nice, but a paragraph counts.\n\nWhile the tea is still warm, write down one thing worth doing today. The rest of the list can wait.',
     folder: 'personal',
-    tags: ['journal'],
+    tags: [],
     favorite: true
   },
   {
     title: 'Studio notes',
     body: 'Bring two directions to the next review. Keep the first pass loose and leave room for questions.\n\nBefore Friday, gather references for color and type.',
     folder: 'work',
-    tags: ['project']
+    tags: []
   },
   {
     title: 'The reading shelf',
     body: 'A short list of books to come back to. Start with a collection of essays for the train.',
     folder: 'personal',
-    tags: ['reading'],
+    tags: [],
     favorite: true
   },
   {
     title: 'Weekend field notes',
     body: 'Take the long way home through the park. Bring a notebook and try to name what is growing along the path.',
     folder: 'ideas',
-    tags: ['journal']
+    tags: []
   },
   {
     title: 'Small things to make',
     body: 'A folded map, a postcard series and a better place to keep the pencils.',
     folder: 'ideas',
-    tags: ['project']
+    tags: []
   },
   {
     title: 'Monday planning',

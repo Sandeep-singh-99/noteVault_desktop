@@ -21,6 +21,7 @@ import {
   Search,
   Star,
   TableProperties,
+  Tags,
   Trash2,
   X
 } from 'lucide-react'
@@ -70,10 +71,11 @@ import {
   library,
   loadFolders,
   loadNotes,
+  loadTags,
   mdxFileName,
   purgeExpiredTrash,
   storageKey,
-  tags,
+  tagsStorageKey,
   trashDaysLeft,
   currentTimestamp,
   type FolderColor,
@@ -183,6 +185,7 @@ function DocumentHeading({
 export default function Dashboard(): JSX.Element {
   const [notes, setNotes] = useState(loadNotes)
   const [customFolders, setCustomFolders] = useState(loadFolders)
+  const [customTags, setCustomTags] = useState(loadTags)
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null)
   const [folderColor, setFolderColor] = useState<FolderColor>('Lavender')
   const [newFileExt, setNewFileExt] = useState<NoteFileExt>('.mdx')
@@ -637,7 +640,7 @@ export default function Dashboard(): JSX.Element {
 
   const createNote = useCallback((): void => {
     const folder = [...folders, ...customFolders].find(({ id }) => id === view)
-    const tag = tags.find((tag) => tag === view)
+    const tag = allTags.find((tag) => tag === view)
     const note: Note = {
       id: crypto.randomUUID(),
       title: '',
@@ -691,6 +694,45 @@ export default function Dashboard(): JSX.Element {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [createNote, folderDialogOpen, openSettings, setOpenMobile, settingsOpen])
+
+  const allTags = Array.from(
+    new Set([...customTags, ...notes.flatMap((n) => n.tags)])
+  ).sort((a, b) => a.localeCompare(b))
+
+  function saveTagsList(next: string[]): void {
+    setCustomTags(next)
+    try {
+      localStorage.setItem(tagsStorageKey, JSON.stringify(next))
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function createTag(raw: string, attachToNoteId?: string): void {
+    const clean = raw.trim().replace(/^#/, '').toLowerCase()
+    if (!clean) return
+    if (!allTags.includes(clean)) {
+      saveTagsList([...allTags, clean])
+    }
+    if (attachToNoteId) {
+      const target = notes.find((n) => n.id === attachToNoteId)
+      if (target && !target.tags.includes(clean)) {
+        updateNote(attachToNoteId, { tags: [...target.tags, clean] })
+      }
+    }
+  }
+
+  function deleteTag(tag: string): void {
+    saveTagsList(allTags.filter((t) => t !== tag))
+    saveNotes(notes.map((n) => (n.tags.includes(tag) ? { ...n, tags: n.tags.filter((t) => t !== tag) } : n)))
+    if (view === tag) setView('all')
+  }
+
+  function toggleNoteTag(note: Note, tag: string): void {
+    const has = note.tags.includes(tag)
+    const nextTags = has ? note.tags.filter((t) => t !== tag) : [...note.tags, tag]
+    updateNote(note.id, { tags: nextTags })
+  }
 
   function updateNote(id: string, changes: Partial<Note>): void {
     setSelectedId(id)
@@ -899,12 +941,15 @@ export default function Dashboard(): JSX.Element {
         notes={notes}
         selectedNoteId={selected?.id}
         folders={customFolders}
+        tags={allTags}
         folderAction={folderAction}
         onFolderAction={(mode, folder) =>
           openFolderDialog(mode === 'create' ? { mode, parent: folder } : { mode, folder })
         }
         onOpenNote={openFolderNote}
         onRenameNote={(note) => openFolderDialog({ mode: 'rename-file', note })}
+        onCreateTag={(tag) => createTag(tag)}
+        onDeleteTag={deleteTag}
         shortcut={shortcut}
         onNavigate={navigate}
         onSettings={openSettings}
@@ -1154,6 +1199,50 @@ export default function Dashboard(): JSX.Element {
                         </>
                       ) : (
                         <>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="vault-tool h-7 cursor-pointer gap-1 px-2 text-xs"
+                                  aria-label="Manage tags"
+                                  title="Add or create tags"
+                                />
+                              }
+                            >
+                              <Tags size={14} />
+                              {selected.tags.length > 0 && (
+                                <span className="rounded bg-accent px-1 text-[10px] font-semibold">
+                                  {selected.tags.length}
+                                </span>
+                              )}
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-48 p-1.5">
+                              {allTags.length === 0 ? (
+                                <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                                  No tags yet. Create one in the sidebar.
+                                </div>
+                              ) : (
+                                allTags.map((tag) => {
+                                  const active = selected.tags.includes(tag)
+                                  return (
+                                    <DropdownMenuItem
+                                      key={tag}
+                                      className="cursor-pointer"
+                                      onClick={() => toggleNoteTag(selected, tag)}
+                                    >
+                                      <Check
+                                        size={13}
+                                        className={active ? 'opacity-100' : 'opacity-0'}
+                                      />
+                                      <span className="truncate">#{tag}</span>
+                                    </DropdownMenuItem>
+                                  )
+                                })
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                           <Button
                             variant="ghost"
                             size="icon-sm"

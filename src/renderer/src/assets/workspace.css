@@ -169,6 +169,25 @@
   background-color: var(--sidebar-hover);
   color: var(--sidebar-foreground);
 }
+.vault-tag-delete {
+  position: absolute;
+  top: 6px;
+  right: 28px;
+  display: none;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--sidebar-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.vault-tag-delete:hover,
+.vault-tag-delete:focus-visible {
+  background-color: var(--sidebar-hover);
+  color: var(--sidebar-foreground);
+}
 .vault-tree,
 .vault-tree-children {
   display: flex;

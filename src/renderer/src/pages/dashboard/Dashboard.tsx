@@ -24,6 +24,7 @@ import {
   type CodeDataKind
 } from '@/components/code-data-editor/code-data-document'
 import { CsvDocument, createDefaultCsvBody } from '@/components/code-data-editor/csv-document'
+import { createDefaultDocxBody, DocxDocument } from '@/components/docx-editor/docx-document'
 import { MdxDocument } from '@/components/mdx-editor/mdx-document'
 import {
   createDefaultExcalidrawScene,
@@ -185,6 +186,7 @@ export default function Dashboard(): JSX.Element {
   const lowerFileName = selected?.fileName?.toLowerCase() ?? ''
   const isPptx = lowerFileName.endsWith('.pptx')
   const isXlsx = lowerFileName.endsWith('.xlsx')
+  const isDocx = lowerFileName.endsWith('.docx')
   const isExcalidraw = lowerFileName.endsWith('.excalidraw')
   const isCsv = lowerFileName.endsWith('.csv')
   const codeDataKind: CodeDataKind | null = lowerFileName.endsWith('.json')
@@ -194,7 +196,8 @@ export default function Dashboard(): JSX.Element {
       : lowerFileName.endsWith('.sql')
         ? 'sql'
         : null
-  const isMdx = !!selected?.fileName && !isPptx && !isXlsx && !isExcalidraw && !isCsv && !codeDataKind
+  const isMdx =
+    !!selected?.fileName && !isPptx && !isXlsx && !isDocx && !isExcalidraw && !isCsv && !codeDataKind
   const selectedFolder = folderOptions.find(({ id }) => id === selected?.folder)
 
   const scheduleDiskSave = useCallback(
@@ -476,6 +479,7 @@ export default function Dashboard(): JSX.Element {
     const lowerNew = fileName.toLowerCase()
     const isPresentation = lowerNew.endsWith('.pptx')
     const isSpreadsheet = lowerNew.endsWith('.xlsx')
+    const isWordDoc = lowerNew.endsWith('.docx')
     const isDrawing = lowerNew.endsWith('.excalidraw')
     const isCsvFile = lowerNew.endsWith('.csv')
     const newCodeKind: CodeDataKind | null = lowerNew.endsWith('.json')
@@ -493,13 +497,15 @@ export default function Dashboard(): JSX.Element {
         ? serializePptxDeck(createDefaultPptxDeck(fileName))
         : isSpreadsheet
           ? serializeWorkbook(createDefaultWorkbook())
-          : isDrawing
-            ? createDefaultExcalidrawScene()
-            : isCsvFile
-              ? createDefaultCsvBody()
-              : newCodeKind
-                ? createDefaultCodeDataBody(newCodeKind, fileName)
-                : '',
+          : isWordDoc
+            ? createDefaultDocxBody(fileName)
+            : isDrawing
+              ? createDefaultExcalidrawScene()
+              : isCsvFile
+                ? createDefaultCsvBody()
+                : newCodeKind
+                  ? createDefaultCodeDataBody(newCodeKind, fileName)
+                  : '',
       folder: folder.id,
       tags: [],
       updatedAt: currentTimestamp()
@@ -516,7 +522,9 @@ export default function Dashboard(): JSX.Element {
         ? '.pptx'
         : lower.endsWith('.xlsx')
           ? '.xlsx'
-          : lower.endsWith('.excalidraw')
+          : lower.endsWith('.docx')
+            ? '.docx'
+            : lower.endsWith('.excalidraw')
             ? '.excalidraw'
             : lower.endsWith('.json')
               ? '.json'
@@ -713,7 +721,7 @@ export default function Dashboard(): JSX.Element {
                 name="name"
                 placeholder={
                   isFileDialog
-                    ? 'note.mdx, deck.pptx, sheet.xlsx, sketch.excalidraw, data.json, query.sql, table.csv'
+                    ? 'note.mdx, doc.docx, deck.pptx, sheet.xlsx, sketch.excalidraw, data.json, query.sql'
                     : undefined
                 }
                 defaultValue={
@@ -926,7 +934,7 @@ export default function Dashboard(): JSX.Element {
             <section
               className="vault-editor"
               data-mdx={
-                isMdx || isPptx || isXlsx || isExcalidraw || isCsv || !!codeDataKind || undefined
+                isMdx || isPptx || isXlsx || isDocx || isExcalidraw || isCsv || !!codeDataKind || undefined
               }
               aria-label="Note editor"
             >
@@ -1056,6 +1064,17 @@ export default function Dashboard(): JSX.Element {
                       <ExcalidrawDocument
                         noteId={selected.id}
                         fileName={selected.fileName ?? 'Drawing.excalidraw'}
+                        heading={documentHeading}
+                        value={selected.body}
+                        readOnly={selected.trashed}
+                        onChange={(body) =>
+                          updateNote(selected.id, { body, updatedAt: Date.now() })
+                        }
+                      />
+                    ) : isDocx ? (
+                      <DocxDocument
+                        noteId={selected.id}
+                        fileName={selected.fileName ?? 'Document.docx'}
                         heading={documentHeading}
                         value={selected.body}
                         readOnly={selected.trashed}

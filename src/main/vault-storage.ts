@@ -2,6 +2,7 @@ import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { dirname, join, normalize } from 'path'
 import PptxGenJS from 'pptxgenjs'
+import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
 import { executeSqlQuery } from './sql-service'
 import {
   buildXlsxBuffer,
@@ -654,10 +655,11 @@ async function syncNoteFilesToDisk(
     const dirSegments = note.trashed ? ['.trash'] : getFolderSegments(note.folder, foldersById)
     const isPptx = !!note.fileName?.toLowerCase().endsWith('.pptx')
     const isXlsx = !!note.fileName?.toLowerCase().endsWith('.xlsx')
+    const isDocx = !!note.fileName?.toLowerCase().endsWith('.docx')
     const isExcalidraw = !!note.fileName?.toLowerCase().endsWith('.excalidraw')
     const plainExtMatch = /\.(json|yaml|yml|sql|csv)$/i.exec(note.fileName ?? '')
     const rawBase = note.fileName
-      ? note.fileName.replace(/\.(?:mdx|pptx|xlsx|excalidraw|json|yaml|yml|sql|csv)$/i, '')
+      ? note.fileName.replace(/\.(?:mdx|pptx|xlsx|docx|excalidraw|json|yaml|yml|sql|csv)$/i, '')
       : note.title || 'Untitled'
     const ext = isExcalidraw
       ? '.excalidraw'
@@ -665,11 +667,13 @@ async function syncNoteFilesToDisk(
         ? '.pptx'
         : isXlsx
           ? '.xlsx'
-          : plainExtMatch
-            ? `.${plainExtMatch[1].toLowerCase()}`
-            : note.fileName
-              ? '.mdx'
-              : '.md'
+          : isDocx
+            ? '.docx'
+            : plainExtMatch
+              ? `.${plainExtMatch[1].toLowerCase()}`
+              : note.fileName
+                ? '.mdx'
+                : '.md'
     const safeBase = sanitizeSegment(rawBase, 'Untitled')
 
     let candidateRel = join(...dirSegments, `${safeBase}${ext}`)
@@ -689,6 +693,9 @@ async function syncNoteFilesToDisk(
       await writeFile(fullPath, buffer)
     } else if (isXlsx) {
       const buffer = await buildXlsxBuffer(noteBody)
+      await writeFile(fullPath, buffer)
+    } else if (isDocx) {
+      const buffer = await buildDocxBuffer(noteBody, safeBase)
       await writeFile(fullPath, buffer)
     } else if (isExcalidraw) {
       const content =
@@ -1006,4 +1013,56 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
   ipcMain.handle('sql:execute', async (_event, query: string) => {
     return executeSqlQuery(query)
   })
+
+  ipcMain.handle('docx:import-file', async () => {
+    const win = getMainWindow()
+    const dialogOpts: Electron.OpenDialogOptions = {
+      title: 'Import Word Document (.docx)',
+      filters: [{ name: 'Word Document', extensions: ['docx'] }],
+      properties: ['openFile']
+    }
+    const res =
+      win && !win.isDestroyed()
+        ? await dialog.showOpenDialog(win, dialogOpts)
+        : await dialog.showOpenDialog(dialogOpts)
+    if (res.canceled || !res.filePaths.length) return { canceled: true }
+    try {
+      const json = await importDocxFromBuffer(await readFile(res.filePaths[0]))
+      return { canceled: false, ok: true, json, filePath: res.filePaths[0] }
+    } catch (error) {
+      return {
+        canceled: false,
+        ok: false,
+        error: error instanceof Error ? error.message : 'Failed to import .docx'
+      }
+    }
+  })
+
+  ipcMain.handle(
+    'docx:export-file',
+    async (_event, payload: { rawBody: string; defaultName?: string }) => {
+      const win = getMainWindow()
+      const dialogOpts: Electron.SaveDialogOptions = {
+        title: 'Export Word Document (.docx)',
+        defaultPath: payload.defaultName || 'document.docx',
+        filters: [{ name: 'Word Document', extensions: ['docx'] }]
+      }
+      const res =
+        win && !win.isDestroyed()
+          ? await dialog.showSaveDialog(win, dialogOpts)
+          : await dialog.showSaveDialog(dialogOpts)
+      if (res.canceled || !res.filePath) return { canceled: true }
+      try {
+        const buffer = await buildDocxBuffer(payload.rawBody, payload.defaultName || 'Document')
+        await writeFile(res.filePath, buffer)
+        return { canceled: false, ok: true, filePath: res.filePath }
+      } catch (error) {
+        return {
+          canceled: false,
+          ok: false,
+          error: error instanceof Error ? error.message : 'Failed to export .docx'
+        }
+      }
+    }
+  )
 }

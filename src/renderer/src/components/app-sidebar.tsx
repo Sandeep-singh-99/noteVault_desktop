@@ -106,6 +106,11 @@ export function AppSidebar({
         />
       )
     }
+    if (lower.endsWith('.docx')) {
+      return (
+        <FileText size={15} className="vault-tree-file-icon" data-ext="docx" aria-hidden="true" />
+      )
+    }
     if (lower.endsWith('.excalidraw')) {
       return (
         <PenTool

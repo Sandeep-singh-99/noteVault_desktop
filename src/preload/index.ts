@@ -30,6 +30,11 @@ const api = {
   },
   sql: {
     execute: (query: string) => ipcRenderer.invoke('sql:execute', query)
+  },
+  docx: {
+    importFile: () => ipcRenderer.invoke('docx:import-file'),
+    exportFile: (payload: { rawBody: string; defaultName?: string }) =>
+      ipcRenderer.invoke('docx:export-file', payload)
   }
 }
 

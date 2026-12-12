@@ -89,6 +89,19 @@ export interface NoteVaultAPI {
       error?: string
     }>
   }
+  docx?: {
+    importFile: () => Promise<{
+      canceled?: boolean
+      ok?: boolean
+      json?: string
+      filePath?: string
+      error?: string
+    }>
+    exportFile: (payload: {
+      rawBody: string
+      defaultName?: string
+    }) => Promise<{ canceled?: boolean; ok?: boolean; filePath?: string; error?: string }>
+  }
 }
 
 declare global {

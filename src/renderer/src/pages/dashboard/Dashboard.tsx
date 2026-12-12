@@ -948,6 +948,18 @@ export default function Dashboard(): JSX.Element {
         }
         onOpenNote={openFolderNote}
         onRenameNote={(note) => openFolderDialog({ mode: 'rename-file', note })}
+        onToggleFavorite={(note) =>
+          saveNotes(notes.map((n) => (n.id === note.id ? { ...n, favorite: !n.favorite } : n)))
+        }
+        onToggleNoteTag={toggleNoteTag}
+        onDeleteNote={(note) => {
+          saveNotes(
+            notes.map((n) =>
+              n.id === note.id ? { ...n, trashed: true, trashedAt: Date.now() } : n
+            )
+          )
+          if (selected?.id === note.id) setSelectedId(undefined)
+        }}
         onCreateTag={(tag) => createTag(tag)}
         onDeleteTag={deleteTag}
         shortcut={shortcut}

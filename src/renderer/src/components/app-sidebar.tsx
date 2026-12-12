@@ -13,8 +13,10 @@ import {
   FolderIcon,
   FolderOpen,
   FolderPlus,
+  Info,
   LibraryBig,
   NotebookPen,
+  Pencil,
   PenTool,
   Plus,
   Presentation,
@@ -31,6 +33,17 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from '@/components/ui/collapsible'
+import {
+  ContextMenu,
+  ContextMenuCheckboxItem,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
 import {
   Dialog,
   DialogClose,
@@ -82,6 +95,9 @@ interface AppSidebarProps {
   onFolderAction: (mode: 'create' | 'file' | 'rename' | 'delete', folder: Folder) => void
   onOpenNote: (note: Note) => void
   onRenameNote: (note: Note) => void
+  onToggleFavorite: (note: Note) => void
+  onToggleNoteTag: (note: Note, tag: string) => void
+  onDeleteNote: (note: Note) => void
   onCreateTag: (tag: string) => void
   onDeleteTag: (tag: string) => void
   onSettings: () => void
@@ -99,6 +115,9 @@ export function AppSidebar({
   onFolderAction,
   onOpenNote,
   onRenameNote,
+  onToggleFavorite,
+  onToggleNoteTag,
+  onDeleteNote,
   onCreateTag,
   onDeleteTag,
   onSettings
@@ -107,6 +126,7 @@ export function AppSidebar({
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
   const [newTagName, setNewTagName] = useState('')
   const [tagError, setTagError] = useState('')
+  const [propertiesNote, setPropertiesNote] = useState<Note | null>(null)
   const hasExpandedFolders = Object.values(expandedFolders).some(Boolean)
 
   function renderFileIcon(fileName?: string): JSX.Element {
@@ -354,41 +374,76 @@ export function AppSidebar({
                       const title = note.fileName ?? (note.title.trim() || 'Untitled note')
                       return (
                         <li key={note.id} className="vault-tree-node">
-                          <div
-                            className="vault-tree-row"
-                            style={{ '--tree-depth': depth + 1 } as CSSProperties}
-                            data-active={isCurrent || undefined}
-                          >
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="vault-tree-item vault-tree-file h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit"
-                              data-active={isCurrent || undefined}
-                              aria-current={isCurrent ? 'page' : undefined}
-                              title={title}
-                              onClick={() => onOpenNote(note)}
+                          <ContextMenu>
+                            <ContextMenuTrigger
+                              render={
+                                <div
+                                  className="vault-tree-row"
+                                  style={{ '--tree-depth': depth + 1 } as CSSProperties}
+                                  data-active={isCurrent || undefined}
+                                />
+                              }
                             >
-                              <span className="vault-tree-spacer" aria-hidden="true" />
-                              {renderFileIcon(note.fileName)}
-                              <span className="vault-tree-label">{title}</span>
-                            </Button>
-                            <div className="vault-tree-actions">
-                              <DropdownMenu>
-                                <DropdownMenuTrigger
-                                  className="vault-tree-action-btn"
-                                  aria-label={`Actions for ${title}`}
-                                  title="More actions..."
-                                >
-                                  <Ellipsis size={13} aria-hidden="true" />
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onClick={() => onRenameNote(note)}>
-                                    Rename
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
-                          </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="vault-tree-item vault-tree-file h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit"
+                                data-active={isCurrent || undefined}
+                                aria-current={isCurrent ? 'page' : undefined}
+                                title={title}
+                                onClick={() => onOpenNote(note)}
+                              >
+                                <span className="vault-tree-spacer" aria-hidden="true" />
+                                {renderFileIcon(note.fileName)}
+                                <span className="vault-tree-label">{title}</span>
+                              </Button>
+                            </ContextMenuTrigger>
+                            <ContextMenuContent className="w-52">
+                              <ContextMenuItem onClick={() => onRenameNote(note)}>
+                                <Pencil />
+                                Rename
+                              </ContextMenuItem>
+                              <ContextMenuItem onClick={() => onToggleFavorite(note)}>
+                                <Star
+                                  className={note.favorite ? 'fill-amber-400 text-amber-400' : ''}
+                                />
+                                {note.favorite ? 'Remove from Favorites' : 'Add to Favorites'}
+                              </ContextMenuItem>
+                              <ContextMenuSub>
+                                <ContextMenuSubTrigger>
+                                  <Tags />
+                                  Tags
+                                </ContextMenuSubTrigger>
+                                <ContextMenuSubContent className="w-44">
+                                  {tags.length === 0 ? (
+                                    <ContextMenuItem disabled>No tags yet</ContextMenuItem>
+                                  ) : (
+                                    tags.map((tag) => (
+                                      <ContextMenuCheckboxItem
+                                        key={tag}
+                                        checked={note.tags.includes(tag)}
+                                        onCheckedChange={() => onToggleNoteTag(note, tag)}
+                                      >
+                                        #{tag}
+                                      </ContextMenuCheckboxItem>
+                                    ))
+                                  )}
+                                </ContextMenuSubContent>
+                              </ContextMenuSub>
+                              <ContextMenuItem onClick={() => setPropertiesNote(note)}>
+                                <Info />
+                                Properties
+                              </ContextMenuItem>
+                              <ContextMenuSeparator />
+                              <ContextMenuItem
+                                variant="destructive"
+                                onClick={() => onDeleteNote(note)}
+                              >
+                                <Trash2 />
+                                Delete
+                              </ContextMenuItem>
+                            </ContextMenuContent>
+                          </ContextMenu>
                         </li>
                       )
                     })}
@@ -562,6 +617,71 @@ export function AppSidebar({
                   <Button type="submit">Create tag</Button>
                 </DialogFooter>
               </form>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog
+            open={!!propertiesNote}
+            onOpenChange={(open) => {
+              if (!open) setPropertiesNote(null)
+            }}
+          >
+            <DialogContent className="sm:max-w-md">
+              <DialogTitle>File properties</DialogTitle>
+              <DialogDescription>Details for this workspace file.</DialogDescription>
+              {propertiesNote && (
+                <dl className="divide-y divide-border/60 text-sm">
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <dt className="text-muted-foreground">Name</dt>
+                    <dd className="truncate font-medium text-foreground">
+                      {propertiesNote.fileName ??
+                        (propertiesNote.title.trim() || 'Untitled note')}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <dt className="text-muted-foreground">Type</dt>
+                    <dd className="font-mono text-xs text-foreground">
+                      {propertiesNote.fileName?.includes('.')
+                        ? `.${propertiesNote.fileName.split('.').pop()?.toLowerCase()}`
+                        : '.mdx'}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <dt className="text-muted-foreground">Folder</dt>
+                    <dd className="truncate text-foreground">
+                      {folders.find((f) => f.id === propertiesNote.folder)?.title ??
+                        propertiesNote.folder}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <dt className="text-muted-foreground">Modified</dt>
+                    <dd className="text-foreground">
+                      {new Date(propertiesNote.updatedAt).toLocaleString()}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <dt className="text-muted-foreground">Size</dt>
+                    <dd className="text-foreground">
+                      {new Blob([propertiesNote.body]).size.toLocaleString()} bytes
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <dt className="text-muted-foreground">Favorite</dt>
+                    <dd className="text-foreground">{propertiesNote.favorite ? 'Yes' : 'No'}</dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-4 py-2">
+                    <dt className="text-muted-foreground">Tags</dt>
+                    <dd className="text-right text-foreground">
+                      {propertiesNote.tags.length > 0
+                        ? propertiesNote.tags.map((t) => `#${t}`).join(', ')
+                        : 'None'}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+              <DialogFooter>
+                <DialogClose render={<Button type="button" variant="outline" />}>Close</DialogClose>
+              </DialogFooter>
             </DialogContent>
           </Dialog>
         </SidebarContent>

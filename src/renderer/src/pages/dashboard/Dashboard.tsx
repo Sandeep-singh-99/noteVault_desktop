@@ -6,14 +6,21 @@ import {
   ChevronDown,
   ChevronRight,
   CircleAlert,
+  Database,
+  FileCode2,
+  FileJson,
+  FileSpreadsheet,
   FileText,
   Folder,
   FolderPlus,
   Hash,
   LibraryBig,
+  PenTool,
+  Presentation,
   RotateCcw,
   Search,
   Star,
+  TableProperties,
   Trash2,
   X
 } from 'lucide-react'
@@ -72,6 +79,7 @@ import {
   type FolderColor,
   type Folder as NoteFolder,
   type Note,
+  type NoteFileExt,
   type View
 } from './notes'
 
@@ -84,6 +92,23 @@ const dateLong = new Intl.DateTimeFormat(undefined, {
 const shortcut = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 const noteName = (note: Note): string => note.title.trim() || 'Untitled note'
 const folderColorNames = Object.keys(folderColors) as FolderColor[]
+
+const NEW_FILE_TYPES: Array<{
+  ext: NoteFileExt
+  label: string
+  hint: string
+  icon: typeof FileText
+}> = [
+  { ext: '.mdx', label: 'Markdown', hint: 'Notes & MDX', icon: FileText },
+  { ext: '.docx', label: 'Word Doc', hint: 'Rich document', icon: FileText },
+  { ext: '.pptx', label: 'Slides', hint: 'Presentation', icon: Presentation },
+  { ext: '.xlsx', label: 'Spreadsheet', hint: 'Sheets & formulas', icon: FileSpreadsheet },
+  { ext: '.excalidraw', label: 'Whiteboard', hint: 'Freehand canvas', icon: PenTool },
+  { ext: '.json', label: 'JSON', hint: 'Tree & table', icon: FileJson },
+  { ext: '.yaml', label: 'YAML', hint: 'Config & tree', icon: FileCode2 },
+  { ext: '.sql', label: 'SQL Query', hint: 'Run SQLite', icon: Database },
+  { ext: '.csv', label: 'CSV Table', hint: 'Tabular data', icon: TableProperties }
+]
 
 type FolderDialog =
   | { mode: 'create'; parent?: NoteFolder }
@@ -144,6 +169,7 @@ export default function Dashboard(): JSX.Element {
   const [customFolders, setCustomFolders] = useState(loadFolders)
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null)
   const [folderColor, setFolderColor] = useState<FolderColor>('Lavender')
+  const [newFileExt, setNewFileExt] = useState<NoteFileExt>('.mdx')
   const [folderError, setFolderError] = useState('')
   const [view, setView] = useState<View>('all')
   const [selectedId, setSelectedId] = useState<string>()
@@ -459,8 +485,8 @@ export default function Dashboard(): JSX.Element {
     setOpenMobile(false)
   }
 
-  function createFile(value: string, folder: NoteFolder): void {
-    const fileName = mdxFileName(value)
+  function createFile(value: string, folder: NoteFolder, defaultExt: NoteFileExt = '.mdx'): void {
+    const fileName = mdxFileName(value, defaultExt)
     if (!fileName) {
       setFolderError('Enter a file name without path separators or reserved filename characters.')
       return
@@ -676,7 +702,7 @@ export default function Dashboard(): JSX.Element {
           </DialogFooter>
         </DialogContent>
       ) : (
-        <DialogContent>
+        <DialogContent className={makingFile ? 'sm:max-w-lg' : undefined}>
           <DialogTitle className="flex items-center gap-2">
             {isFileDialog ? (
               <FileText size={19} aria-hidden="true" />
@@ -696,6 +722,11 @@ export default function Dashboard(): JSX.Element {
                   ? 'Rename folder'
                   : 'Create folder'}
           </DialogTitle>
+          {makingFile && folderDialog?.mode === 'file' && (
+            <DialogDescription>
+              Choose a file type and name for <span className="font-medium text-foreground">{folderDialog.folder.title}</span>.
+            </DialogDescription>
+          )}
           <form
             key={
               folderDialog?.mode === 'rename' || folderDialog?.mode === 'file'
@@ -709,31 +740,74 @@ export default function Dashboard(): JSX.Element {
               event.preventDefault()
               const fields = new FormData(event.currentTarget)
               const name = String(fields.get('name') ?? '')
-              if (folderDialog?.mode === 'file') createFile(name, folderDialog.folder)
+              if (folderDialog?.mode === 'file') createFile(name, folderDialog.folder, newFileExt)
               else if (folderDialog?.mode === 'rename-file') renameFile(name, folderDialog.note)
               else saveFolder(name, folderColor, folderDialog)
             }}
           >
+            {makingFile && (
+              <div role="radiogroup" aria-label="File type" className="grid grid-cols-3 gap-2">
+                {NEW_FILE_TYPES.map((item) => {
+                  const Icon = item.icon
+                  const selectedType = newFileExt === item.ext
+                  return (
+                    <button
+                      key={item.ext}
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedType}
+                      onClick={() => setNewFileExt(item.ext)}
+                      className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        selectedType
+                          ? 'border-primary bg-accent/70 text-foreground ring-1 ring-primary'
+                          : 'border-border bg-card hover:bg-accent/40'
+                      }`}
+                    >
+                      <Icon
+                        size={16}
+                        className={`mt-0.5 shrink-0 ${
+                          selectedType ? 'text-primary' : 'text-muted-foreground'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold leading-tight">
+                          {item.label}
+                        </div>
+                        <div className="truncate text-[10.5px] text-muted-foreground">
+                          {item.ext} · {item.hint}
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
             <div className="grid gap-2">
               <Label htmlFor="folder-name">{isFileDialog ? 'File name' : 'Folder name'}</Label>
-              <Input
-                id="folder-name"
-                name="name"
-                placeholder={
-                  isFileDialog
-                    ? 'note.mdx, doc.docx, deck.pptx, sheet.xlsx, sketch.excalidraw, data.json, query.sql'
-                    : undefined
-                }
-                defaultValue={
-                  fileBeingRenamed
-                    ? (fileBeingRenamed.fileName ?? fileBeingRenamed.title)
-                    : folderBeingRenamed?.title
-                }
-                required
-                aria-invalid={!!folderError}
-                aria-describedby={folderError ? 'folder-error' : undefined}
-                onChange={() => setFolderError('')}
-              />
+              <div className="flex items-center gap-1.5">
+                <Input
+                  id="folder-name"
+                  name="name"
+                  autoFocus
+                  placeholder={makingFile ? 'untitled' : undefined}
+                  defaultValue={
+                    fileBeingRenamed
+                      ? (fileBeingRenamed.fileName ?? fileBeingRenamed.title)
+                      : folderBeingRenamed?.title
+                  }
+                  required
+                  aria-invalid={!!folderError}
+                  aria-describedby={folderError ? 'folder-error' : undefined}
+                  onChange={() => setFolderError('')}
+                  className="flex-1"
+                />
+                {makingFile && (
+                  <span className="shrink-0 rounded-md border border-border bg-muted/50 px-2.5 py-2 font-mono text-xs text-muted-foreground">
+                    {newFileExt}
+                  </span>
+                )}
+              </div>
               {folderError && (
                 <p id="folder-error" role="alert" className="text-destructive">
                   {folderError}

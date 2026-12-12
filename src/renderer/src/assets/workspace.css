@@ -1,7 +1,6 @@
 .vault-shell,
 .vault-settings,
 [data-slot='sidebar'][data-mobile='true'] {
-  --vault-light-sidebar: #302438;
   --desk: #f4f2ea;
   --list: #faf9f4;
   --paper: #fffcf5;
@@ -22,16 +21,19 @@
   --icon-work-ink: #46677a;
   --icon-ideas: #f5e9d3;
   --icon-ideas-ink: #895c22;
-  --sidebar: var(--vault-light-sidebar);
-  --sidebar-foreground: #f2eaf4;
-  --sidebar-border: #4c3c52;
-  --sidebar-ring: #eed5a0;
-  --sidebar-muted: #cbbbd0;
-  --sidebar-hover: #413249;
-  --sidebar-selected: #52405b;
-  --sidebar-mark: #493951;
-  --sidebar-mark-border: #79667e;
-  --sidebar-scroll: #786780;
+  --sidebar: #08080a;
+  --sidebar-foreground: #f4f4f5;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: #dacaf7;
+  --sidebar-muted: #a1a1aa;
+  --sidebar-indicator: #cdb5f5;
+  --sidebar-hover: rgba(255, 255, 255, 0.06);
+  --sidebar-accent: var(--sidebar-hover);
+  --sidebar-accent-foreground: var(--sidebar-foreground);
+  --sidebar-selected: rgba(182, 151, 234, 0.13);
+  --sidebar-mark: rgba(255, 255, 255, 0.07);
+  --sidebar-mark-border: rgba(255, 255, 255, 0.15);
+  --sidebar-scroll: rgba(255, 255, 255, 0.2);
 }
 
 .vault-shell {
@@ -45,27 +47,32 @@
 }
 
 .vault-sidebar {
-  background: var(--sidebar);
+  background:
+    radial-gradient(ellipse 190px 210px at 18% 0%, rgb(172 136 226 / 12%), transparent),
+    linear-gradient(180deg, #101014, var(--sidebar) 42%);
   color: var(--sidebar-foreground);
+  box-shadow: inset -1px 0 0 var(--sidebar-border);
 }
 
 .vault-sidebar-menu {
-  --popover: #36283f;
-  --popover-foreground: #f2eaf4;
-  --accent: #4c3b57;
+  --popover: rgba(16, 16, 20, 0.94);
+  --popover-foreground: #f4f4f5;
+  --accent: rgba(255, 255, 255, 0.1);
   --accent-foreground: #ffffff;
-  --border: #4c3c52;
-  --muted-foreground: #cbbbd0;
+  --border: rgba(255, 255, 255, 0.09);
+  --muted-foreground: #8e8e98;
   --destructive: #ff8593;
-  background-color: var(--popover);
+  background: linear-gradient(155deg, rgb(197 166 244 / 7%), transparent 64%), var(--popover);
+  backdrop-filter: blur(12px);
   color: var(--popover-foreground);
-  border: 1px solid #4c3c52;
-  box-shadow: 0 12px 32px rgba(14, 9, 18, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .vault-sidebar-header {
-  padding: 21px 16px 13px;
-  gap: 17px;
+  padding: 20px 16px 17px;
 }
 .vault-brand {
   display: flex;
@@ -81,8 +88,12 @@
   place-items: center;
   border: 1px solid var(--sidebar-mark-border);
   border-radius: 11px;
-  background: var(--sidebar-mark);
-  color: #f3d59b;
+  background: linear-gradient(145deg, rgb(185 150 242 / 23%), var(--sidebar-mark));
+  color: var(--sidebar-ring);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 4px 12px rgb(0 0 0 / 40%),
+    0 0 16px rgb(178 141 235 / 12%);
 }
 .vault-brand-text {
   display: grid;
@@ -105,13 +116,24 @@
   gap: 9px;
   padding-inline: 10px;
   border-radius: 8px;
-  background: #efd39b;
-  color: #382940;
+  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 100%);
+  color: #09090b;
   font-weight: 650;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 10px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 140ms ease,
+    box-shadow 180ms ease,
+    background 180ms ease;
 }
 .vault-create:hover {
-  background: #f5deb0;
-  color: #382940;
+  background: #ffffff;
+  color: #09090b;
+  transform: translateY(-0.5px);
+  box-shadow:
+    0 0 22px rgba(255, 255, 255, 0.22),
+    0 4px 14px rgba(0, 0, 0, 0.55);
 }
 .vault-sidebar kbd,
 .vault-search kbd {
@@ -126,12 +148,16 @@
 }
 .vault-navigation {
   padding: 3px 10px 12px;
-  gap: 5px;
+  gap: 10px;
   scrollbar-width: thin;
   scrollbar-color: var(--sidebar-scroll) transparent;
 }
 .vault-navigation [data-slot='sidebar-group'] {
   padding: 0;
+}
+.vault-navigation [data-slot='sidebar-group'] + [data-slot='sidebar-group'] {
+  padding-block-start: 6px;
+  border-top: 1px solid var(--sidebar-border);
 }
 .vault-navigation [data-slot='sidebar-group-label'] {
   height: 25px;
@@ -187,7 +213,7 @@
   position: absolute;
   top: 6px;
   right: 28px;
-  display: none;
+  display: flex;
   width: 20px;
   height: 20px;
   align-items: center;
@@ -195,7 +221,16 @@
   border-radius: 4px;
   color: var(--sidebar-muted);
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .vault-navigation [data-slot='sidebar-menu-item']:not(:hover, :focus-within) .vault-tag-delete {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 .vault-tag-delete:hover,
 .vault-tag-delete:focus-visible {
@@ -233,27 +268,34 @@
   display: flex;
   align-items: center;
   height: 24px;
-  border-radius: 4px;
+  border-radius: 6px;
   padding-inline-start: calc(6px + var(--tree-depth, 0) * 14px);
   padding-inline-end: 4px;
   color: var(--sidebar-foreground);
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease;
 }
 .vault-tree-row:hover {
-  background: var(--sidebar-hover);
+  background-color: var(--sidebar-hover);
 }
-.vault-tree-row[data-active] {
-  background: var(--sidebar-selected);
-  color: #f8f5e9;
+.vault-tree-row[data-active],
+.vault-nav-button[data-active] {
+  background-color: var(--sidebar-selected);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgb(196 168 244 / 17%);
 }
-.vault-tree-row[data-active]::before {
+.vault-tree-row[data-active]::before,
+.vault-nav-button[data-active]::before {
   content: '';
   position: absolute;
-  left: 0;
-  top: 3px;
-  bottom: 3px;
+  inset-inline-start: 0;
+  inset-block: 6px;
   width: 2px;
   border-radius: 1px;
-  background: var(--sidebar-ring);
+  background: var(--sidebar-indicator);
+  box-shadow: 0 0 8px rgb(190 153 247 / 55%);
+  pointer-events: none;
 }
 .vault-tree-item {
   display: flex;
@@ -315,6 +357,7 @@
   align-items: center;
   gap: 1px;
   margin-inline-start: 4px;
+  transition: opacity 120ms ease;
 }
 .vault-tree-action-btn {
   display: inline-flex;
@@ -340,31 +383,54 @@
   }
 }
 .vault-nav-button {
+  position: relative;
   height: 32px;
   padding-inline: 10px;
+  border-radius: 7px;
   color: var(--sidebar-foreground);
   font-size: 13px;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+.vault-nav-button:has(+ [data-slot='sidebar-menu-badge']) {
+  padding-inline-end: 32px;
+}
+.vault-nav-button:has(~ .vault-tag-delete) {
+  padding-inline-end: 53px;
 }
 .vault-nav-button svg {
   color: var(--sidebar-muted);
+  transition: color 140ms ease;
 }
 .vault-nav-button:hover,
 .vault-nav-button:focus-visible {
-  background: var(--sidebar-hover);
+  background-color: var(--sidebar-hover);
   color: var(--sidebar-foreground);
 }
-.vault-nav-button[data-active] {
-  background: var(--sidebar-selected);
-  color: #f8f5e9;
+.vault-nav-button:hover svg,
+.vault-nav-button:focus-visible svg {
+  color: var(--sidebar-foreground);
+}
+.vault-nav-button[data-active]:is(:hover, :focus-visible) {
+  background-color: var(--sidebar-selected);
 }
 .vault-nav-button[data-active] svg {
-  color: #efd39b;
+  color: var(--sidebar-indicator);
 }
 .vault-navigation [data-slot='sidebar-menu-badge'] {
   top: 7px;
   right: 7px;
+  height: 18px;
+  border-radius: 4px;
+  background-color: rgb(255 255 255 / 5%);
   color: var(--sidebar-muted);
   font-size: 11px;
+}
+.vault-navigation .vault-nav-button[data-active] + [data-slot='sidebar-menu-badge'] {
+  background-color: rgb(196 168 244 / 12%);
+  color: var(--sidebar-ring);
 }
 .vault-navigation .vault-folder-row [data-slot='sidebar-menu-badge'] {
   right: 27px;
@@ -404,8 +470,13 @@ input:focus-visible + .vault-folder-swatch {
   gap: 10px;
   padding: 10px 10px 14px;
   border-top: 1px solid var(--sidebar-border);
+  background: linear-gradient(0deg, rgb(172 136 226 / 6%), transparent);
 }
 .vault-sidebar-footer kbd {
+  padding: 2px 4px;
+  border: 1px solid var(--sidebar-mark-border);
+  border-radius: 4px;
+  background-color: var(--sidebar-mark);
   color: var(--sidebar-muted);
 }
 .vault-local {
@@ -421,7 +492,8 @@ input:focus-visible + .vault-folder-swatch {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #d8b8e2;
+  background: var(--sidebar-indicator);
+  box-shadow: 0 0 8px rgb(190 153 247 / 40%);
 }
 [data-collapsible='icon'] .vault-sidebar-header {
   padding-inline: 10px;
@@ -429,6 +501,7 @@ input:focus-visible + .vault-folder-swatch {
 [data-collapsible='icon'] .vault-brand-text,
 [data-collapsible='icon'] .vault-sidebar kbd,
 [data-collapsible='icon'] .vault-local,
+[data-collapsible='icon'] .vault-tag-delete,
 [data-collapsible='icon'] .vault-navigation [data-slot='sidebar-group-label'],
 [data-collapsible='icon'] .vault-folders-header,
 [data-collapsible='icon'] .vault-tree-chevron,
@@ -452,9 +525,6 @@ input:focus-visible + .vault-folder-swatch {
   padding: 0;
   justify-content: center;
   border-radius: 6px;
-}
-[data-collapsible='icon'] .vault-tree-row[data-active]::before {
-  display: none;
 }
 [data-collapsible='icon'] .vault-tree-item {
   width: 32px;

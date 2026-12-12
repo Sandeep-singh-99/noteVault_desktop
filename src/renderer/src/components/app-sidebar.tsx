@@ -528,7 +528,7 @@ export function AppSidebar({
             </div>
             <SidebarMenu>
               {tags.map((tag) => (
-                <SidebarMenuItem key={tag} className="group/tag">
+                <SidebarMenuItem key={tag}>
                   <SidebarMenuButton
                     className="vault-nav-button"
                     isActive={view === tag}
@@ -538,10 +538,10 @@ export function AppSidebar({
                   >
                     <Tags />
                     <span>{tag}</span>
-                    <SidebarMenuBadge>
-                      {notes.filter((n) => !n.trashed && n.tags.includes(tag)).length}
-                    </SidebarMenuBadge>
                   </SidebarMenuButton>
+                  <SidebarMenuBadge>
+                    {notes.filter((n) => !n.trashed && n.tags.includes(tag)).length}
+                  </SidebarMenuBadge>
                   <button
                     type="button"
                     aria-label={`Delete tag ${tag}`}
@@ -550,7 +550,7 @@ export function AppSidebar({
                       e.stopPropagation()
                       onDeleteTag(tag)
                     }}
-                    className="vault-tag-delete group-hover/tag:flex"
+                    className="vault-tag-delete"
                   >
                     <X size={12} />
                   </button>

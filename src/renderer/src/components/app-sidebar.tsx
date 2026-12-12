@@ -330,7 +330,7 @@ export function AppSidebar({
                     >
                       <Ellipsis size={13} aria-hidden="true" />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
+                    <DropdownMenuContent align="end" className="vault-sidebar-menu">
                       <DropdownMenuItem
                         onClick={() => {
                           setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
@@ -398,7 +398,7 @@ export function AppSidebar({
                                 <span className="vault-tree-label">{title}</span>
                               </Button>
                             </ContextMenuTrigger>
-                            <ContextMenuContent className="w-52">
+                            <ContextMenuContent className="vault-sidebar-menu w-52">
                               <ContextMenuItem onClick={() => onRenameNote(note)}>
                                 <Pencil />
                                 Rename
@@ -414,7 +414,7 @@ export function AppSidebar({
                                   <Tags />
                                   Tags
                                 </ContextMenuSubTrigger>
-                                <ContextMenuSubContent className="w-44">
+                                <ContextMenuSubContent className="vault-sidebar-menu w-44 shadow-lg">
                                   {tags.length === 0 ? (
                                     <ContextMenuItem disabled>No tags yet</ContextMenuItem>
                                   ) : (

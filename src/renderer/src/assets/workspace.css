@@ -49,6 +49,20 @@
   color: var(--sidebar-foreground);
 }
 
+.vault-sidebar-menu {
+  --popover: #36283f;
+  --popover-foreground: #f2eaf4;
+  --accent: #4c3b57;
+  --accent-foreground: #ffffff;
+  --border: #4c3c52;
+  --muted-foreground: #cbbbd0;
+  --destructive: #ff8593;
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid #4c3c52;
+  box-shadow: 0 12px 32px rgba(14, 9, 18, 0.55);
+}
+
 .vault-sidebar-header {
   padding: 21px 16px 13px;
   gap: 17px;

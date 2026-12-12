@@ -851,14 +851,22 @@ input:focus-visible + .vault-folder-swatch {
   color: var(--muted-ink);
 }
 .vault-mdx-modes > button {
+  position: relative;
   height: 32px;
   width: 34px;
   border-radius: 6px;
 }
-.vault-mdx-modes [aria-pressed='true'] {
+.vault-mdx-modes [aria-selected='true'] {
   background: var(--selection);
   color: var(--accent-ink);
   box-shadow: 0 1px 2px #21192512;
+}
+.vault-mdx-modes [aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 7px 2px;
+  border-block-end: 2px solid var(--accent-ink);
+  border-radius: 999px;
 }
 .vault-mdx-canvas {
   display: flex;

@@ -109,6 +109,56 @@ function getFileTypeLabel(ext: string): string {
   return FILE_TYPE_META[ext]?.label ?? ext.toUpperCase()
 }
 
+function getFilePreviewText(file: Note, ext: string): string {
+  const raw = file.body.trim()
+  if (!raw) return 'Empty file'
+  if (ext === 'pptx') {
+    try {
+      const parsed = JSON.parse(raw) as { slides?: unknown[] }
+      const count = Array.isArray(parsed?.slides) ? parsed.slides.length : 0
+      return `${count} ${count === 1 ? 'slide' : 'slides'}`
+    } catch {
+      return 'Presentation'
+    }
+  }
+  if (ext === 'xlsx') {
+    try {
+      const parsed = JSON.parse(raw) as { sheets?: unknown[] }
+      const count = Array.isArray(parsed?.sheets) ? parsed.sheets.length : 0
+      return `${count} ${count === 1 ? 'sheet' : 'sheets'}`
+    } catch {
+      return 'Spreadsheet'
+    }
+  }
+  if (ext === 'excalidraw') {
+    try {
+      const parsed = JSON.parse(raw) as { elements?: unknown[] }
+      const count = Array.isArray(parsed?.elements) ? parsed.elements.length : 0
+      return count ? `${count} ${count === 1 ? 'element' : 'elements'}` : 'Empty canvas'
+    } catch {
+      return 'Whiteboard'
+    }
+  }
+  if (ext === 'docx') {
+    try {
+      const parsed = JSON.parse(raw) as { html?: string }
+      const text = (parsed?.html ?? raw).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+      return text || 'Empty document'
+    } catch {
+      return raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || 'Empty document'
+    }
+  }
+  if (ext === 'csv') {
+    const rows = raw.split(/\r?\n/).filter((line) => line.trim().length > 0).length
+    return `${rows} ${rows === 1 ? 'row' : 'rows'}`
+  }
+  const firstLine = raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[\s#>*`-]+/, '').trim())
+    .find(Boolean)
+  return firstLine || 'Empty file'
+}
+
 export function renderFileTypeIcon(
   extOrFileName: string,
   size = 18,
@@ -460,15 +510,30 @@ export function AllFilesView({
                     </div>
                   </div>
 
-                  <h2 className="vault-file-card-heading">
-                    <button
-                      type="button"
-                      className="vault-file-card-trigger"
-                      onClick={() => onOpenFile(file)}
-                    >
-                      {displayName}
-                    </button>
-                  </h2>
+                  <div className="vault-file-card-content">
+                    <h2 className="vault-file-card-heading">
+                      <button
+                        type="button"
+                        className="vault-file-card-trigger"
+                        onClick={() => onOpenFile(file)}
+                      >
+                        {displayName}
+                      </button>
+                    </h2>
+                    <p className="vault-file-card-preview">{getFilePreviewText(file, ext)}</p>
+                    {file.tags.length > 0 && (
+                      <div className="vault-file-card-tags">
+                        {file.tags.slice(0, 3).map((tag) => (
+                          <span key={tag} className="vault-file-tag-pill">
+                            #{tag}
+                          </span>
+                        ))}
+                        {file.tags.length > 3 && (
+                          <span className="vault-file-tag-pill">+{file.tags.length - 3}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
                   <footer className="vault-file-card-footer">
                     <span className="vault-file-folder-pill">

@@ -26,7 +26,9 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  Check,
   CheckSquare,
+  ChevronDown,
   Code2,
   Download,
   Expand,
@@ -246,6 +248,57 @@ const PageBreakExtension = Extension.create({
     ]
   }
 })
+
+function SelectMenu<T extends string>({
+  value,
+  options,
+  label,
+  disabled,
+  align = 'start',
+  className,
+  onChange
+}: {
+  value: T
+  options: ReadonlyArray<{ value: T; label: string }>
+  label: string
+  disabled?: boolean
+  align?: 'start' | 'end'
+  className?: string
+  onChange: (next: T) => void
+}): JSX.Element {
+  const currentLabel = options.find((o) => o.value === value)?.label ?? value
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            aria-label={label}
+            className={`h-7 cursor-pointer justify-between gap-1.5 px-2 text-xs font-normal ${className ?? ''}`}
+          />
+        }
+      >
+        <span className="truncate">{currentLabel}</span>
+        <ChevronDown size={12} className="shrink-0 opacity-60" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={align} className="min-w-36">
+        {options.map((opt) => (
+          <DropdownMenuItem
+            key={opt.value}
+            className="cursor-pointer text-xs"
+            onClick={() => onChange(opt.value)}
+          >
+            <span className="truncate">{opt.label}</span>
+            {opt.value === value && <Check size={13} className="ml-auto shrink-0" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 export function DocxDocument({
   noteId,
@@ -828,9 +881,8 @@ export function DocxDocument({
           <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
 
           <div className="vault-pptx-ribbon-group">
-            <select
-              aria-label="Block style"
-              className="h-7 rounded border border-border bg-background px-1.5 text-xs text-foreground"
+            <SelectMenu
+              label="Block style"
               value={
                 editor.isActive('heading', { level: 1 })
                   ? 'h1'
@@ -840,33 +892,32 @@ export function DocxDocument({
                       ? 'h3'
                       : 'p'
               }
-              onChange={(e) => {
-                const v = e.target.value
+              options={[
+                { value: 'p', label: 'Normal' },
+                { value: 'h1', label: 'Heading 1' },
+                { value: 'h2', label: 'Heading 2' },
+                { value: 'h3', label: 'Heading 3' }
+              ]}
+              onChange={(v) => {
                 if (v === 'p') editor.chain().focus().setParagraph().run()
                 else editor.chain().focus().toggleHeading({ level: Number(v.slice(1)) as 1 | 2 | 3 }).run()
               }}
-            >
-              <option value="p">Normal</option>
-              <option value="h1">Heading 1</option>
-              <option value="h2">Heading 2</option>
-              <option value="h3">Heading 3</option>
-            </select>
-            <select
-              aria-label="Font family"
-              className="h-7 rounded border border-border bg-background px-1.5 text-xs text-foreground"
+            />
+            <SelectMenu
+              label="Font family"
               value={(editor.getAttributes('textStyle').fontFamily as string) || ''}
-              onChange={(e) => {
-                const f = e.target.value
+              options={[
+                { value: '', label: 'Default Font' },
+                { value: 'Georgia, serif', label: 'Georgia' },
+                { value: 'Arial, sans-serif', label: 'Arial' },
+                { value: 'Calibri, sans-serif', label: 'Calibri' },
+                { value: 'Consolas, monospace', label: 'Consolas' }
+              ]}
+              onChange={(f) => {
                 if (!f) editor.chain().focus().unsetFontFamily().run()
                 else editor.chain().focus().setFontFamily(f).run()
               }}
-            >
-              <option value="">Default Font</option>
-              <option value="Georgia, serif">Georgia</option>
-              <option value="Arial, sans-serif">Arial</option>
-              <option value="Calibri, sans-serif">Calibri</option>
-              <option value="Consolas, monospace">Consolas</option>
-            </select>
+            />
           </div>
 
           <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
@@ -1279,36 +1330,34 @@ export function DocxDocument({
           {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {wordCount} words · {charCount} characters · ~{readMins} min read
         </span>
         <div className="flex items-center gap-2">
-          <select
-            aria-label="Paper size"
+          <SelectMenu
+            label="Paper size"
+            align="end"
             value={paperKey}
             disabled={readOnly}
-            onChange={(e) =>
+            className="h-6"
+            options={PAPER_SIZE_KEYS.map((key) => ({
+              value: key,
+              label: PAPER_DIMENSIONS[key].label
+            }))}
+            onChange={(nextSize) =>
               updatePageSetup({
                 ...pageSetup,
-                paperSize: e.target.value as DocxPaperSize
+                paperSize: nextSize
               })
             }
-            className="h-6 rounded border border-border bg-background px-1.5 text-xs text-foreground"
-          >
-            {PAPER_SIZE_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {PAPER_DIMENSIONS[key].label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Document zoom"
-            value={zoomScale}
-            onChange={(e) => setZoomScale(Number(e.target.value))}
-            className="h-6 rounded border border-border bg-background px-1 text-xs text-foreground"
-          >
-            {[75, 90, 100, 125, 150].map((z) => (
-              <option key={z} value={z}>
-                {z}%
-              </option>
-            ))}
-          </select>
+          />
+          <SelectMenu
+            label="Document zoom"
+            align="end"
+            value={String(zoomScale)}
+            className="h-6"
+            options={[75, 90, 100, 125, 150].map((z) => ({
+              value: String(z),
+              label: `${z}%`
+            }))}
+            onChange={(z) => setZoomScale(Number(z))}
+          />
         </div>
       </div>
 
@@ -1354,38 +1403,39 @@ export function DocxDocument({
           <div className="grid grid-cols-2 gap-3 py-2">
             <div className="space-y-1">
               <Label className="text-xs">Orientation</Label>
-              <select
-                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+              <SelectMenu
+                label="Orientation"
                 value={pageSetup.orientation ?? 'portrait'}
-                onChange={(e) =>
+                className="h-8 w-full"
+                options={[
+                  { value: 'portrait', label: 'Portrait' },
+                  { value: 'landscape', label: 'Landscape' }
+                ]}
+                onChange={(nextOrientation) =>
                   updatePageSetup({
                     ...pageSetup,
-                    orientation: e.target.value as 'portrait' | 'landscape'
+                    orientation: nextOrientation
                   })
                 }
-              >
-                <option value="portrait">Portrait</option>
-                <option value="landscape">Landscape</option>
-              </select>
+              />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Paper Size</Label>
-              <select
-                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+              <SelectMenu
+                label="Paper Size"
                 value={paperKey}
-                onChange={(e) =>
+                className="h-8 w-full"
+                options={PAPER_SIZE_KEYS.map((key) => ({
+                  value: key,
+                  label: PAPER_DIMENSIONS[key].label
+                }))}
+                onChange={(nextSize) =>
                   updatePageSetup({
                     ...pageSetup,
-                    paperSize: e.target.value as DocxPaperSize
+                    paperSize: nextSize
                   })
                 }
-              >
-                {PAPER_SIZE_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {PAPER_DIMENSIONS[key].label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <div className="col-span-2 space-y-1">
               <Label className="text-xs">Header Text</Label>

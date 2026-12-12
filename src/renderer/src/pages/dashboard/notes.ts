@@ -80,6 +80,11 @@ export type NoteFileExt =
   | '.sql'
   | '.csv'
 
+export function noteExtension(fileName?: string): string {
+  if (!fileName || !fileName.includes('.')) return 'mdx'
+  return fileName.split('.').pop()?.toLowerCase() ?? 'mdx'
+}
+
 export function mdxFileName(
   value: string,
   defaultExt: NoteFileExt = '.mdx'

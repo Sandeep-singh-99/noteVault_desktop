@@ -27,7 +27,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { folderColors, type Note } from '@/pages/dashboard/notes'
+import { folderColors, noteExtension, type Note } from '@/pages/dashboard/notes'
 
 export type FileTypeFilter = 'all' | 'notes' | 'office' | 'draw' | 'data'
 export type FileSortMode = 'updated' | 'title' | 'type'
@@ -71,8 +71,7 @@ const FILE_FILTER_TABS: Array<{ id: FileTypeFilter; label: string }> = [
 ]
 
 export function getFileExtension(fileName?: string): string {
-  if (!fileName || !fileName.includes('.')) return 'file'
-  return fileName.split('.').pop()?.toLowerCase() ?? 'file'
+  return fileName && fileName.includes('.') ? noteExtension(fileName) : 'file'
 }
 
 export function matchesFileCategory(fileName: string | undefined, category: FileTypeFilter): boolean {
@@ -92,42 +91,40 @@ export function matchesFileCategory(fileName: string | undefined, category: File
   )
 }
 
-function getFileTypeLabel(ext: string): string {
-  switch (ext) {
-    case 'mdx':
-    case 'md':
-      return 'Markdown'
-    case 'docx':
-      return 'Word Doc'
-    case 'pptx':
-      return 'Slides'
-    case 'xlsx':
-      return 'Spreadsheet'
-    case 'excalidraw':
-      return 'Whiteboard'
-    case 'json':
-      return 'JSON'
-    case 'yaml':
-    case 'yml':
-      return 'YAML'
-    case 'sql':
-      return 'SQL Query'
-    case 'csv':
-      return 'CSV Table'
-    default:
-      return ext.toUpperCase()
-  }
+const FILE_TYPE_META: Record<string, { label: string; icon: typeof FileText; dataExt: string }> = {
+  mdx: { label: 'Markdown', icon: FileText, dataExt: 'mdx' },
+  md: { label: 'Markdown', icon: FileText, dataExt: 'mdx' },
+  docx: { label: 'Word Doc', icon: FileText, dataExt: 'docx' },
+  pptx: { label: 'Slides', icon: Presentation, dataExt: 'pptx' },
+  xlsx: { label: 'Spreadsheet', icon: FileSpreadsheet, dataExt: 'xlsx' },
+  excalidraw: { label: 'Whiteboard', icon: PenTool, dataExt: 'excalidraw' },
+  json: { label: 'JSON', icon: FileJson, dataExt: 'json' },
+  yaml: { label: 'YAML', icon: FileCode2, dataExt: 'yaml' },
+  yml: { label: 'YAML', icon: FileCode2, dataExt: 'yaml' },
+  sql: { label: 'SQL Query', icon: Database, dataExt: 'sql' },
+  csv: { label: 'CSV Table', icon: TableProperties, dataExt: 'csv' }
 }
 
-function renderFileTypeIcon(ext: string, size = 18): JSX.Element {
-  if (ext === 'pptx') return <Presentation size={size} aria-hidden="true" />
-  if (ext === 'xlsx') return <FileSpreadsheet size={size} aria-hidden="true" />
-  if (ext === 'excalidraw') return <PenTool size={size} aria-hidden="true" />
-  if (ext === 'json') return <FileJson size={size} aria-hidden="true" />
-  if (ext === 'yaml' || ext === 'yml') return <FileCode2 size={size} aria-hidden="true" />
-  if (ext === 'sql') return <Database size={size} aria-hidden="true" />
-  if (ext === 'csv') return <TableProperties size={size} aria-hidden="true" />
-  return <FileText size={size} aria-hidden="true" />
+function getFileTypeLabel(ext: string): string {
+  return FILE_TYPE_META[ext]?.label ?? ext.toUpperCase()
+}
+
+export function renderFileTypeIcon(
+  extOrFileName: string,
+  size = 18,
+  options?: { className?: string; withDataExt?: boolean }
+): JSX.Element {
+  const ext = extOrFileName.includes('.') ? noteExtension(extOrFileName) : extOrFileName.toLowerCase()
+  const meta = FILE_TYPE_META[ext] ?? FILE_TYPE_META.mdx
+  const Icon = meta.icon
+  return (
+    <Icon
+      size={size}
+      className={options?.className}
+      data-ext={options?.withDataExt ? meta.dataExt : undefined}
+      aria-hidden="true"
+    />
+  )
 }
 
 function FileActionsMenu({

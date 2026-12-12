@@ -26,6 +26,7 @@ export interface VaultChangeLocationResult {
   vaultName: string
   notes: unknown[]
   folders: unknown[]
+  tags?: string[]
   loadedExisting: boolean
   error?: string
 }
@@ -48,6 +49,7 @@ export interface NoteVaultAPI {
       vaultName: string
       notes: unknown[]
       folders: unknown[]
+      tags?: string[]
     }) => Promise<VaultChangeLocationResult>
   }
   xlsx?: {

@@ -26,7 +26,12 @@ import {
   X
 } from 'lucide-react'
 import { AppSidebar } from '@/components/app-sidebar'
-import { AllFilesView, type FileSortMode, type FileTypeFilter } from '@/components/all-files-view'
+import {
+  AllFilesView,
+  renderFileTypeIcon,
+  type FileSortMode,
+  type FileTypeFilter
+} from '@/components/all-files-view'
 import {
   CodeDataDocument,
   createDefaultCodeDataBody,
@@ -101,15 +106,7 @@ const noteName = (note: Note): string => note.title.trim() || 'Untitled note'
 const folderColorNames = Object.keys(folderColors) as FolderColor[]
 
 function renderNoteTypeIcon(fileName?: string): JSX.Element {
-  const lower = fileName?.toLowerCase() ?? ''
-  if (lower.endsWith('.pptx')) return <Presentation size={15} aria-hidden="true" />
-  if (lower.endsWith('.xlsx')) return <FileSpreadsheet size={15} aria-hidden="true" />
-  if (lower.endsWith('.excalidraw')) return <PenTool size={15} aria-hidden="true" />
-  if (lower.endsWith('.json')) return <FileJson size={15} aria-hidden="true" />
-  if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return <FileCode2 size={15} aria-hidden="true" />
-  if (lower.endsWith('.sql')) return <Database size={15} aria-hidden="true" />
-  if (lower.endsWith('.csv')) return <TableProperties size={15} aria-hidden="true" />
-  return <FileText size={15} aria-hidden="true" />
+  return renderFileTypeIcon(fileName ?? '', 15)
 }
 
 const NEW_FILE_TYPES: Array<{
@@ -1694,17 +1691,26 @@ export default function Dashboard(): JSX.Element {
         onOpenChange={setSettingsOpen}
         notes={notes}
         folders={customFolders}
+        tags={customTags}
         initialVaultName={vaultName}
         initialVaultPath={vaultPath}
         onVaultChanged={(next) => {
+          latestVaultRef.current = {
+            notes: next.notes,
+            folders: next.folders,
+            tags: next.tags,
+            vaultName: next.vaultName
+          }
           setVaultName(next.vaultName)
           setVaultPath(next.vaultPath)
           setNotes(next.notes)
           setCustomFolders(next.folders)
+          setCustomTags(next.tags)
           if (!window.api?.vault) {
             try {
               localStorage.setItem(storageKey, JSON.stringify(next.notes))
               localStorage.setItem(foldersStorageKey, JSON.stringify(next.folders))
+              localStorage.setItem(tagsStorageKey, JSON.stringify(next.tags))
               setSaveError(false)
             } catch {
               // Ignore localStorage quota failures in browser mode.

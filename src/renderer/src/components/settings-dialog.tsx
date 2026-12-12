@@ -42,6 +42,7 @@ interface SettingsDialogProps {
   onOpenChange: (open: boolean) => void
   notes?: Note[]
   folders?: Folder[]
+  tags?: string[]
   initialVaultName?: string
   initialVaultPath?: string
   onVaultChanged?: (next: {
@@ -49,6 +50,7 @@ interface SettingsDialogProps {
     vaultPath: string
     notes: Note[]
     folders: Folder[]
+    tags: string[]
   }) => void
 }
 
@@ -57,6 +59,7 @@ export function SettingsDialog({
   onOpenChange,
   notes = [],
   folders = [],
+  tags = [],
   initialVaultName = 'Personal Vault',
   initialVaultPath = '',
   onVaultChanged
@@ -122,7 +125,8 @@ export function SettingsDialog({
         nextPath: vaultPath.trim(),
         vaultName: vaultName.trim() || 'Personal Vault',
         notes,
-        folders
+        folders,
+        tags
       })
       if (!result.ok) {
         setSaveError(
@@ -134,7 +138,8 @@ export function SettingsDialog({
         vaultName: result.vaultName,
         vaultPath: result.vaultPath,
         notes: result.notes as Note[],
-        folders: result.folders as Folder[]
+        folders: result.folders as Folder[],
+        tags: Array.isArray(result.tags) ? result.tags : []
       })
       setSaved(true)
       setTimeout(() => {

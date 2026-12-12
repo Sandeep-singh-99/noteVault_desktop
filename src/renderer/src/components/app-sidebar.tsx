@@ -3,13 +3,8 @@ import {
   ChevronRight,
   ChevronsDownUp,
   Clock,
-  Database,
   Ellipsis,
-  FileCode2,
-  FileJson,
   FilePlus,
-  FileSpreadsheet,
-  FileText,
   FolderIcon,
   FolderOpen,
   FolderPlus,
@@ -17,16 +12,14 @@ import {
   LibraryBig,
   NotebookPen,
   Pencil,
-  PenTool,
   Plus,
-  Presentation,
   Settings,
   Star,
-  TableProperties,
   Tags,
   Trash2,
   X
 } from 'lucide-react'
+import { renderFileTypeIcon } from '@/components/all-files-view'
 import { Button } from '@/components/ui/button'
 import {
   Collapsible,
@@ -140,63 +133,10 @@ export function AppSidebar({
   const hasExpandedFolders = Object.values(expandedFolders).some(Boolean)
 
   function renderFileIcon(fileName?: string): JSX.Element {
-    const lower = fileName?.toLowerCase() ?? ''
-    if (lower.endsWith('.pptx')) {
-      return (
-        <Presentation size={15} className="vault-tree-file-icon" data-ext="pptx" aria-hidden="true" />
-      )
-    }
-    if (lower.endsWith('.xlsx')) {
-      return (
-        <FileSpreadsheet
-          size={15}
-          className="vault-tree-file-icon"
-          data-ext="xlsx"
-          aria-hidden="true"
-        />
-      )
-    }
-    if (lower.endsWith('.docx')) {
-      return (
-        <FileText size={15} className="vault-tree-file-icon" data-ext="docx" aria-hidden="true" />
-      )
-    }
-    if (lower.endsWith('.excalidraw')) {
-      return (
-        <PenTool
-          size={15}
-          className="vault-tree-file-icon"
-          data-ext="excalidraw"
-          aria-hidden="true"
-        />
-      )
-    }
-    if (lower.endsWith('.json')) {
-      return (
-        <FileJson size={15} className="vault-tree-file-icon" data-ext="json" aria-hidden="true" />
-      )
-    }
-    if (lower.endsWith('.yaml') || lower.endsWith('.yml')) {
-      return (
-        <FileCode2 size={15} className="vault-tree-file-icon" data-ext="yaml" aria-hidden="true" />
-      )
-    }
-    if (lower.endsWith('.sql')) {
-      return (
-        <Database size={15} className="vault-tree-file-icon" data-ext="sql" aria-hidden="true" />
-      )
-    }
-    if (lower.endsWith('.csv')) {
-      return (
-        <TableProperties
-          size={15}
-          className="vault-tree-file-icon"
-          data-ext="csv"
-          aria-hidden="true"
-        />
-      )
-    }
-    return <FileText size={15} className="vault-tree-file-icon" data-ext="mdx" aria-hidden="true" />
+    return renderFileTypeIcon(fileName ?? '', 15, {
+      className: 'vault-tree-file-icon',
+      withDataExt: true
+    })
   }
 
   const navItem = (

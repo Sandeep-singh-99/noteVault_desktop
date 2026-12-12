@@ -1,5 +1,5 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
-import { realpathSync } from 'fs'
+import { existsSync, realpathSync } from 'fs'
 import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { dirname, join, normalize, resolve } from 'path'
 import PptxGenJS from 'pptxgenjs'
@@ -38,6 +38,11 @@ export interface VaultConfig {
   vaultName: string
 }
 
+interface ExportedFileMeta {
+  path: string
+  updatedAt?: number
+}
+
 interface StoredVault {
   version: 1
   vaultName: string
@@ -45,6 +50,7 @@ interface StoredVault {
   folders: VaultFolderRecord[]
   tags?: string[]
   exportedFiles?: string[]
+  exportedMeta?: ExportedFileMeta[]
   updatedAt: number
 }
 
@@ -673,11 +679,21 @@ async function syncNoteFilesToDisk(
   vaultPath: string,
   notes: VaultNoteRecord[],
   folders: VaultFolderRecord[],
-  previousFiles: string[]
-): Promise<string[]> {
+  previousFiles: string[],
+  previousMeta: ExportedFileMeta[]
+): Promise<{ exportedFiles: string[]; exportedMeta: ExportedFileMeta[] }> {
   const foldersById = new Map(folders.map((folder) => [folder.id, folder]))
+  const prevMetaByNoteId = new Map<string, ExportedFileMeta>()
+  // Match by note index only when note count aligns; otherwise fall back to full sync
+  const canSkipUnchanged = previousMeta.length === notes.length
+  if (canSkipUnchanged) {
+    notes.forEach((note, idx) => {
+      if (previousMeta[idx]) prevMetaByNoteId.set(note.id, previousMeta[idx])
+    })
+  }
   const usedPaths = new Set<string>()
   const nextFiles: string[] = []
+  const nextMeta: ExportedFileMeta[] = []
 
   for (const note of notes) {
     const dirSegments = note.trashed ? ['.trash'] : getFolderSegments(note.folder, foldersById)
@@ -711,8 +727,20 @@ async function syncNoteFilesToDisk(
     }
     usedPaths.add(candidateRel.toLowerCase())
     nextFiles.push(candidateRel)
+    nextMeta.push({ path: candidateRel, updatedAt: note.updatedAt })
 
     const fullPath = join(vaultPath, candidateRel)
+    const prev = prevMetaByNoteId.get(note.id)
+    if (
+      canSkipUnchanged &&
+      prev &&
+      prev.path === candidateRel &&
+      typeof note.updatedAt === 'number' &&
+      prev.updatedAt === note.updatedAt &&
+      existsSync(fullPath)
+    ) {
+      continue
+    }
     await ensureDir(dirname(fullPath))
     const noteTitle = (note.title ?? '').trim()
     const noteBody = note.body ?? ''
@@ -753,7 +781,15 @@ async function syncNoteFilesToDisk(
     }
   }
 
-  return nextFiles
+  return { exportedFiles: nextFiles, exportedMeta: nextMeta }
+}
+
+let vaultWriteQueue: Promise<void> = Promise.resolve()
+
+function enqueueVaultWrite(task: () => Promise<void>): Promise<void> {
+  const run = vaultWriteQueue.then(task, task)
+  vaultWriteQueue = run.catch(() => undefined)
+  return run
 }
 
 async function saveVaultToPath(
@@ -763,24 +799,34 @@ async function saveVaultToPath(
   folders: VaultFolderRecord[],
   tags?: string[]
 ): Promise<void> {
-  const existing = await readStoredVault(vaultPath)
-  const previousFiles = existing?.exportedFiles ?? []
-  await ensureDir(join(vaultPath, '.notevault'))
-  const exportedFiles = await syncNoteFilesToDisk(vaultPath, notes, folders, previousFiles)
-  const payload: StoredVault = {
-    version: 1,
-    vaultName,
-    notes,
-    folders,
-    tags: tags ?? existing?.tags,
-    exportedFiles,
-    updatedAt: Date.now()
-  }
-  await writeFile(
-    join(vaultPath, '.notevault', 'vault.json'),
-    JSON.stringify(payload, null, 2),
-    'utf-8'
-  )
+  return enqueueVaultWrite(async () => {
+    const existing = await readStoredVault(vaultPath)
+    const previousFiles = existing?.exportedFiles ?? []
+    const previousMeta = existing?.exportedMeta ?? []
+    await ensureDir(join(vaultPath, '.notevault'))
+    const { exportedFiles, exportedMeta } = await syncNoteFilesToDisk(
+      vaultPath,
+      notes,
+      folders,
+      previousFiles,
+      previousMeta
+    )
+    const payload: StoredVault = {
+      version: 1,
+      vaultName,
+      notes,
+      folders,
+      tags: tags ?? existing?.tags,
+      exportedFiles,
+      exportedMeta,
+      updatedAt: Date.now()
+    }
+    await writeFile(
+      join(vaultPath, '.notevault', 'vault.json'),
+      JSON.stringify(payload, null, 2),
+      'utf-8'
+    )
+  })
 }
 
 export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): void {
@@ -884,6 +930,7 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
         vaultName: string
         notes: VaultNoteRecord[]
         folders: VaultFolderRecord[]
+        tags?: string[]
       }
     ) => {
       try {
@@ -908,16 +955,24 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
             vaultName: payload.vaultName.trim() || existing.vaultName || config.vaultName,
             notes: existing.notes,
             folders: existing.folders,
+            tags: Array.isArray(existing.tags) ? existing.tags : [],
             loadedExisting: true
           }
         }
-        await saveVaultToPath(config.vaultPath, config.vaultName, payload.notes, payload.folders)
+        await saveVaultToPath(
+          config.vaultPath,
+          config.vaultName,
+          payload.notes,
+          payload.folders,
+          payload.tags
+        )
         return {
           ok: true,
           vaultPath: config.vaultPath,
           vaultName: config.vaultName,
           notes: payload.notes,
           folders: payload.folders,
+          tags: payload.tags ?? [],
           loadedExisting: false
         }
       } catch (error) {
@@ -927,6 +982,7 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
           vaultName: payload.vaultName,
           notes: payload.notes,
           folders: payload.folders,
+          tags: payload.tags ?? [],
           loadedExisting: false,
           error: error instanceof Error ? error.message : 'Failed to save vault location'
         }

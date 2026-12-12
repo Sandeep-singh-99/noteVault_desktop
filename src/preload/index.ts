@@ -16,6 +16,7 @@ const api = {
       vaultName: string
       notes: unknown[]
       folders: unknown[]
+      tags?: string[]
     }) => ipcRenderer.invoke('vault:change-location', payload)
   },
   xlsx: {

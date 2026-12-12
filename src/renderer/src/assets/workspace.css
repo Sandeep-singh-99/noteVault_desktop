@@ -2748,6 +2748,24 @@ input:focus-visible + .vault-folder-swatch {
   outline-offset: 2px;
   cursor: grabbing;
 }
+.vault-pptx-shape-handle {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--slide-accent);
+  border-radius: 2px;
+  background: #ffffff;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+}
+.vault-pptx-shape-handle[data-handle='nw'] { top: 0; left: 0; cursor: nwse-resize; }
+.vault-pptx-shape-handle[data-handle='n']  { top: 0; left: 50%; cursor: ns-resize; }
+.vault-pptx-shape-handle[data-handle='ne'] { top: 0; left: 100%; cursor: nesw-resize; }
+.vault-pptx-shape-handle[data-handle='e']  { top: 50%; left: 100%; cursor: ew-resize; }
+.vault-pptx-shape-handle[data-handle='se'] { top: 100%; left: 100%; cursor: nwse-resize; }
+.vault-pptx-shape-handle[data-handle='s']  { top: 100%; left: 50%; cursor: ns-resize; }
+.vault-pptx-shape-handle[data-handle='sw'] { top: 100%; left: 0; cursor: nesw-resize; }
+.vault-pptx-shape-handle[data-handle='w']  { top: 50%; left: 0; cursor: ew-resize; }
 .vault-pptx-shape-label {
   position: absolute;
   inset: 6px;

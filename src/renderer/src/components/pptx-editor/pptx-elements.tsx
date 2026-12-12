@@ -1,4 +1,4 @@
-import { useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import { Film, Music, Plus, Trash2, Video, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,6 +14,8 @@ import {
 const CHART_COLORS = ['#694476', '#2563eb', '#059669', '#d97706', '#dc2626', '#0891b2']
 const SLIDE_W = 13.333
 const SLIDE_H = 7.5
+
+type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
 
 function chartColor(index: number, custom?: string): string {
   return custom?.trim() || CHART_COLORS[index % CHART_COLORS.length]
@@ -617,6 +619,25 @@ export function PptxShapesLayer({
 }): JSX.Element | null {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const layerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!selectedId) return
+    const onPointerDown = (ev: PointerEvent): void => {
+      const target = ev.target as Element | null
+      if (target?.closest('.vault-pptx-shape-item, .vault-pptx-shape-bar')) return
+      setSelectedId(null)
+    }
+    const onKeyDown = (ev: KeyboardEvent): void => {
+      if (ev.key === 'Escape') setSelectedId(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [selectedId])
+
   if (!shapes || shapes.length === 0) return null
 
   const selected = shapes.find((s) => s.id === selectedId) ?? null
@@ -646,6 +667,59 @@ export function PptxShapesLayer({
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
   }
+
+  function startResize(
+    shape: SlideShape,
+    handle: ResizeHandle,
+    startX: number,
+    startY: number
+  ): void {
+    if (readOnly || !onChange || !layerRef.current) return
+    const rect = layerRef.current.getBoundingClientRect()
+    const orig = { x: shape.x, y: shape.y, w: shape.w, h: shape.h }
+    const minW = 0.4
+    const minH = shape.kind === 'line' ? 0.08 : 0.35
+
+    const onMove = (ev: PointerEvent): void => {
+      const dx = ((ev.clientX - startX) / rect.width) * SLIDE_W
+      const dy = ((ev.clientY - startY) / rect.height) * SLIDE_H
+      let { x, y, w, h } = orig
+
+      if (handle.includes('e')) {
+        w = Math.max(minW, Math.min(SLIDE_W - orig.x, orig.w + dx))
+      }
+      if (handle.includes('s')) {
+        h = Math.max(minH, Math.min(SLIDE_H - orig.y, orig.h + dy))
+      }
+      if (handle.includes('w')) {
+        const nextX = Math.max(0, Math.min(orig.x + orig.w - minW, orig.x + dx))
+        w = orig.x + orig.w - nextX
+        x = nextX
+      }
+      if (handle.includes('n')) {
+        const nextY = Math.max(0, Math.min(orig.y + orig.h - minH, orig.y + dy))
+        h = orig.y + orig.h - nextY
+        y = nextY
+      }
+
+      updateShape(shape.id, {
+        x: Number(x.toFixed(2)),
+        y: Number(y.toFixed(2)),
+        w: Number(w.toFixed(2)),
+        h: Number(h.toFixed(2))
+      })
+    }
+
+    const onUp = (): void => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+
+  const resizeHandles: ResizeHandle[] =
+    selected?.kind === 'line' ? ['w', 'e'] : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
   return (
     <div
@@ -684,6 +758,19 @@ export function PptxShapesLayer({
                 {shape.text}
               </span>
             )}
+            {isSelected &&
+              resizeHandles.map((handle) => (
+                <span
+                  key={handle}
+                  className="vault-pptx-shape-handle"
+                  data-handle={handle}
+                  role="presentation"
+                  onPointerDown={(e) => {
+                    e.stopPropagation()
+                    startResize(shape, handle, e.clientX, e.clientY)
+                  }}
+                />
+              ))}
           </div>
         )
       })}

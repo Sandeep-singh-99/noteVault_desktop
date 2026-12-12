@@ -140,11 +140,16 @@ function parseInlineRuns(
       if (srcMatch) {
         const imgType = srcMatch[1].toLowerCase() === 'jpg' ? 'jpg' : (srcMatch[1].toLowerCase() as 'png' | 'jpeg' | 'gif')
         const data = Buffer.from(srcMatch[2], 'base64')
+        const pctMatch = /width:\s*(\d+)%/i.exec(token)
+        const pct = pctMatch ? Math.min(100, Math.max(10, Number(pctMatch[1]))) : 100
         runs.push(
           new ImageRun({
             data,
             type: imgType === 'jpeg' ? 'jpg' : imgType,
-            transformation: { width: 420, height: 260 }
+            transformation: {
+              width: Math.round((520 * pct) / 100),
+              height: Math.round((320 * pct) / 100)
+            }
           })
         )
       }

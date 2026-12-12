@@ -132,6 +132,39 @@ function parseDocxPayload(raw: string): { html: string; pageSetup: DocxPageSetup
   return { html: trimmed, pageSetup: {} }
 }
 
+const ResizableImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      width: {
+        default: '100%',
+        parseHTML: (el) => el.style.width || el.getAttribute('width') || '100%',
+        renderHTML: (attrs) => (attrs.width ? { style: `width: ${attrs.width}` } : {})
+      },
+      align: {
+        default: 'left',
+        parseHTML: (el) =>
+          el.getAttribute('data-align') ||
+          (el.style.marginLeft === 'auto' && el.style.marginRight === 'auto'
+            ? 'center'
+            : el.style.marginLeft === 'auto'
+              ? 'right'
+              : 'left'),
+        renderHTML: (attrs) => {
+          const align = attrs.align || 'left'
+          const margin =
+            align === 'center'
+              ? 'display: block; margin-left: auto; margin-right: auto;'
+              : align === 'right'
+                ? 'display: block; margin-left: auto; margin-right: 0;'
+                : 'display: block; margin-left: 0; margin-right: auto;'
+          return { 'data-align': align, style: margin }
+        }
+      }
+    }
+  }
+})
+
 const PAGE_BREAK_PLUGIN_KEY = new PluginKey<DecorationSet>('docxPageBreaks')
 
 interface BreakSpec {
@@ -267,7 +300,7 @@ export function DocxDocument({
       TableHeader,
       TableCell,
       Link.configure({ openOnClick: false }),
-      Image,
+      ResizableImage,
       TaskList,
       TaskItem.configure({ nested: true }),
       PageBreakExtension
@@ -1079,6 +1112,55 @@ export function DocxDocument({
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
+        </div>
+      )}
+
+      {!readOnly && editor?.isActive('image') && (
+        <div className="vault-xlsx-ribbon bg-accent/30 py-1 text-xs">
+          <span className="px-1 font-medium text-muted-foreground">Image:</span>
+          {(['25%', '50%', '75%', '100%'] as const).map((w) => (
+            <Button
+              key={w}
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-6 px-2 text-xs"
+              aria-pressed={(editor.getAttributes('image').width || '100%') === w}
+              onClick={() => editor.chain().updateAttributes('image', { width: w }).focus().run()}
+            >
+              {w}
+            </Button>
+          ))}
+          <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
+          {(
+            [
+              ['left', AlignLeft, 'Align image left'],
+              ['center', AlignCenter, 'Center image'],
+              ['right', AlignRight, 'Align image right']
+            ] as const
+          ).map(([align, Icon, label]) => (
+            <HintTooltip key={align} label={label}>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="h-6 w-6"
+                aria-pressed={(editor.getAttributes('image').align || 'left') === align}
+                onClick={() => editor.chain().updateAttributes('image', { align }).focus().run()}
+              >
+                <Icon size={13} />
+              </Button>
+            </HintTooltip>
+          ))}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="ml-auto h-6 px-2 text-xs text-destructive"
+            onClick={() => editor.chain().focus().deleteSelection().run()}
+          >
+            <Trash2 size={12} className="mr-1" /> Delete
+          </Button>
         </div>
       )}
 

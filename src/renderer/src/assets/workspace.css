@@ -3739,10 +3739,27 @@ input:focus-visible + .vault-folder-swatch {
   line-height: 1.65;
 }
 .vault-docx-prose .tiptap img {
+  display: block;
   max-width: 100%;
   height: auto;
   border-radius: 4px;
   margin: 0.75rem 0;
+  cursor: pointer;
+}
+.vault-docx-prose .tiptap img[data-align='left'] {
+  margin-left: 0;
+  margin-right: auto;
+}
+.vault-docx-prose .tiptap img[data-align='center'] {
+  margin-inline: auto;
+}
+.vault-docx-prose .tiptap img[data-align='right'] {
+  margin-left: auto;
+  margin-right: 0;
+}
+.vault-docx-prose .tiptap img.ProseMirror-selectednode {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .vault-docx-prose .tiptap h1 {
   font-size: 1.75rem;

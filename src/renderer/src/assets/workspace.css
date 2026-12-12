@@ -4138,15 +4138,6 @@ input:focus-visible + .vault-folder-swatch {
   margin: 0;
 }
 
-.vault-file-card-preview {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted-ink);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
 .vault-file-card-tags {
   display: flex;
   flex-wrap: wrap;

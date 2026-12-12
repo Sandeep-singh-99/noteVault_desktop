@@ -1186,7 +1186,7 @@ export default function Dashboard(): JSX.Element {
       <AppSidebar
         view={view}
         notes={notes}
-        selectedNoteId={selected?.id}
+        selectedNoteId={editorOpen || (!isFolderView && view !== 'all') ? selected?.id : undefined}
         folders={customFolders}
         tags={allTags}
         folderAction={folderAction}

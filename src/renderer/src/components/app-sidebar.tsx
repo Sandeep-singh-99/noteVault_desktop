@@ -159,8 +159,8 @@ export function AppSidebar({
       <>
         <SidebarMenuButton
           className="vault-nav-button"
-          isActive={view === id}
-          aria-current={view === id ? 'page' : undefined}
+          isActive={view === id && !(id === 'all' && selectedNoteId)}
+          aria-current={view === id && !(id === 'all' && selectedNoteId) ? 'page' : undefined}
           tooltip={title}
           onClick={onClick ?? (() => onNavigate(id))}
         >

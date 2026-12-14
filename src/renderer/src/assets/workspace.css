@@ -618,65 +618,102 @@ input:focus-visible + .vault-folder-swatch {
   background: var(--hover);
   color: var(--ink);
 }
-.vault-topbar-controls {
+.vault-search {
   display: flex;
+  width: min(380px, 72%);
   min-width: 0;
   align-items: center;
   gap: 8px;
   margin-inline-start: auto;
+  container-type: inline-size;
 }
-.vault-topbar-note-actions {
+.vault-search-field {
   display: flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  padding-inline-start: 8px;
-  border-inline-start: 1px solid var(--rule);
-}
-.vault-search {
-  position: relative;
-  display: flex;
-  width: 240px;
   min-width: 0;
-  height: 34px;
+  height: 36px;
+  flex: 1;
   align-items: center;
   gap: 8px;
-  padding-inline: 9px;
+  padding-inline: 9px 5px;
   border: 1px solid var(--rule);
   border-radius: 7px;
-  background: var(--list);
+  background: var(--paper);
   color: var(--muted-ink);
 }
-.vault-search:focus-within {
+.vault-search-field:has(input:focus) {
   border-color: var(--focus);
+  box-shadow: 0 0 0 2px var(--selection);
+}
+.vault-search-field > svg {
+  flex: none;
+  color: var(--accent-ink);
 }
 .vault-search input {
   min-width: 0;
   flex: 1;
   color: var(--ink);
   outline: none;
-  font-size: 12px;
+  font-size: 13px;
 }
 .vault-search input::placeholder {
   color: var(--muted-ink);
   opacity: 1;
 }
-.vault-search > svg {
-  flex: 0 0 auto;
-}
 .vault-search kbd {
-  padding: 3px 5px;
+  flex: none;
+  padding: 3px 6px;
   border: 1px solid var(--rule);
-  border-radius: 4px;
+  border-radius: 5px;
+  background: var(--list);
 }
 .vault-search-clear {
   display: grid;
+  width: 26px;
+  height: 26px;
   flex: none;
   place-items: center;
-  border-radius: 3px;
+  border-radius: 5px;
 }
 .vault-search-clear:hover {
-  color: var(--ink);
+  background: var(--selection);
+  color: var(--accent-ink);
+}
+.vault-search-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.vault-search-action {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  color: var(--muted-ink);
+  translate: none;
+  transition-property: background-color, color;
+}
+.vault-search-action > svg {
+  width: 16px;
+  height: 16px;
+}
+.vault-search-action:is(:hover, [aria-expanded='true']) {
+  background: var(--hover);
+  color: var(--accent-ink);
+}
+.vault-search-action[aria-pressed='true'] {
+  color: var(--gold-ink);
+}
+.vault-search-action[aria-pressed='true'] > svg {
+  fill: currentColor;
+}
+.vault-search-trash:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--destructive) 10%, var(--paper));
+  color: var(--destructive);
+}
+@container (max-width: 260px) {
+  .vault-search kbd {
+    display: none;
+  }
 }
 
 .vault-panes {
@@ -2122,13 +2159,13 @@ input:focus-visible + .vault-folder-swatch {
 }
 
 @media (max-width: 420px) {
-  .vault-topbar:has(.vault-topbar-note-actions) .vault-breadcrumb,
+  .vault-topbar:has(.vault-search-actions) .vault-breadcrumb,
   .vault-breadcrumb > span,
   .vault-breadcrumb > svg {
     display: none;
   }
-  .vault-search kbd {
-    display: none;
+  .vault-search:has(.vault-search-actions) {
+    flex: 1;
   }
   .vault-paper {
     padding-inline: 20px;

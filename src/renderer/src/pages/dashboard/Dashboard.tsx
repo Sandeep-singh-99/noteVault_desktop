@@ -3,7 +3,6 @@ import {
   ArrowDownWideNarrow,
   ArrowLeft,
   Check,
-  ChevronDown,
   ChevronRight,
   CircleAlert,
   Database,
@@ -85,8 +84,10 @@ import {
 } from '@/components/ui/dialog'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -286,7 +287,6 @@ export default function Dashboard(): JSX.Element {
         : null
   const isMdx =
     !!selected?.fileName && !isPptx && !isXlsx && !isDocx && !isExcalidraw && !isCsv && !codeDataKind
-  const selectedFolder = folderOptions.find(({ id }) => id === selected?.folder)
 
   const flushDiskSave = useCallback((): void => {
     if (!window.api?.vault) return
@@ -1242,9 +1242,9 @@ export default function Dashboard(): JSX.Element {
             <ChevronRight size={13} />
             <strong>{sectionName}</strong>
           </div>
-          <div className="vault-topbar-controls">
-            <div className="vault-search" role="search">
-              <Search size={16} />
+          <div className="vault-search">
+            <div className="vault-search-field" role="search">
+              <Search size={16} aria-hidden="true" />
               <input
                 ref={searchInput}
                 aria-label="Search notes"
@@ -1265,76 +1265,63 @@ export default function Dashboard(): JSX.Element {
                     searchInput.current?.focus()
                   }}
                 >
-                  <X size={15} />
+                  <X size={15} aria-hidden="true" />
                 </button>
               ) : (
                 <kbd>{shortcut}K</kbd>
               )}
             </div>
             {editorVisible && selected && !selected.trashed && (
-              <div className="vault-topbar-note-actions" role="group" aria-label="Note actions">
+              <div className="vault-search-actions" role="group" aria-label="Note actions">
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
                       <Button
                         variant="ghost"
-                        size="sm"
-                        className="vault-tool h-7 cursor-pointer gap-1 px-2 text-xs"
-                        aria-label="Manage tags"
-                        title="Add or create tags"
+                        size="icon-sm"
+                        className="vault-search-action"
+                        aria-label={`Manage tags (${selected.tags.length} applied)`}
+                        title="Manage tags"
                       />
                     }
                   >
-                    <Tags size={14} aria-hidden="true" />
-                    {selected.tags.length > 0 && (
-                      <span className="rounded bg-accent px-1 text-[10px] font-semibold">
-                        {selected.tags.length}
-                      </span>
-                    )}
+                    <Tags aria-hidden="true" />
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48 p-1.5">
+                  <DropdownMenuContent align="end" sideOffset={10} className="w-56 p-1.5">
+                    <DropdownMenuLabel>Note tags</DropdownMenuLabel>
                     {allTags.length === 0 ? (
                       <div className="px-2 py-1.5 text-xs text-muted-foreground">
                         No tags yet. Create one in the sidebar.
                       </div>
                     ) : (
-                      allTags.map((tag) => {
-                        const active = selected.tags.includes(tag)
-                        return (
-                          <DropdownMenuItem
-                            key={tag}
-                            className="cursor-pointer"
-                            onClick={() => toggleNoteTag(selected, tag)}
-                          >
-                            <Check
-                              size={13}
-                              className={active ? 'opacity-100' : 'opacity-0'}
-                            />
-                            <span className="truncate">#{tag}</span>
-                          </DropdownMenuItem>
-                        )
-                      })
+                      allTags.map((tag) => (
+                        <DropdownMenuCheckboxItem
+                          key={tag}
+                          checked={selected.tags.includes(tag)}
+                          closeOnClick
+                          onCheckedChange={() => toggleNoteTag(selected, tag)}
+                        >
+                          <span className="truncate">#{tag}</span>
+                        </DropdownMenuCheckboxItem>
+                      ))
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="vault-tool"
+                  className="vault-search-action"
                   aria-label="Favorite note"
                   aria-pressed={!!selected.favorite}
                   title={selected.favorite ? 'Remove favorite' : 'Add to favorites'}
                   onClick={() => updateNote(selected.id, { favorite: !selected.favorite })}
                 >
-                  <Star
-                    aria-hidden="true"
-                    className={selected.favorite ? 'vault-favorite' : undefined}
-                  />
+                  <Star aria-hidden="true" />
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="vault-tool"
+                  className="vault-search-action vault-search-trash"
                   aria-label="Move to trash"
                   title="Move to trash"
                   onClick={() =>
@@ -1522,80 +1509,52 @@ export default function Dashboard(): JSX.Element {
             >
               {selected ? (
                 <>
-                  <div className="vault-editor-toolbar">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="vault-tool vault-back"
-                      aria-label={
-                        isFolderView
-                          ? 'Back to folders'
-                          : view === 'all'
-                            ? 'Back to files'
-                            : 'Back to notes'
-                      }
-                      onClick={() => {
-                        if (isFolderView) setOpenMobile(true)
-                        else setEditorOpen(false)
-                      }}
-                    >
-                      <ArrowLeft />
-                    </Button>
-                    {selected.trashed ? (
-                      <span className="vault-editor-location">
-                        <Trash2 size={16} /> Trash · {trashDaysLeft(selected.trashedAt)}{' '}
-                        {trashDaysLeft(selected.trashedAt) === 1 ? 'day' : 'days'} left
-                      </span>
-                    ) : (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              className="vault-tool vault-editor-location"
-                              aria-label={`Move note from ${selectedFolder?.title ?? 'Unfiled'}`}
-                            />
-                          }
-                        >
-                          <Folder size={16} /> {selectedFolder?.title ?? 'Unfiled'}{' '}
-                          <ChevronDown size={13} />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent className="w-36">
-                          <DropdownMenuItem
-                            onClick={() => updateNote(selected.id, { folder: null })}
+                  {(isMobile || view === 'all' || selected.trashed) && (
+                    <div className="vault-editor-toolbar">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="vault-tool vault-back"
+                        aria-label={
+                          isFolderView
+                            ? 'Back to folders'
+                            : view === 'all'
+                              ? 'Back to files'
+                              : 'Back to notes'
+                        }
+                        onClick={() => {
+                          if (isFolderView) setOpenMobile(true)
+                          else setEditorOpen(false)
+                        }}
+                      >
+                        <ArrowLeft />
+                      </Button>
+                      {selected.trashed && (
+                        <span className="vault-editor-location">
+                          <Trash2 size={16} /> Trash · {trashDaysLeft(selected.trashedAt)}{' '}
+                          {trashDaysLeft(selected.trashedAt) === 1 ? 'day' : 'days'} left
+                        </span>
+                      )}
+                      {selected.trashed && (
+                        <div className="vault-editor-actions">
+                          <Button
+                            variant="ghost"
+                            className="vault-tool"
+                            onClick={() => restoreNote(selected)}
                           >
-                            Unfiled
-                          </DropdownMenuItem>
-                          {folderOptions.map(({ id, title }) => (
-                            <DropdownMenuItem
-                              key={id}
-                              onClick={() => updateNote(selected.id, { folder: id })}
-                            >
-                              {title}
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                    {selected.trashed && (
-                      <div className="vault-editor-actions">
-                        <Button
-                          variant="ghost"
-                          className="vault-tool"
-                          onClick={() => restoreNote(selected)}
-                        >
-                          <RotateCcw /> Restore
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          className="vault-tool text-destructive"
-                          onClick={() => permanentlyDeleteNote(selected.id)}
-                        >
-                          <Trash2 /> Delete forever
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                            <RotateCcw /> Restore
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            className="vault-tool text-destructive"
+                            onClick={() => permanentlyDeleteNote(selected.id)}
+                          >
+                            <Trash2 /> Delete forever
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div className="vault-paper-scroll" key={selected.id}>
                     <Suspense
                       fallback={<div className="p-6 text-sm text-muted-foreground">Loading editor…</div>}

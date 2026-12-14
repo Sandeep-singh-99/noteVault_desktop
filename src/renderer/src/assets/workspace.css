@@ -597,11 +597,13 @@ input:focus-visible + .vault-folder-swatch {
   white-space: nowrap;
   font-size: 12px;
 }
-.vault-breadcrumb strong {
+.vault-breadcrumb > :is(span, strong) {
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vault-breadcrumb strong {
   color: var(--ink);
   font-weight: 650;
-  text-overflow: ellipsis;
 }
 .vault-breadcrumb svg {
   flex: 0 0 auto;
@@ -616,14 +618,29 @@ input:focus-visible + .vault-folder-swatch {
   background: var(--hover);
   color: var(--ink);
 }
+.vault-topbar-controls {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.vault-topbar-note-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--rule);
+}
 .vault-search {
   position: relative;
   display: flex;
-  width: min(240px, 52%);
+  width: 240px;
+  min-width: 0;
   height: 34px;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
   padding-inline: 9px;
   border: 1px solid var(--rule);
   border-radius: 7px;
@@ -2105,6 +2122,7 @@ input:focus-visible + .vault-folder-swatch {
 }
 
 @media (max-width: 420px) {
+  .vault-topbar:has(.vault-topbar-note-actions) .vault-breadcrumb,
   .vault-breadcrumb > span,
   .vault-breadcrumb > svg {
     display: none;

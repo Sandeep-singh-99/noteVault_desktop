@@ -234,13 +234,15 @@ export default function Dashboard(): JSX.Element {
   useEffect(() => {
     latestVaultRef.current = { notes, folders: customFolders, tags: customTags, vaultName }
   }, [notes, customFolders, customTags, vaultName])
-  const { setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
 
   const folderDialogOpen = folderDialog !== null
   const activeCustomFolders = customFolders.filter((folder) => !folder.trashed)
   const trashedFolders = customFolders.filter((folder) => folder.trashed)
   const folderOptions = [...folders, ...activeCustomFolders]
   const isFolderView = folderOptions.some(({ id }) => id === view)
+  const editorVisible =
+    view !== 'trash' && (editorOpen || (view !== 'all' && (!isMobile || isFolderView)))
   const sectionName =
     [...library, ...folderOptions].find(({ id }) => id === view)?.title ?? `#${view}`
   const term = query.trim().toLowerCase()
@@ -1240,32 +1242,108 @@ export default function Dashboard(): JSX.Element {
             <ChevronRight size={13} />
             <strong>{sectionName}</strong>
           </div>
-          <div className="vault-search" role="search">
-            <Search size={16} />
-            <input
-              ref={searchInput}
-              aria-label="Search notes"
-              placeholder="Search notes…"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value)
-                setEditorOpen(false)
-              }}
-            />
-            {query ? (
-              <button
-                type="button"
-                className="vault-search-clear"
-                aria-label="Clear search"
-                onClick={() => {
-                  setQuery('')
-                  searchInput.current?.focus()
+          <div className="vault-topbar-controls">
+            <div className="vault-search" role="search">
+              <Search size={16} />
+              <input
+                ref={searchInput}
+                aria-label="Search notes"
+                placeholder="Search notes…"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value)
+                  setEditorOpen(false)
                 }}
-              >
-                <X size={15} />
-              </button>
-            ) : (
-              <kbd>{shortcut}K</kbd>
+              />
+              {query ? (
+                <button
+                  type="button"
+                  className="vault-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setQuery('')
+                    searchInput.current?.focus()
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              ) : (
+                <kbd>{shortcut}K</kbd>
+              )}
+            </div>
+            {editorVisible && selected && !selected.trashed && (
+              <div className="vault-topbar-note-actions" role="group" aria-label="Note actions">
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="vault-tool h-7 cursor-pointer gap-1 px-2 text-xs"
+                        aria-label="Manage tags"
+                        title="Add or create tags"
+                      />
+                    }
+                  >
+                    <Tags size={14} aria-hidden="true" />
+                    {selected.tags.length > 0 && (
+                      <span className="rounded bg-accent px-1 text-[10px] font-semibold">
+                        {selected.tags.length}
+                      </span>
+                    )}
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48 p-1.5">
+                    {allTags.length === 0 ? (
+                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                        No tags yet. Create one in the sidebar.
+                      </div>
+                    ) : (
+                      allTags.map((tag) => {
+                        const active = selected.tags.includes(tag)
+                        return (
+                          <DropdownMenuItem
+                            key={tag}
+                            className="cursor-pointer"
+                            onClick={() => toggleNoteTag(selected, tag)}
+                          >
+                            <Check
+                              size={13}
+                              className={active ? 'opacity-100' : 'opacity-0'}
+                            />
+                            <span className="truncate">#{tag}</span>
+                          </DropdownMenuItem>
+                        )
+                      })
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="vault-tool"
+                  aria-label="Favorite note"
+                  aria-pressed={!!selected.favorite}
+                  title={selected.favorite ? 'Remove favorite' : 'Add to favorites'}
+                  onClick={() => updateNote(selected.id, { favorite: !selected.favorite })}
+                >
+                  <Star
+                    aria-hidden="true"
+                    className={selected.favorite ? 'vault-favorite' : undefined}
+                  />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="vault-tool"
+                  aria-label="Move to trash"
+                  title="Move to trash"
+                  onClick={() =>
+                    updateNote(selected.id, { trashed: true, trashedAt: Date.now() })
+                  }
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </div>
             )}
           </div>
         </header>
@@ -1499,98 +1577,24 @@ export default function Dashboard(): JSX.Element {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     )}
-                    <div className="vault-editor-actions">
-                      {selected.trashed ? (
-                        <>
-                          <Button
-                            variant="ghost"
-                            className="vault-tool"
-                            onClick={() => restoreNote(selected)}
-                          >
-                            <RotateCcw /> Restore
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            className="vault-tool text-destructive"
-                            onClick={() => permanentlyDeleteNote(selected.id)}
-                          >
-                            <Trash2 /> Delete forever
-                          </Button>
-                        </>
-                      ) : (
-                        <>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              render={
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="vault-tool h-7 cursor-pointer gap-1 px-2 text-xs"
-                                  aria-label="Manage tags"
-                                  title="Add or create tags"
-                                />
-                              }
-                            >
-                              <Tags size={14} />
-                              {selected.tags.length > 0 && (
-                                <span className="rounded bg-accent px-1 text-[10px] font-semibold">
-                                  {selected.tags.length}
-                                </span>
-                              )}
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-48 p-1.5">
-                              {allTags.length === 0 ? (
-                                <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                                  No tags yet. Create one in the sidebar.
-                                </div>
-                              ) : (
-                                allTags.map((tag) => {
-                                  const active = selected.tags.includes(tag)
-                                  return (
-                                    <DropdownMenuItem
-                                      key={tag}
-                                      className="cursor-pointer"
-                                      onClick={() => toggleNoteTag(selected, tag)}
-                                    >
-                                      <Check
-                                        size={13}
-                                        className={active ? 'opacity-100' : 'opacity-0'}
-                                      />
-                                      <span className="truncate">#{tag}</span>
-                                    </DropdownMenuItem>
-                                  )
-                                })
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="vault-tool"
-                            aria-label="Favorite note"
-                            aria-pressed={!!selected.favorite}
-                            title={selected.favorite ? 'Remove favorite' : 'Add to favorites'}
-                            onClick={() =>
-                              updateNote(selected.id, { favorite: !selected.favorite })
-                            }
-                          >
-                            <Star className={selected.favorite ? 'vault-favorite' : undefined} />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="vault-tool"
-                            aria-label="Move to trash"
-                            title="Move to trash"
-                            onClick={() =>
-                              updateNote(selected.id, { trashed: true, trashedAt: Date.now() })
-                            }
-                          >
-                            <Trash2 />
-                          </Button>
-                        </>
-                      )}
-                    </div>
+                    {selected.trashed && (
+                      <div className="vault-editor-actions">
+                        <Button
+                          variant="ghost"
+                          className="vault-tool"
+                          onClick={() => restoreNote(selected)}
+                        >
+                          <RotateCcw /> Restore
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className="vault-tool text-destructive"
+                          onClick={() => permanentlyDeleteNote(selected.id)}
+                        >
+                          <Trash2 /> Delete forever
+                        </Button>
+                      </div>
+                    )}
                   </div>
                   <div className="vault-paper-scroll" key={selected.id}>
                     <Suspense

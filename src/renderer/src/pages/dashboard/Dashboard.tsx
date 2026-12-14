@@ -241,6 +241,7 @@ export default function Dashboard(): JSX.Element {
   const activeVaultPath = useRef('')
   const diskSaveInFlight = useRef<Promise<boolean> | null>(null)
   const diskSaveFailed = useRef(false)
+  const drawingSaveRef = useRef<(() => void) | null>(null)
   const externalSaveRequests = useRef(new Map<string, symbol>())
   const latestVaultRef = useRef({ notes, folders: customFolders, tags: customTags, vaultName })
   useEffect(() => {
@@ -1653,6 +1654,7 @@ export default function Dashboard(): JSX.Element {
                       ) : isExcalidraw ? (
                         <ExcalidrawDocument
                           noteId={selected.id}
+                          flushSaveRef={drawingSaveRef}
                           fileName={selected.fileName ?? 'Drawing.excalidraw'}
                           heading={documentHeading}
                           value={selected.body}
@@ -1783,6 +1785,18 @@ export default function Dashboard(): JSX.Element {
         tags={customTags}
         initialVaultName={vaultName}
         initialVaultPath={vaultPath}
+        beforeUpdateRestart={async () => {
+          if (!activeVaultPath.current || vaultLoadError) {
+            throw new Error('Open the vault successfully before restarting.')
+          }
+          drawingSaveRef.current?.()
+          while (diskSaveTimer.current !== null || diskSaveInFlight.current || diskSaveFailed.current) {
+            const ok = diskSaveTimer.current !== null || diskSaveFailed.current
+              ? await flushDiskSave()
+              : await diskSaveInFlight.current
+            if (!ok) throw new Error('Could not save the active vault. NoteVault will stay open.')
+          }
+        }}
         beforeVaultChange={async () => {
           const ok =
             diskSaveTimer.current !== null || diskSaveFailed.current

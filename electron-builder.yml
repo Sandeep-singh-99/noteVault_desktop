@@ -1,5 +1,10 @@
 appId: com.electron.app
 productName: notevault-desktop
+publish:
+  provider: github
+  owner: Sandeep-singh-99
+  repo: noteVault_desktop
+  releaseType: draft
 directories:
   buildResources: build
 files:

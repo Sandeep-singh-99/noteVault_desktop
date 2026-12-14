@@ -41,7 +41,21 @@ export interface ExternalFilePayload {
   error?: string
 }
 
+export interface AppUpdateState {
+  status: 'unavailable' | 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'installing' | 'error'
+  currentVersion: string
+  version?: string
+  progress?: number
+  error?: string
+}
+
 export interface NoteVaultAPI {
+  updates?: {
+    getState: () => Promise<AppUpdateState>
+    check: () => Promise<AppUpdateState>
+    restart: () => Promise<{ ok: boolean; error?: string }>
+    onChange: (listener: (state: AppUpdateState) => void) => () => void
+  }
   vault: {
     getConfig: () => Promise<VaultConfigDTO>
     pickFolder: () => Promise<string | null>

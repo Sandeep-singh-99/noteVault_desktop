@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react'
 import {
   Excalidraw,
   Footer,
@@ -52,6 +52,7 @@ interface ExcalidrawDocumentProps {
   heading: ReactNode
   value: string
   readOnly?: boolean
+  flushSaveRef?: RefObject<(() => void) | null>
   onChange: (value: string) => void
 }
 
@@ -123,6 +124,7 @@ export function ExcalidrawDocument({
   heading,
   value,
   readOnly,
+  flushSaveRef,
   onChange
 }: ExcalidrawDocumentProps): JSX.Element {
   const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null)
@@ -134,6 +136,7 @@ export function ExcalidrawDocument({
   const [elementCount, setElementCount] = useState(0)
   const containerRef = useRef<HTMLElement>(null)
   const saveTimerRef = useRef<number | null>(null)
+  const pendingSaveRef = useRef<(() => void) | null>(null)
   const lastSavedRef = useRef<string>(value)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -144,6 +147,24 @@ export function ExcalidrawDocument({
   useEffect(() => {
     lastSavedRef.current = value
   }, [value])
+
+  const flushPendingSave = useCallback((): void => {
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = null
+    const save = pendingSaveRef.current
+    pendingSaveRef.current = null
+    save?.()
+  }, [])
+
+  useEffect(() => {
+    if (flushSaveRef) flushSaveRef.current = flushPendingSave
+    return () => {
+      if (flushSaveRef?.current === flushPendingSave) flushSaveRef.current = null
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+      pendingSaveRef.current = null
+    }
+  }, [flushPendingSave, flushSaveRef, noteId])
 
   useEffect(() => {
     const onFsChange = () => {
@@ -160,9 +181,6 @@ export function ExcalidrawDocument({
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange)
       window.removeEventListener('keydown', onKeyDown)
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current)
-      }
     }
   }, [isFullscreen])
 
@@ -193,15 +211,16 @@ export function ExcalidrawDocument({
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current)
       }
-      saveTimerRef.current = window.setTimeout(() => {
+      pendingSaveRef.current = () => {
         const serialized = serializeAsJSON(elements, appState, files, 'local')
         if (serialized !== lastSavedRef.current) {
           lastSavedRef.current = serialized
           onChange(serialized)
         }
-      }, 300)
+      }
+      saveTimerRef.current = window.setTimeout(flushPendingSave, 300)
     },
-    [onChange, readOnly]
+    [flushPendingSave, onChange, readOnly]
   )
 
   const handleLibraryChange = useCallback((items: LibraryItems) => {

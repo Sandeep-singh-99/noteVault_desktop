@@ -2,15 +2,17 @@ import { app, shell, BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { registerVaultIpc } from './vault-storage'
+import { registerVaultIpc, waitForVaultWrites } from './vault-storage'
 import {
   extractSupportedFileFromArgv,
+  finishExternalWrites,
   isSupportedExternalFile,
   pendingExternalWrites,
   readExternalFilePayload,
   registerExternalFileIpc
 } from './external-files'
 import { registerWindowsFileAssociations } from './windows-associations'
+import { registerUpdates } from './updates'
 
 let pendingExternalFilePath: string | null = extractSupportedFileFromArgv(process.argv)
 let mainWindowRef: BrowserWindow | null = null
@@ -143,7 +145,12 @@ if (!hasSingleInstanceLock) {
     })
     void registerWindowsFileAssociations().catch(() => undefined)
 
+    const checkForUpdates = registerUpdates(() => mainWindowRef, async () => {
+      await waitForVaultWrites()
+      await finishExternalWrites()
+    })
     createWindow()
+    void checkForUpdates()
 
     app.on('activate', function () {
       // On macOS it's common to re-create a window in the app when the

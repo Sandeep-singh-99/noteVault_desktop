@@ -53,3 +53,26 @@ npm run build:mac
 # For Linux
 npm run build:linux
 ```
+
+### Release Windows and Fedora downloads
+
+Installed Windows and Linux AppImage builds check the repository’s public GitHub Releases on startup. Users can also open **Settings → Updates → Check for updates**. A downloaded update waits for **Restart to update**, which saves the active vault and waits for pending file writes before starting the installer.
+
+1. Set the same release version in `package.json` and `package-lock.json`. Commit and push the release changes.
+2. Create and push the matching stable tag from that commit. For a first release at version `1.0.0`, run:
+
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+
+3. Watch **Release NoteVault** in the repository’s **Actions** tab. The workflow tests and builds Windows x64 and Linux x64 separately. After both succeed, it uploads the five required files to a draft and publishes it.
+
+| Platform    | Download for users                  | Automatic update files                                     |
+| ----------- | ----------------------------------- | ---------------------------------------------------------- |
+| Windows x64 | `notevault-desktop-1.0.0-setup.exe` | `latest.yml`, `notevault-desktop-1.0.0-setup.exe.blockmap` |
+| Fedora x64  | `notevault-desktop-1.0.0.AppImage`  | `latest-linux.yml`                                         |
+
+The workflow uses the repository’s built-in token to publish the release. The public release feed is configured in `electron-builder.yml`. A failed upload leaves a draft that another run can finish. To replace an already published build, use a new version and tag.
+
+Sign production Windows installers before distribution. The workflow does not configure a signing certificate. Test upgrading an older installation with a sample vault, an unsaved note, and a custom vault location. macOS updates require a signed build with ZIP update assets.

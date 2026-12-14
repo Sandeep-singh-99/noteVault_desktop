@@ -143,6 +143,16 @@ export function pendingExternalWrites(): Promise<ExternalSaveResult>[] {
   return Array.from(externalWrites.values(), ({ promise }) => promise)
 }
 
+export async function finishExternalWrites(): Promise<void> {
+  for (;;) {
+    if (replacingDocx.size) throw new Error('Finish replacing the original Word document before restarting.')
+    const pending = pendingExternalWrites()
+    if (!pending.length) return
+    const results = await Promise.all(pending)
+    if (results.some(({ ok }) => !ok)) throw new Error('An external file could not be saved. Resolve it before restarting.')
+  }
+}
+
 function scheduleExternalWrite(filePath: string, body: string): Promise<ExternalSaveResult> {
   const existing = externalWrites.get(filePath)
   if (existing) {

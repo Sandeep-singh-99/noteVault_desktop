@@ -5,6 +5,7 @@ import {
   FolderOpen,
   Keyboard,
   NotebookPen,
+  RefreshCw,
   SlidersHorizontal
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -15,12 +16,15 @@ import { Separator } from '@/components/ui/separator'
 import { Tabs } from '@base-ui/react/tabs'
 import { useIsMobile } from '@/hooks/use-mobile'
 import type { Folder, Note } from '@/pages/dashboard/notes'
+import type { AppUpdateState } from '../../../preload/index.d'
+import { toast } from 'sonner'
 
-type SettingsTab = 'general' | 'shortcuts'
+type SettingsTab = 'general' | 'shortcuts' | 'updates'
 
 const tabs: { id: SettingsTab; label: string; icon: typeof SlidersHorizontal }[] = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
-  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard }
+  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
+  { id: 'updates', label: 'Updates', icon: RefreshCw }
 ]
 
 const shortcuts = [
@@ -39,6 +43,7 @@ interface SettingsDialogProps {
   initialVaultName?: string
   initialVaultPath?: string
   beforeVaultChange: () => Promise<void>
+  beforeUpdateRestart: () => Promise<void>
   onVaultChanged?: (next: {
     vaultName: string
     vaultPath: string
@@ -57,6 +62,7 @@ export function SettingsDialog({
   initialVaultName = 'Personal Vault',
   initialVaultPath = '',
   beforeVaultChange,
+  beforeUpdateRestart,
   onVaultChanged
 }: SettingsDialogProps): JSX.Element {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general')
@@ -65,7 +71,85 @@ export function SettingsDialog({
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [update, setUpdate] = useState<AppUpdateState>()
+  const [updateError, setUpdateError] = useState('')
+  const [restarting, setRestarting] = useState(false)
   const isMobile = useIsMobile()
+  const installing = restarting || update?.status === 'installing'
+  const unsavedSettings =
+    vaultName.trim() !== initialVaultName || vaultPath.trim() !== initialVaultPath
+
+  useEffect(() => {
+    const api = window.api?.updates
+    if (!api) return
+    let active = true
+    let receivedEvent = false
+    const showState = (state: AppUpdateState): void => {
+      setUpdate(state)
+      if (state.status === 'ready' && !state.error) {
+        toast.info(`NoteVault ${state.version} is ready to install`, {
+          id: `update-${state.version}`,
+          description: 'Open Settings → Updates to restart when ready.'
+        })
+      }
+    }
+    const unsubscribe = api.onChange((state) => {
+      receivedEvent = true
+      showState(state)
+    })
+    void api
+      .getState()
+      .then((state) => {
+        if (active && !receivedEvent) showState(state)
+      })
+      .catch(() => {
+        if (active && !receivedEvent) setUpdateError('Could not read the update status.')
+      })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [])
+
+  async function checkForUpdates(): Promise<void> {
+    const api = window.api?.updates
+    if (!api) return
+    setUpdateError('')
+    try {
+      await api.check()
+    } catch {
+      setUpdateError('Could not check for updates. Try again later.')
+    }
+  }
+
+  async function restartToUpdate(): Promise<void> {
+    const api = window.api?.updates
+    if (!api || installing || unsavedSettings || saving) return
+    setRestarting(true)
+    setUpdateError('')
+    try {
+      await beforeUpdateRestart()
+      const result = await api.restart()
+      if (!result.ok) throw new Error(result.error || 'Could not restart to install the update.')
+    } catch (error) {
+      setUpdateError(
+        error instanceof Error ? error.message : 'Could not restart to install the update.'
+      )
+    } finally {
+      setRestarting(false)
+    }
+  }
+
+  const updateMessage = {
+    unavailable: 'Automatic updates are available in supported installed builds.',
+    idle: 'NoteVault checks for updates when it starts.',
+    checking: 'Checking GitHub Releases…',
+    current: 'NoteVault is up to date.',
+    downloading: `Downloading ${update?.version ?? 'the update'}${update?.progress === undefined ? '…' : ` · ${update.progress}%`}`,
+    ready: `Version ${update?.version} is ready to install.`,
+    installing: 'Installing the update…',
+    error: 'The update check or download failed.'
+  }[update?.status ?? 'unavailable']
 
   useEffect(() => {
     if (!open || !window.api?.vault) return
@@ -104,7 +188,7 @@ export function SettingsDialog({
 
   const handleSave = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
-    if (saving || saved) return
+    if (saving || saved || installing) return
     if (!window.api?.vault || !vaultPath.trim()) {
       setSaveError('Choose a vault folder in the desktop app.')
       return
@@ -154,13 +238,13 @@ export function SettingsDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!saving) onOpenChange(next)
+        if (!saving && !installing) onOpenChange(next)
       }}
     >
       <DialogContent className="vault-settings gap-0 overflow-hidden p-0">
         <DialogTitle className="sr-only">Settings</DialogTitle>
         <DialogDescription className="sr-only">
-          Manage the vault location and view keyboard shortcuts.
+          Manage the vault location, view keyboard shortcuts, and install updates.
         </DialogDescription>
 
         <Tabs.Root
@@ -184,10 +268,10 @@ export function SettingsDialog({
 
             <Tabs.List
               aria-label="Settings sections"
-              className="grid grid-cols-2 gap-1 md:flex md:flex-col"
+              className="grid grid-cols-3 gap-1 md:flex md:flex-col"
             >
               {tabs.map(({ id, label, icon: Icon }) => (
-                <Tabs.Tab key={id} value={id} className="vault-settings-tab">
+                <Tabs.Tab key={id} value={id} disabled={installing} className="vault-settings-tab">
                   <Icon size={16} aria-hidden="true" />
                   <span>{label}</span>
                 </Tabs.Tab>
@@ -213,6 +297,7 @@ export function SettingsDialog({
                     <Label htmlFor="vault-name">Vault Name</Label>
                     <Input
                       id="vault-name"
+                      disabled={installing}
                       value={vaultName}
                       onChange={(e) => setVaultName(e.target.value)}
                       placeholder="Enter vault name"
@@ -224,6 +309,7 @@ export function SettingsDialog({
                     <div className="flex gap-2">
                       <Input
                         id="vault-path"
+                        disabled={installing}
                         value={vaultPath}
                         onChange={(e) => setVaultPath(e.target.value)}
                         placeholder="Select vault folder"
@@ -234,6 +320,7 @@ export function SettingsDialog({
                         variant="outline"
                         size="icon"
                         aria-label="Browse vault folder"
+                        disabled={installing}
                         title="Choose vault folder"
                         className="shrink-0 cursor-pointer"
                         onClick={() => void browseVaultFolder()}
@@ -245,6 +332,7 @@ export function SettingsDialog({
                         variant="outline"
                         size="icon"
                         aria-label="Open vault folder in Explorer"
+                        disabled={installing}
                         title="Open in File Explorer"
                         className="shrink-0 cursor-pointer"
                         onClick={() => void window.api?.vault?.openFolder?.(vaultPath)}
@@ -259,6 +347,56 @@ export function SettingsDialog({
                     )}
                   </div>
                 </div>
+              </Tabs.Panel>
+
+              <Tabs.Panel value="updates" className="space-y-5">
+                <div>
+                  <h3 className="text-base font-semibold text-foreground">Updates</h3>
+                  {update && (
+                    <p className="text-xs text-muted-foreground">
+                      Installed version {update.currentVersion}
+                    </p>
+                  )}
+                </div>
+                <Separator />
+                <p role="status" className="text-sm text-muted-foreground">
+                  {restarting ? 'Finishing saves before restarting…' : updateMessage}
+                </p>
+                {(updateError || update?.error) && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {updateError || update?.error}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={
+                      !update ||
+                      installing ||
+                      ['unavailable', 'checking', 'downloading', 'ready'].includes(update.status)
+                    }
+                    onClick={() => void checkForUpdates()}
+                  >
+                    <RefreshCw size={14} /> Check for updates
+                  </Button>
+                  {(update?.status === 'ready' || installing) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={installing || saving || unsavedSettings}
+                      onClick={() => void restartToUpdate()}
+                    >
+                      Restart to update
+                    </Button>
+                  )}
+                </div>
+                {update?.status === 'ready' && unsavedSettings && (
+                  <p className="text-xs text-muted-foreground">
+                    Save your vault settings before restarting.
+                  </p>
+                )}
               </Tabs.Panel>
 
               <Tabs.Panel value="shortcuts" className="space-y-5">
@@ -300,7 +438,7 @@ export function SettingsDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={saving}
+                disabled={saving || installing}
                 onClick={() => onOpenChange(false)}
                 className="vault-settings-cancel"
               >
@@ -309,7 +447,7 @@ export function SettingsDialog({
               <Button
                 type="submit"
                 size="sm"
-                disabled={saving || saved}
+                disabled={saving || saved || installing}
                 className="vault-create vault-settings-save"
               >
                 {saved ? (

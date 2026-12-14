@@ -1,0 +1,128 @@
+name: Release NoteVault
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }} x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-2022
+            target: --win nsis
+          - platform: linux
+            runner: ubuntu-22.04
+            target: --linux AppImage
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Check release version
+        run: |
+          $version = node -p "require('./package.json').version"
+          $lockVersion = node -p "require('./package-lock.json').packages[''].version"
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or
+              $env:GITHUB_REF_NAME -ne "v$version" -or $lockVersion -ne $version) {
+            throw 'The stable release tag must match the version in package.json and package-lock.json.'
+          }
+
+      - run: npm ci --legacy-peer-deps
+      - run: npm test
+      - run: npm run build
+
+      - name: Package installer
+        run: npx --no-install electron-builder ${{ matrix.target }} --x64 --publish never
+
+      - name: Collect installer and update metadata
+        env:
+          BUILD_PLATFORM: ${{ matrix.platform }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $files = if ($env:BUILD_PLATFORM -eq 'windows') {
+            $installer = "notevault-desktop-$version-setup.exe"
+            $installer, "$installer.blockmap", 'latest.yml'
+          } else {
+            "notevault-desktop-$version.AppImage", 'latest-linux.yml'
+          }
+          New-Item -ItemType Directory -Path release-assets -Force | Out-Null
+          foreach ($file in $files) {
+            $asset = Get-Item -LiteralPath "dist/$file" -ErrorAction SilentlyContinue
+            if (!$asset -or !$asset.Length) { throw "Missing or empty release asset: $file" }
+            Copy-Item -LiteralPath $asset.FullName -Destination release-assets
+          }
+
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: notevault-${{ matrix.platform }}-x64
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: notevault-*-x64
+          path: release-assets
+          merge-multiple: true
+
+      - name: Upload both platforms and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
+          $installer = "release-assets/notevault-desktop-$version-setup.exe"
+          $files = @(
+            $installer
+            "$installer.blockmap"
+            'release-assets/latest.yml'
+            "release-assets/notevault-desktop-$version.AppImage"
+            'release-assets/latest-linux.yml'
+          )
+          foreach ($file in $files) {
+            $asset = Get-Item -LiteralPath $file -ErrorAction SilentlyContinue
+            if (!$asset -or !$asset.Length) { throw "Missing or empty release asset: $file" }
+          }
+
+          $draft = gh release view "$tag" --json isDraft --jq .isDraft
+          if ($LASTEXITCODE -ne 0) {
+            gh release create "$tag" --verify-tag --draft --generate-notes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } elseif ($draft -ne 'true') {
+            throw "Release $tag is already published. Use a new version to release new builds."
+          }
+          gh release upload "$tag" @files --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release edit "$tag" --draft=false

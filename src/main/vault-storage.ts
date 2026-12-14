@@ -823,6 +823,14 @@ async function syncNoteFilesToDisk(
 
 let vaultWriteQueue: Promise<void> = Promise.resolve()
 
+export async function waitForVaultWrites(): Promise<void> {
+  let pending: Promise<void>
+  do {
+    pending = vaultWriteQueue
+    await pending
+  } while (pending !== vaultWriteQueue)
+}
+
 function enqueueVaultWrite<T>(task: () => Promise<T>): Promise<T> {
   const run = vaultWriteQueue.then(task)
   vaultWriteQueue = run.then(

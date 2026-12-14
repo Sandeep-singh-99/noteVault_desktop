@@ -3836,6 +3836,12 @@ input:focus-visible + .vault-folder-swatch {
 .vault-docx-prose .tiptap p {
   margin: 0.4rem 0;
 }
+.vault-docx-prose .tiptap p[data-docx-style='title'] {
+  font-size: 2.25rem;
+  font-weight: 400;
+  line-height: 1.15;
+  margin: 0.55em 0 0.4em;
+}
 .vault-docx-prose .tiptap ul,
 .vault-docx-prose .tiptap ol {
   padding-left: 1.4rem;
@@ -3870,7 +3876,16 @@ input:focus-visible + .vault-folder-swatch {
   padding: 0.75rem;
   font-family: 'Cascadia Mono', Consolas, monospace;
   font-size: 13px;
+  tab-size: 4;
   overflow-x: auto;
+}
+.vault-docx-prose .tiptap code {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+}
+.vault-docx-prose .tiptap :not(pre) > code {
+  background: var(--list);
+  border-radius: 3px;
+  padding: 0.1em 0.25em;
 }
 .vault-docx-prose .tiptap table {
   border-collapse: collapse;

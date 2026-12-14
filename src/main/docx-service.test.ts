@@ -1,17 +1,74 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Document, Packer } from 'docx'
+import { registerHooks } from 'node:module'
+import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Tab, TextRun } from 'docx'
+import JSZip from 'jszip'
 import type {
   buildDocxBuffer as BuildDocxBufferFn,
   importDocxFromBuffer as ImportDocxFromBufferFn
 } from './docx-service'
 
+const hook = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return nextResolve(
+      specifier === './docx-metadata' && context.parentURL?.endsWith('/docx-service.ts')
+        ? './docx-metadata.ts'
+        : specifier,
+      context
+    )
+  }
+})
 const { buildDocxBuffer, importDocxFromBuffer } = (await import(
   new URL('./docx-service.ts', import.meta.url).href
 )) as {
   buildDocxBuffer: typeof BuildDocxBufferFn
   importDocxFromBuffer: typeof ImportDocxFromBufferFn
 }
+hook.deregister()
+
+test('imports Word titles and code styles and preserves code indentation on export', async () => {
+  const document = new Document({
+    styles: {
+      paragraphStyles: [{ id: 'SourceCode', name: 'Source Code' }]
+    },
+    sections: [
+      {
+        children: [
+          new Paragraph({
+            heading: HeadingLevel.TITLE,
+            alignment: AlignmentType.CENTER,
+            text: 'Project guide'
+          }),
+          new Paragraph({ style: 'SourceCode', text: 'if (count < 3) {' }),
+          new Paragraph({
+            style: 'SourceCode',
+            children: [new TextRun({ children: [new Tab(), 'print(count)'] })]
+          }),
+          new Paragraph({ style: 'SourceCode', text: '}' }),
+          new Paragraph({
+            children: [new TextRun('Use '), new TextRun({ text: 'count', font: 'Consolas' })]
+          }),
+          new Paragraph({ children: [new TextRun({ text: 'count += 1', font: 'Courier New' })] })
+        ]
+      }
+    ]
+  })
+  const payload = await importDocxFromBuffer(await Packer.toBuffer(document))
+  const imported = JSON.parse(payload) as { html: string }
+  const title = '<p data-docx-style="title" style="text-align: center">Project guide</p>'
+  const block = '<pre><code>if (count &lt; 3) {\n\tprint(count)\n}</code></pre>'
+  assert.ok(imported.html.includes(title), imported.html)
+  assert.ok(imported.html.includes(block), imported.html)
+  assert.ok(imported.html.includes('<p>Use <code>count</code></p>'), imported.html)
+  assert.ok(imported.html.includes('<pre><code>count += 1</code></pre>'), imported.html)
+
+  const reopened = JSON.parse(await importDocxFromBuffer(await buildDocxBuffer(payload))) as {
+    html: string
+  }
+  assert.ok(reopened.html.includes(title), reopened.html)
+  assert.ok(reopened.html.includes(block), reopened.html)
+  assert.ok(reopened.html.includes('<p>Use <code>count</code></p>'), reopened.html)
+})
 
 test('builds and re-imports a .docx buffer with headings, formatting, task list, pageSetup, and table', async () => {
   const body = JSON.stringify({
@@ -29,17 +86,24 @@ test('builds and re-imports a .docx buffer with headings, formatting, task list,
   assert.ok(Buffer.isBuffer(buf) && buf.length > 500)
 
   const importedJson = await importDocxFromBuffer(buf)
-  const parsed = JSON.parse(importedJson) as { version: number; html: string }
+  const parsed = JSON.parse(importedJson)
   assert.equal(parsed.version, 1)
   assert.match(parsed.html, /Project Spec/)
   assert.match(parsed.html, /Done task/)
+  assert.deepEqual(parsed.pageSetup, JSON.parse(body).pageSetup)
+  const zip = await JSZip.loadAsync(buf)
+  assert.match(
+    await zip.file('word/document.xml')!.async('string'),
+    /<w:pgSz w:w="15840" w:h="12240" w:orient="landscape"\/>/
+  )
 })
 
 test('retains linked and embedded images, underline, and paragraph alignment in a Word round trip', async () => {
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jbZ0AAAAASUVORK5CYII='
+  const png =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jbZ0AAAAASUVORK5CYII='
   const linkedImage = 'https://example.invalid/picture.png?size=large&amp;page=2'
   const html = `<p style="text-align: center"><u>Centered title</u></p><p></p>
-    <img src="${linkedImage}" alt="A &quot;linked&quot; image">
+    <img src="${linkedImage}" alt="A &quot;linked&quot; image" data-image-width="320" data-image-height="320">
     <img src="data:image/png;base64,${png}" alt="Embedded image">`
 
   const exported = await buildDocxBuffer(html)
@@ -50,6 +114,26 @@ test('retains linked and embedded images, underline, and paragraph alignment in 
   assert.match(imported.html, /alt="A &quot;linked&quot; image"/)
   assert.ok(imported.html.includes(`src="data:image/png;base64,${png}"`), imported.html)
   assert.match(imported.html, /alt="Embedded image"/)
+  assert.match(imported.html, /data-image-width="320" data-image-height="320"/)
+})
+
+test('preserves heading levels, nested list numbering, merged cells, and a link query', async () => {
+  const html =
+    '<h5>Deep heading</h5><ol start="7"><li><p>First</p><ul><li><p>Nested</p></li></ul></li>' +
+    '<li><p>Last</p></li></ol><ol start="3"><li><p>Restart</p></li></ol><ol><li><p>Default</p></li></ol>' +
+    '<table><tr><td colspan="2" rowspan="2"><p>Combined</p></td><td><p>A</p></td></tr><tr><td><p>B</p></td></tr></table>' +
+    '<p><a href="https://example.invalid/?a=1&amp;b=2">Link</a></p>'
+  const buffer = await buildDocxBuffer(html)
+  const imported = JSON.parse(await importDocxFromBuffer(buffer)) as { html: string }
+  assert.match(imported.html, /<h5>Deep heading<\/h5>/)
+  assert.match(
+    imported.html,
+    /<ol start="7"><li>First<ul><li>Nested<\/li><\/ul><\/li><li>Last<\/li><\/ol>/
+  )
+  assert.match(imported.html, /<ol start="3"><li>Restart<\/li><\/ol>/)
+  assert.match(imported.html, /<ol><li>Default<\/li><\/ol>/)
+  assert.match(imported.html, /<td colspan="2" rowspan="2"><p>Combined<\/p><\/td>/)
+  assert.match(imported.html, /href="https:\/\/example\.invalid\/\?a=1&amp;b=2"/)
 })
 
 test('imports web image relationships from an external DOCX while ignoring local file links', async () => {

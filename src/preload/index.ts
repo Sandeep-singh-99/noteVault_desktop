@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
+import type { ExternalFilePayload } from './index.d'
 
 // Custom APIs for renderer
 const api = {
@@ -40,7 +41,7 @@ const api = {
   },
   docx: {
     importFile: () => ipcRenderer.invoke('docx:import-file'),
-    exportFile: (payload: { rawBody: string; defaultName?: string }) =>
+    exportFile: (payload: { rawBody: string; defaultName?: string; sourcePath?: string }) =>
       ipcRenderer.invoke('docx:export-file', payload)
   },
   externalFile: {
@@ -48,27 +49,11 @@ const api = {
     openDialog: () => ipcRenderer.invoke('external-file:open-dialog'),
     save: (payload: { filePath: string; body: string }) =>
       ipcRenderer.invoke('external-file:save', payload),
-    onOpened: (
-      listener: (payload: {
-        ok: boolean
-        filePath: string
-        fileName: string
-        body: string
-        matchedNoteId?: string
-        error?: string
-      }) => void
-    ) => {
-      const handler = (
-        _event: Electron.IpcRendererEvent,
-        payload: {
-          ok: boolean
-          filePath: string
-          fileName: string
-          body: string
-          matchedNoteId?: string
-          error?: string
-        }
-      ): void => listener(payload)
+    replaceDocx: (payload: { filePath: string; body: string; revision: string }) =>
+      ipcRenderer.invoke('external-file:replace-docx', payload),
+    onOpened: (listener: (payload: ExternalFilePayload) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, payload: ExternalFilePayload): void =>
+        listener(payload)
       ipcRenderer.on('external-file:opened', handler)
       return () => ipcRenderer.removeListener('external-file:opened', handler)
     }

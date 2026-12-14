@@ -31,6 +31,16 @@ export interface VaultChangeLocationResult {
   error?: string
 }
 
+export interface ExternalFilePayload {
+  ok: boolean
+  filePath: string
+  fileName: string
+  body: string
+  matchedNoteId?: string
+  revision?: string
+  error?: string
+}
+
 export interface NoteVaultAPI {
   vault: {
     getConfig: () => Promise<VaultConfigDTO>
@@ -106,40 +116,19 @@ export interface NoteVaultAPI {
     exportFile: (payload: {
       rawBody: string
       defaultName?: string
+      sourcePath?: string
     }) => Promise<{ canceled?: boolean; ok?: boolean; filePath?: string; error?: string }>
   }
   externalFile?: {
-    consumePending: () => Promise<{
-      ok: boolean
-      filePath: string
-      fileName: string
-      body: string
-      matchedNoteId?: string
-      error?: string
-    } | null>
-    openDialog: () => Promise<
-      | { canceled: true }
-      | {
-          canceled?: false
-          ok: boolean
-          filePath: string
-          fileName: string
-          body: string
-          matchedNoteId?: string
-          error?: string
-        }
-    >
+    consumePending: () => Promise<ExternalFilePayload | null>
+    openDialog: () => Promise<{ canceled: true } | ExternalFilePayload>
     save: (payload: { filePath: string; body: string }) => Promise<{ ok: boolean; error?: string }>
-    onOpened: (
-      listener: (payload: {
-        ok: boolean
-        filePath: string
-        fileName: string
-        body: string
-        matchedNoteId?: string
-        error?: string
-      }) => void
-    ) => () => void
+    replaceDocx: (payload: {
+      filePath: string
+      body: string
+      revision: string
+    }) => Promise<{ ok: boolean; canceled?: boolean; error?: string; revision?: string }>
+    onOpened: (listener: (payload: ExternalFilePayload) => void) => () => void
   }
 }
 

@@ -42,6 +42,8 @@ export interface Note {
   title: string
   fileName?: string
   externalPath?: string
+  externalRevision?: string
+  externalEdited?: boolean
   body: string
   folder: FolderId | null
   tags: Tag[]
@@ -50,6 +52,18 @@ export interface Note {
   favorite?: boolean
   trashed?: boolean
   trashedAt?: number
+}
+
+export function externalDocxReopen(
+  note: Note,
+  revision: string,
+  body: string
+): 'keep' | 'refresh' | 'preserve-edits' {
+  if (note.externalRevision === revision) {
+    return note.externalEdited === undefined && note.body !== body ? 'refresh' : 'keep'
+  }
+  if (note.body === body || (note.externalRevision && !note.externalEdited)) return 'refresh'
+  return 'preserve-edits'
 }
 
 export const storageKey = 'notevault.notes'

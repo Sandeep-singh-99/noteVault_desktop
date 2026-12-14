@@ -17,8 +17,9 @@ import { TextStyle } from '@tiptap/extension-text-style'
 import Underline from '@tiptap/extension-underline'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { findTextRanges } from './docx-find'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { EditorContent, useEditor } from '@tiptap/react'
+import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import {
   AlignCenter,
@@ -108,6 +109,8 @@ interface DocxDocumentProps {
   heading: ReactNode
   value: string
   readOnly?: boolean
+  sourcePath?: string
+  onReplaceOriginal?: () => Promise<void>
   onChange: (value: string) => void
 }
 
@@ -139,9 +142,22 @@ const ResizableImage = Image.extend({
     return {
       ...this.parent?.(),
       width: {
-        default: '100%',
-        parseHTML: (el) => el.style.width || el.getAttribute('width') || '100%',
+        default: null,
+        parseHTML: (el) => {
+          const width = el.getAttribute('width')
+          return el.style.width || (width && /^\d+(?:\.\d+)?$/.test(width) ? `${width}px` : width)
+        },
         renderHTML: (attrs) => (attrs.width ? { style: `width: ${attrs.width}` } : {})
+      },
+      imageWidth: {
+        default: null,
+        parseHTML: (el) => Number(el.getAttribute('data-image-width')) || null,
+        renderHTML: (attrs) => attrs.imageWidth ? { 'data-image-width': attrs.imageWidth } : {}
+      },
+      imageHeight: {
+        default: null,
+        parseHTML: (el) => Number(el.getAttribute('data-image-height')) || null,
+        renderHTML: (attrs) => attrs.imageHeight ? { 'data-image-height': attrs.imageHeight } : {}
       },
       align: {
         default: 'left',
@@ -164,6 +180,23 @@ const ResizableImage = Image.extend({
         }
       }
     }
+  }
+})
+
+const DocxTitleStyle = Extension.create({
+  name: 'docxTitleStyle',
+  addGlobalAttributes() {
+    return [{
+      types: ['paragraph'],
+      attributes: {
+        docxTitle: {
+          default: false,
+          keepOnSplit: false,
+          parseHTML: (element) => element.getAttribute('data-docx-style') === 'title',
+          renderHTML: (attrs) => attrs.docxTitle ? { 'data-docx-style': 'title' } : {}
+        }
+      }
+    }]
   }
 })
 
@@ -306,6 +339,8 @@ export function DocxDocument({
   heading,
   value,
   readOnly,
+  sourcePath,
+  onReplaceOriginal,
   onChange
 }: DocxDocumentProps): JSX.Element {
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -323,9 +358,10 @@ export function DocxDocument({
   const pageRef = useRef<HTMLDivElement>(null)
   const proseWrapRef = useRef<HTMLDivElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
+  const insertedImageUrls = useRef(new Set<string>())
   const lastSerializedRef = useRef<string>(value)
 
-  const initialPayload = useMemo(() => parseDocxPayload(value), [noteId])
+  const [initialPayload] = useState(() => parseDocxPayload(value))
   const [pageSetup, setPageSetup] = useState<DocxPageSetup>(initialPayload.pageSetup)
   const paperKey: DocxPaperSize =
     pageSetup.paperSize && pageSetup.paperSize in PAPER_DIMENSIONS ? pageSetup.paperSize : 'A4'
@@ -340,6 +376,7 @@ export function DocxDocument({
     editable: !readOnly,
     extensions: [
       StarterKit,
+      DocxTitleStyle,
       Underline,
       TextStyle,
       FontFamily,
@@ -380,6 +417,21 @@ export function DocxDocument({
       }
     }
   })
+  const selectionStyle = useEditorState({
+    editor,
+    selector: ({ editor }) => {
+      const heading = editor?.getAttributes('heading').level
+      return {
+        image: editor?.isActive('image') ? editor.getAttributes('image') : null,
+        block: editor?.isActive('paragraph', { docxTitle: true })
+          ? 'title'
+          : editor?.isActive('codeBlock')
+            ? 'code'
+            : heading >= 1 && heading <= 3 && editor?.isActive('heading') ? `h${heading}` : 'p'
+      }
+    }
+  })
+  const selectedImage = selectionStyle?.image
 
   const PAGE_PAD_Y = 64
   const PAGE_GAP = 24
@@ -573,6 +625,40 @@ export function DocxDocument({
   }, [editor, readOnly])
 
   useEffect(() => {
+    const host = proseWrapRef.current
+    if (!host || !editor || readOnly) return
+
+    const measureImage = (image: HTMLImageElement): void => {
+      if (
+        editor.isDestroyed ||
+        !image.naturalWidth ||
+        !image.naturalHeight ||
+        image.hasAttribute('data-image-width')
+      ) return
+      const view = editor.view
+      if (!view.dom.contains(image)) return
+      const pos = view.posAtDOM(image, 0)
+      const node = editor.state.doc.nodeAt(pos)
+      if (node?.type.name !== 'image') return
+      const persist = insertedImageUrls.current.delete(node.attrs.src)
+      view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, {
+        ...node.attrs,
+        imageWidth: image.naturalWidth,
+        imageHeight: image.naturalHeight
+      }).setMeta('addToHistory', false).setMeta('preventUpdate', !persist))
+    }
+    const onLoad = (event: Event): void => {
+      if (event.target instanceof HTMLImageElement) measureImage(event.target)
+    }
+    host.addEventListener('load', onLoad, true)
+    const frame = requestAnimationFrame(() => host.querySelectorAll('img').forEach(measureImage))
+    return () => {
+      cancelAnimationFrame(frame)
+      host.removeEventListener('load', onLoad, true)
+    }
+  }, [editor, readOnly])
+
+  useEffect(() => {
     if (!editor || value === lastSerializedRef.current) return
     lastSerializedRef.current = value
     const next = parseDocxPayload(value)
@@ -643,7 +729,8 @@ export function DocxDocument({
       return
     }
     const imported = parseDocxPayload(res.json)
-    const serialized = serializeDoc(imported.html, pageSetup)
+    setPageSetup(imported.pageSetup)
+    const serialized = serializeDoc(imported.html, imported.pageSetup)
     lastSerializedRef.current = serialized
     editor?.commands.setContent(imported.html, { emitUpdate: false })
     onChange(serialized)
@@ -658,7 +745,10 @@ export function DocxDocument({
     const rawBody = editor ? serializeDoc(editor.getHTML(), pageSetup) : value
     const res = await window.api.docx.exportFile({
       rawBody,
-      defaultName: fileName || 'document.docx'
+      defaultName: sourcePath && !/ \(copy\)\.docx$/i.test(fileName)
+        ? fileName.replace(/\.docx$/i, ' (copy).docx')
+        : fileName || 'document.docx',
+      sourcePath
     })
     if (res.canceled) return
     if (!res.ok) {
@@ -692,39 +782,75 @@ export function DocxDocument({
 
   function handleInsertImageUrl(): void {
     if (!editor) return
-    const trimmed = imageUrlInput.trim()
-    if (!/^https?:\/\//i.test(trimmed)) {
+    const url = URL.parse(imageUrlInput.trim())
+    if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
       toast.error('Enter a valid http:// or https:// image URL')
       return
     }
-    editor.chain().focus().setImage({ src: trimmed }).run()
+    insertedImageUrls.current.add(url.href)
+    editor.chain().focus().setImage({ src: url.href }).run()
     setImageUrlInput('')
     setImageUrlOpen(false)
   }
 
+  async function embedLinkedImage(): Promise<void> {
+    if (!editor || readOnly) return
+    const { from } = editor.state.selection
+    const node = editor.state.doc.nodeAt(from)
+    if (node?.type.name !== 'image' || !/^https?:\/\//i.test(node.attrs.src)) return
+    const image = new window.Image()
+    image.crossOrigin = 'anonymous'
+    image.src = node.attrs.src
+    try {
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Could not read the image.')
+      context.drawImage(image, 0, 0)
+      const src = canvas.toDataURL('image/png')
+      if (!src.startsWith('data:image/png;')) throw new Error('Could not save the image.')
+      const current = editor.state.doc.nodeAt(from)
+      if (editor.isDestroyed || !editor.isEditable || current?.type.name !== 'image' ||
+        current.attrs.src !== node.attrs.src) {
+        toast.info('The image changed. Select it and try again.')
+        return
+      }
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(from, undefined, {
+        ...current.attrs,
+        src,
+        imageWidth: current.attrs.imageWidth || image.naturalWidth,
+        imageHeight: current.attrs.imageHeight || image.naturalHeight
+      }))
+      toast.success('Embedded image for offline use')
+    } catch {
+      toast.error('This image could not be embedded. Save it locally and use Insert image → From file.')
+    }
+  }
+
   function handleReplaceAll(): void {
     if (!editor || !findText || readOnly) return
-    const html = editor.getHTML()
-    const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const regex = new RegExp(`(?![^<]*>)${escaped}`, 'gi')
-    const nextHtml = html.replace(regex, replaceText)
-    if (nextHtml === html) {
+    const { doc, tr } = editor.state
+    const ranges = findTextRanges(doc, findText)
+    if (!ranges.length) {
       toast.info('No matches found')
       return
     }
-    editor.commands.setContent(nextHtml, { emitUpdate: true })
-    toast.success('Replaced all matches')
+    for (const { from, to } of ranges.reverse()) tr.insertText(replaceText, from, to)
+    editor.view.dispatch(tr)
+    toast.success(`Replaced ${ranges.length} ${ranges.length === 1 ? 'match' : 'matches'}`)
   }
 
   const plainText = editor?.getText() ?? ''
   const wordCount = plainText.trim() ? plainText.trim().split(/\s+/).length : 0
   const charCount = plainText.length
   const readMins = Math.max(1, Math.ceil(wordCount / 200))
-  const matchCount = useMemo(() => {
-    if (!findText.trim()) return 0
-    const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    return (plainText.match(new RegExp(escaped, 'gi')) ?? []).length
-  }, [findText, plainText])
+  const searchDoc = editor?.state.doc
+  const matchCount = useMemo(
+    () => searchDoc && showFind ? findTextRanges(searchDoc, findText).length : 0,
+    [searchDoc, findText, showFind]
+  )
 
   return (
     <article
@@ -753,6 +879,11 @@ export function DocxDocument({
         </div>
 
         <div className="vault-pptx-header-cta flex flex-wrap items-center gap-1.5">
+          {!readOnly && onReplaceOriginal && (
+            <Button type="button" variant="outline" size="sm" onClick={() => void onReplaceOriginal()}>
+              Replace original…
+            </Button>
+          )}
           <HintTooltip label="Document Outline">
             <Button
               type="button"
@@ -808,7 +939,7 @@ export function DocxDocument({
               className="h-7 cursor-pointer gap-1 px-2 text-xs"
               onClick={() => void handleExportDocx()}
             >
-              <Download size={13} /> .docx
+              <Download size={13} /> {sourcePath ? 'Save copy' : '.docx'}
             </Button>
           </HintTooltip>
           <HintTooltip label="Print / Save PDF">
@@ -883,24 +1014,24 @@ export function DocxDocument({
           <div className="vault-pptx-ribbon-group">
             <SelectMenu
               label="Block style"
-              value={
-                editor.isActive('heading', { level: 1 })
-                  ? 'h1'
-                  : editor.isActive('heading', { level: 2 })
-                    ? 'h2'
-                    : editor.isActive('heading', { level: 3 })
-                      ? 'h3'
-                      : 'p'
-              }
+              value={selectionStyle?.block ?? 'p'}
               options={[
                 { value: 'p', label: 'Normal' },
+                { value: 'title', label: 'Title' },
                 { value: 'h1', label: 'Heading 1' },
                 { value: 'h2', label: 'Heading 2' },
-                { value: 'h3', label: 'Heading 3' }
+                { value: 'h3', label: 'Heading 3' },
+                { value: 'code', label: 'Code Block' }
               ]}
               onChange={(v) => {
-                if (v === 'p') editor.chain().focus().setParagraph().run()
-                else editor.chain().focus().toggleHeading({ level: Number(v.slice(1)) as 1 | 2 | 3 }).run()
+                if (v === 'p' || v === 'title') {
+                  editor.chain().focus().setParagraph()
+                    .updateAttributes('paragraph', { docxTitle: v === 'title' }).run()
+                } else if (v === 'code') {
+                  editor.chain().focus().setCodeBlock().run()
+                } else {
+                  editor.chain().focus().setHeading({ level: Number(v.slice(1)) as 1 | 2 | 3 }).run()
+                }
               }}
             />
             <SelectMenu
@@ -1175,7 +1306,7 @@ export function DocxDocument({
         </div>
       )}
 
-      {!readOnly && editor?.isActive('image') && (
+      {!readOnly && editor && selectedImage && (
         <div className="vault-xlsx-ribbon bg-accent/30 py-1 text-xs">
           <span className="px-1 font-medium text-muted-foreground">Image:</span>
           {(['25%', '50%', '75%', '100%'] as const).map((w) => (
@@ -1185,12 +1316,17 @@ export function DocxDocument({
               size="sm"
               variant="ghost"
               className="h-6 px-2 text-xs"
-              aria-pressed={(editor.getAttributes('image').width || '100%') === w}
+              aria-pressed={selectedImage.width === w}
               onClick={() => editor.chain().updateAttributes('image', { width: w }).focus().run()}
             >
               {w}
             </Button>
           ))}
+          {/^https?:\/\//i.test(selectedImage.src ?? '') && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => void embedLinkedImage()}>
+              Embed for offline use
+            </Button>
+          )}
           <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
           {(
             [
@@ -1205,7 +1341,7 @@ export function DocxDocument({
                 size="icon-sm"
                 variant="ghost"
                 className="h-6 w-6"
-                aria-pressed={(editor.getAttributes('image').align || 'left') === align}
+                aria-pressed={(selectedImage.align || 'left') === align}
                 onClick={() => editor.chain().updateAttributes('image', { align }).focus().run()}
               >
                 <Icon size={13} />
@@ -1365,7 +1501,7 @@ export function DocxDocument({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Insert Image from URL</DialogTitle>
-            <DialogDescription>Paste an image URL (https:// or http://) to embed it in the document.</DialogDescription>
+            <DialogDescription>Paste an image URL (https:// or http://) to link it in the document.</DialogDescription>
           </DialogHeader>
           <form
             className="grid gap-3 py-2"

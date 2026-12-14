@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { existsSync, realpathSync } from 'fs'
-import { lstat, mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from 'fs/promises'
+import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, stat, writeFile } from 'fs/promises'
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'path'
 import PptxGenJS from 'pptxgenjs'
 import { replaceFile } from './atomic-file'
@@ -1247,7 +1247,7 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
 
   ipcMain.handle(
     'docx:export-file',
-    async (_event, payload: { rawBody: string; defaultName?: string }) => {
+    async (_event, payload: { rawBody: string; defaultName?: string; sourcePath?: string }) => {
       const win = getMainWindow()
       const dialogOpts: Electron.SaveDialogOptions = {
         title: 'Export Word Document (.docx)',
@@ -1260,8 +1260,19 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
           : await dialog.showSaveDialog(dialogOpts)
       if (res.canceled || !res.filePath) return { canceled: true }
       try {
+        const { sourcePath } = payload
+        const destinationPath = res.filePath
+        if (sourcePath) {
+          const [source, destination] = await Promise.all([
+            realpath(sourcePath).catch(() => resolve(sourcePath)),
+            realpath(destinationPath).catch(() => resolve(destinationPath))
+          ])
+          if (pathKey(source) === pathKey(destination)) {
+            throw new Error('Choose a different file name or use Replace original.')
+          }
+        }
         const buffer = await buildDocxBuffer(payload.rawBody, payload.defaultName || 'Document')
-        await writeFile(res.filePath, buffer)
+        await replaceFile(destinationPath, (temporary) => writeFile(temporary, buffer))
         return { canceled: false, ok: true, filePath: res.filePath }
       } catch (error) {
         return {

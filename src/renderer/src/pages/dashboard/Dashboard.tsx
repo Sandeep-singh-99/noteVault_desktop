@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type JSX, type RefObject } from 'react'
+import { toast } from 'sonner'
+import type { ExternalFilePayload } from '../../../../preload/index.d'
 import {
   ArrowDownWideNarrow,
   ArrowLeft,
@@ -95,6 +97,7 @@ import { Label } from '@/components/ui/label'
 import { SidebarGroupAction, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import {
   folderColors,
+  externalDocxReopen,
   folders,
   foldersStorageKey,
   inView,
@@ -818,26 +821,45 @@ export default function Dashboard(): JSX.Element {
   }
 
   const openExternalPayload = useCallback(
-    (payload: {
-      ok: boolean
-      filePath: string
-      fileName: string
-      body: string
-      matchedNoteId?: string
-      error?: string
-    }): void => {
+    (payload: ExternalFilePayload): void => {
       setExternalOpenError('')
       if (!payload.ok) {
         setExternalOpenError(payload.error || 'Could not open the external file.')
         return
       }
       const now = currentTimestamp()
-      const currentNotes = latestVaultRef.current.notes
-      const matchedVaultNote =
+      let currentNotes = latestVaultRef.current.notes
+      let matchedVaultNote =
         (payload.matchedNoteId
           ? currentNotes.find((n) => n.id === payload.matchedNoteId && !n.trashed)
           : undefined) ??
         currentNotes.find((n) => n.externalPath === payload.filePath && !n.trashed)
+      if (matchedVaultNote?.externalPath === payload.filePath && payload.revision) {
+        const decision = externalDocxReopen(matchedVaultNote, payload.revision, payload.body)
+        if (decision === 'refresh') {
+          const refreshed = {
+            ...matchedVaultNote,
+            body: payload.body,
+            externalRevision: payload.revision,
+            externalEdited: undefined,
+            updatedAt: now
+          }
+          saveNotes(currentNotes.map((note) => note.id === refreshed.id ? refreshed : note))
+          matchedVaultNote = refreshed
+        } else if (decision === 'preserve-edits') {
+          const draft = {
+            ...matchedVaultNote,
+            title: payload.fileName.replace(/\.docx$/i, ' (local edits).docx'),
+            fileName: payload.fileName.replace(/\.docx$/i, ' (local edits).docx'),
+            externalPath: undefined,
+            externalRevision: undefined,
+            externalEdited: undefined
+          }
+          currentNotes = currentNotes.map((note) => note.id === draft.id ? draft : note)
+          matchedVaultNote = undefined
+          toast.info('Opened the updated original. Your local edits are in a separate vault copy.')
+        }
+      }
       if (matchedVaultNote) {
         setView(matchedVaultNote.folder ?? 'all')
         setQuery('')
@@ -850,11 +872,15 @@ export default function Dashboard(): JSX.Element {
         setExternalOpenError('This PowerPoint file is no longer linked to the active vault.')
         return
       }
+      const name = payload.revision
+        ? payload.fileName.replace(/\.docx$/i, ' (copy).docx')
+        : payload.fileName
       const externalNote: Note = {
         id: crypto.randomUUID(),
-        title: payload.fileName,
-        fileName: payload.fileName,
+        title: name,
+        fileName: name,
         externalPath: payload.filePath,
+        externalRevision: payload.revision,
         body: payload.body,
         folder: null,
         tags: [],
@@ -952,9 +978,19 @@ export default function Dashboard(): JSX.Element {
 
   function updateNote(id: string, changes: Partial<Note>): void {
     setSelectedId(id)
-    const target = notes.find((note) => note.id === id)
-    saveNotes(notes.map((note) => (note.id === id ? { ...note, ...changes } : note)))
-    if (target?.externalPath && typeof changes.body === 'string' && window.api?.externalFile) {
+    const currentNotes = latestVaultRef.current.notes
+    const target = currentNotes.find((note) => note.id === id)
+    const editsExternalDocx =
+      target?.externalPath?.toLowerCase().endsWith('.docx') && typeof changes.body === 'string'
+    saveNotes(currentNotes.map((note) => note.id === id
+      ? { ...note, ...changes, ...(editsExternalDocx ? { externalEdited: true } : {}) }
+      : note))
+    if (
+      !editsExternalDocx &&
+      target?.externalPath &&
+      typeof changes.body === 'string' &&
+      window.api?.externalFile
+    ) {
       const filePath = target.externalPath
       const request = Symbol()
       externalSaveRequests.current.set(filePath, request)
@@ -968,6 +1004,28 @@ export default function Dashboard(): JSX.Element {
           externalSaveRequests.current.delete(filePath)
           setExternalSaveStatus((status) => ({ ...status, [filePath]: ok ? 'saved' : 'failed' }))
         })
+    }
+  }
+
+  async function replaceOriginalDocx(id: string): Promise<void> {
+    const note = latestVaultRef.current.notes.find((item) => item.id === id)
+    if (!note?.externalPath || !note.externalRevision || !window.api?.externalFile) return
+    try {
+      const result = await window.api.externalFile.replaceDocx({
+        filePath: note.externalPath,
+        revision: note.externalRevision,
+        body: note.body
+      })
+      if (result.canceled) return
+      if (!result.ok || !result.revision) throw new Error(result.error || 'Could not replace the original.')
+      const currentNotes = latestVaultRef.current.notes
+      saveNotes(currentNotes.map((item) => item.id === id && item.externalPath === note.externalPath &&
+        item.externalRevision === note.externalRevision
+        ? { ...item, externalRevision: result.revision, externalEdited: item.body !== note.body }
+        : item))
+      toast.success('Replaced the original Word document')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not replace the original.')
     }
   }
 
@@ -1605,11 +1663,16 @@ export default function Dashboard(): JSX.Element {
                         />
                       ) : isDocx ? (
                         <DocxDocument
+                          key={`${selected.id}:${selected.externalRevision ?? ''}`}
                           noteId={selected.id}
                           fileName={selected.fileName ?? 'Document.docx'}
                           heading={documentHeading}
                           value={selected.body}
                           readOnly={selected.trashed}
+                          sourcePath={selected.externalPath}
+                          onReplaceOriginal={selected.externalEdited && selected.externalRevision
+                            ? () => replaceOriginalDocx(selected.id)
+                            : undefined}
                           onChange={(body) =>
                             updateNote(selected.id, { body, updatedAt: Date.now() })
                           }
@@ -1700,6 +1763,8 @@ export default function Dashboard(): JSX.Element {
                         ? 'Syncing original file…'
                         : externalStatus === 'saved'
                           ? 'Synced to original file'
+                        : isDocx && selected?.externalPath
+                          ? 'Editing vault copy'
                           : vaultPath
                             ? 'Saved to drive'
                             : 'Saved on this device'}

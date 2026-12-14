@@ -1,3 +1,5 @@
+import { DOMParser } from '@xmldom/xmldom'
+import { imageSize } from 'image-size'
 import {
   AlignmentType,
   BorderStyle,
@@ -8,6 +10,8 @@ import {
   HeadingLevel,
   ImageRun,
   ImportedXmlComponent,
+  InternalHyperlink,
+  LevelFormat,
   Packer,
   PageNumber,
   PageOrientation,
@@ -15,13 +19,19 @@ import {
   Table,
   TableCell,
   TableRow,
+  Tab,
   TextRun,
   UnderlineType,
   uniqueId,
   WidthType,
-  type IContext
+  type IContext,
+  type INumberingOptions,
+  type IParagraphOptions,
+  type IRunOptions,
+  type ParagraphChild
 } from 'docx'
 import mammoth from 'mammoth'
+import { readDocxMetadata, restoreListStarts, type DocxImageExtent } from './docx-metadata'
 
 export type DocxPaperSize = 'A4' | 'A3' | 'A5' | 'B5' | 'Letter' | 'Legal' | 'Executive' | 'Tabloid'
 
@@ -64,20 +74,6 @@ export function extractDocxData(rawBody: string): { html: string; pageSetup?: Do
   return { html: trimmed }
 }
 
-function decodeEntities(text: string): string {
-  return text
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-}
-
-function stripTags(html: string): string {
-  return decodeEntities(html.replace(/<[^>]+>/g, ''))
-}
-
 function webImageUrl(value: string): string | undefined {
   if (!/^https?:\/\//i.test(value)) return undefined
   const url = URL.parse(value)
@@ -90,7 +86,12 @@ class LinkedImageRun extends TextRun {
 
   constructor(url: string, alt: string, width: number, height: number) {
     const id = uniqueId()
-    const escapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
+    const escapes: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;'
+    }
     const description = alt
       .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
       .replace(/[&<>"]/g, (character) => escapes[character])
@@ -129,269 +130,315 @@ class LinkedImageRun extends TextRun {
   }
 }
 
-function parseInlineRuns(
-  html: string,
-  inherited: {
-    bold?: boolean
-    italics?: boolean
-    underline?: boolean
-    strike?: boolean
-    code?: boolean
-  } = {}
-): Array<TextRun | ExternalHyperlink | ImageRun> {
-  const runs: Array<TextRun | ExternalHyperlink | ImageRun> = []
-  const tokenRegex =
-    /(<\/?(?:strong|b|em|i|u|s|strike|del|code|mark|sub|sup|a)\b[^>]*>|<br\s*\/?>|<img\b[^>]*>)/gi
-  let lastIndex = 0
-  const stack: Array<{ tag: string; href?: string }> = []
+const headingLevels = [
+  HeadingLevel.HEADING_1,
+  HeadingLevel.HEADING_2,
+  HeadingLevel.HEADING_3,
+  HeadingLevel.HEADING_4,
+  HeadingLevel.HEADING_5,
+  HeadingLevel.HEADING_6
+]
 
-  const currentStyle = () => {
-    const active = new Set(stack.map((s) => s.tag))
-    return {
-      bold: inherited.bold || active.has('strong') || active.has('b'),
-      italics: inherited.italics || active.has('em') || active.has('i'),
-      underline: inherited.underline || active.has('u'),
-      strike: inherited.strike || active.has('s') || active.has('strike') || active.has('del'),
-      code: inherited.code || active.has('code'),
-      subScript: active.has('sub'),
-      superScript: active.has('sup'),
-      highlight: active.has('mark') ? ('yellow' as const) : undefined,
-      href: [...stack].reverse().find((s) => s.tag === 'a')?.href
-    }
-  }
-
-  let match: RegExpExecArray | null
-  while ((match = tokenRegex.exec(html)) !== null) {
-    if (match.index > lastIndex) {
-      const text = stripTags(html.slice(lastIndex, match.index))
-      if (text) {
-        const st = currentStyle()
-        const run = new TextRun({
-          text,
-          bold: st.bold || undefined,
-          italics: st.italics || undefined,
-          underline: st.underline ? { type: UnderlineType.SINGLE } : undefined,
-          strike: st.strike || undefined,
-          subScript: st.subScript || undefined,
-          superScript: st.superScript || undefined,
-          font: st.code ? 'Consolas' : undefined,
-          highlight: st.highlight,
-          style: st.href ? 'Hyperlink' : undefined
-        })
-        if (st.href) {
-          runs.push(new ExternalHyperlink({ children: [run], link: st.href }))
-        } else {
-          runs.push(run)
-        }
-      }
-    }
-
-    const token = match[0]
-    if (/^<br/i.test(token)) {
-      runs.push(new TextRun({ break: 1 }))
-    } else if (/^<img/i.test(token)) {
-      const src = decodeEntities(/\ssrc=(["'])(.*?)\1/i.exec(token)?.[2] ?? '')
-      const alt = decodeEntities(/\salt=(["'])(.*?)\1/i.exec(token)?.[2] ?? '')
-      const pctMatch = /width:\s*(\d+)%/i.exec(token)
-      const pct = pctMatch ? Math.min(100, Math.max(10, Number(pctMatch[1]))) : 100
-      const width = Math.round((520 * pct) / 100)
-      const height = Math.round((320 * pct) / 100)
-      const url = webImageUrl(src)
-      const embedded = /^data:image\/(png|jpe?g|gif|bmp);base64,([a-z0-9+/=]+)$/i.exec(src)
-      if (url) {
-        runs.push(new LinkedImageRun(url, alt, width, height))
-      } else if (embedded) {
-        const imageType = embedded[1].toLowerCase() as 'png' | 'jpg' | 'jpeg' | 'gif' | 'bmp'
-        runs.push(
-          new ImageRun({
-            data: Buffer.from(embedded[2], 'base64'),
-            type: imageType === 'jpeg' ? 'jpg' : imageType,
-            altText: { name: 'Image', description: alt },
-            transformation: { width, height }
-          })
-        )
-      }
-    } else if (token.startsWith('</')) {
-      const tag = token.slice(2, -1).trim().toLowerCase()
-      const idx = stack.map((s) => s.tag).lastIndexOf(tag)
-      if (idx >= 0) stack.splice(idx, 1)
-    } else {
-      const tagMatch = /^<([a-z0-9]+)/i.exec(token)
-      const tag = tagMatch?.[1].toLowerCase() ?? ''
-      const hrefMatch = /href=["']([^"']+)["']/i.exec(token)
-      stack.push({ tag, href: hrefMatch?.[1] })
-    }
-    lastIndex = tokenRegex.lastIndex
-  }
-
-  if (lastIndex < html.length) {
-    const tail = stripTags(html.slice(lastIndex))
-    if (tail) {
-      const st = currentStyle()
-      runs.push(
-        new TextRun({
-          text: tail,
-          bold: st.bold || undefined,
-          italics: st.italics || undefined,
-          underline: st.underline ? { type: UnderlineType.SINGLE } : undefined,
-          strike: st.strike || undefined,
-          subScript: st.subScript || undefined,
-          superScript: st.superScript || undefined,
-          font: st.code ? 'Consolas' : undefined
-        })
-      )
-    }
-  }
-
-  return runs.length ? runs : [new TextRun('')]
+function css(element: Element, property: string): string | undefined {
+  const style = element.getAttribute('style')
+  return style
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(property + ':'))
+    ?.slice(property.length + 1)
+    .trim()
 }
 
-function getAlignment(attrs: string): (typeof AlignmentType)[keyof typeof AlignmentType] | undefined {
-  if (/text-align:\s*center/i.test(attrs)) return AlignmentType.CENTER
-  if (/text-align:\s*right/i.test(attrs)) return AlignmentType.RIGHT
-  if (/text-align:\s*justify/i.test(attrs)) return AlignmentType.JUSTIFIED
+function positiveNumber(value: string | null | undefined): number | undefined {
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 ? number : undefined
+}
+
+function imageRun(element: Element, availableWidth: number): ImageRun | TextRun | undefined {
+  const src = element.getAttribute('src') ?? ''
+  const alt = element.getAttribute('alt') ?? ''
+  const url = webImageUrl(src)
+  const embedded = /^data:image\/(png|jpe?g|gif|bmp);base64,([a-z0-9+/=]+)$/i.exec(src)
+  if (!url && !embedded) return
+  const data = embedded && Buffer.from(embedded[2], 'base64')
+  // A linked image's dimensions can be unavailable when its host is offline.
+  let size: { width?: number; height?: number } = {}
+  if (data) {
+    try {
+      size = imageSize(data)
+    } catch {
+      /* Keep the image using its stored dimensions. */
+    }
+  }
+  const originalWidth =
+    positiveNumber(element.getAttribute('data-image-width')) ?? size.width ?? 520
+  const originalHeight =
+    positiveNumber(element.getAttribute('data-image-height')) ?? size.height ?? originalWidth
+  const widthStyle = css(element, 'width') ?? element.getAttribute('width') ?? ''
+  const cssWidth = positiveNumber(widthStyle.replace(/(?:px|%)$/, ''))
+  const requestedWidth =
+    widthStyle.endsWith('%') && cssWidth
+      ? (availableWidth * cssWidth) / 100
+      : (cssWidth ?? originalWidth)
+  const width = Math.max(1, Math.round(Math.min(requestedWidth, availableWidth)))
+  const height = Math.max(1, Math.round((width * originalHeight) / originalWidth))
+
+  if (url) return new LinkedImageRun(url, alt, width, height)
+  if (!embedded || !data) return
+  const type = embedded[1].toLowerCase().replace('jpeg', 'jpg') as 'png' | 'jpg' | 'gif' | 'bmp'
+  return new ImageRun({
+    data,
+    type,
+    altText: { name: 'Image', description: alt },
+    transformation: { width, height }
+  })
+}
+
+function alignment(value?: string | null): IParagraphOptions['alignment'] {
+  if (value === 'center') return AlignmentType.CENTER
+  if (value === 'right') return AlignmentType.RIGHT
+  if (value === 'justify') return AlignmentType.JUSTIFIED
   return undefined
 }
 
-function htmlToDocxChildren(html: string): Array<Paragraph | Table> {
-  const children: Array<Paragraph | Table> = []
-  const blockRegex =
-    /<(h[1-6]|p|blockquote|pre|ul|ol|table)\b([^>]*)>([\s\S]*?)<\/\1>|<hr\s*\/?>|<img\b[^>]*>/gi
-  let match: RegExpExecArray | null
+function htmlToDocx(
+  html: string,
+  availableWidth: number
+): {
+  children: Array<Paragraph | Table>
+  numbering: INumberingOptions['config']
+} {
+  const numbering: Array<INumberingOptions['config'][number]> = []
+  const root = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').documentElement
 
-  while ((match = blockRegex.exec(html)) !== null) {
-    if (/^<img/i.test(match[0])) {
-      children.push(new Paragraph({ children: parseInlineRuns(match[0]) }))
-      continue
+  function inline(node: Node, style: IRunOptions = {}): ParagraphChild[] {
+    if (node.nodeType === 3)
+      return node.nodeValue ? [new TextRun({ ...style, text: node.nodeValue })] : []
+    if (node.nodeType !== 1) return []
+    const element = node as Element
+    const tag = element.tagName.toLowerCase()
+    if (tag === 'br') return [new TextRun({ break: 1 })]
+    if (tag === 'img') {
+      const image = imageRun(element, availableWidth)
+      return image ? [image] : []
     }
-    if (/^<hr/i.test(match[0])) {
-      children.push(
-        new Paragraph({
-          border: {
-            bottom: { style: BorderStyle.SINGLE, size: 6, color: 'CCCCCC' }
-          },
-          children: [new TextRun('')]
-        })
-      )
-      continue
+    if (['script', 'style', 'input'].includes(tag)) return []
+    const color = css(element, 'color')
+    const fontSize = css(element, 'font-size')
+    const children = Array.from(element.childNodes).flatMap((child) =>
+      inline(child, {
+        ...style,
+        bold: ['strong', 'b'].includes(tag) ? true : style.bold,
+        italics: ['em', 'i'].includes(tag) ? true : style.italics,
+        underline: tag === 'u' ? { type: UnderlineType.SINGLE } : style.underline,
+        strike: ['s', 'strike', 'del'].includes(tag) ? true : style.strike,
+        subScript: tag === 'sub' ? true : style.subScript,
+        superScript: tag === 'sup' ? true : style.superScript,
+        font:
+          tag === 'code'
+            ? 'Consolas'
+            : (css(element, 'font-family')?.split(',')[0].replace(/['"]/g, '') ?? style.font),
+        color: color && /^#[0-9a-f]{6}$/i.test(color) ? color.slice(1) : style.color,
+        size:
+          fontSize && /^\d+(?:\.\d+)?pt$/.test(fontSize)
+            ? Math.round(parseFloat(fontSize) * 2)
+            : style.size,
+        highlight: tag === 'mark' ? 'yellow' : style.highlight,
+        style: tag === 'a' ? 'Hyperlink' : tag === 'code' ? 'InlineCode' : style.style
+      })
+    )
+    const href = tag === 'a' && element.getAttribute('href')
+    if (!href || !children.length) return children
+    if (href.startsWith('#')) return [new InternalHyperlink({ anchor: href.slice(1), children })]
+    const url = URL.parse(href)
+    return url && ['http:', 'https:', 'mailto:', 'tel:'].includes(url.protocol)
+      ? [new ExternalHyperlink({ link: href, children })]
+      : children
+  }
+
+  function list(element: Element, depth: number): Array<Paragraph | Table> {
+    const level = Math.min(depth, 8)
+    const ordered = element.tagName.toLowerCase() === 'ol'
+    const tasks = element.getAttribute('data-type') === 'taskList'
+    const start = Number(element.getAttribute('start') || 1)
+    const reference = `list-${numbering.length}`
+    const indent = { left: 720 + level * 360, hanging: 360 }
+    if (!tasks) {
+      numbering.push({
+        reference,
+        levels: [
+          {
+            level,
+            format: ordered ? LevelFormat.DECIMAL : LevelFormat.BULLET,
+            text: ordered ? `%${level + 1}.` : '•',
+            start: Number.isSafeInteger(start) ? start : 1,
+            style: { paragraph: { indent } }
+          }
+        ]
+      })
     }
-
-    const tag = match[1].toLowerCase()
-    const attrs = match[2] ?? ''
-    const inner = match[3] ?? ''
-    const alignment = getAlignment(attrs)
-
-    if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'h5' || tag === 'h6') {
-      const heading =
-        tag === 'h1'
-          ? HeadingLevel.HEADING_1
-          : tag === 'h2'
-            ? HeadingLevel.HEADING_2
-            : HeadingLevel.HEADING_3
-      children.push(
-        new Paragraph({
-          heading,
-          alignment,
-          children: parseInlineRuns(inner)
-        })
+    return Array.from(element.childNodes).flatMap((child) => {
+      if (child.nodeType !== 1 || (child as Element).tagName.toLowerCase() !== 'li') return []
+      const item = child as Element
+      const content = Array.from(item.childNodes)
+      while (content[0]?.nodeType === 3 && !content[0].nodeValue?.trim()) content.shift()
+      const tag = (node: Node | undefined): string =>
+        node?.nodeType === 1 ? (node as Element).tagName.toLowerCase() : ''
+      const first = content[0]
+      const firstTag = tag(first)
+      const nextBlock = content.findIndex((node) =>
+        /^(p|h[1-6]|ol|ul|table|pre|div|blockquote)$/.test(tag(node))
       )
-    } else if (tag === 'p') {
-      children.push(new Paragraph({ alignment, children: parseInlineRuns(inner) }))
-    } else if (tag === 'blockquote') {
-      children.push(
-        new Paragraph({
-          indent: { left: 720 },
-          children: parseInlineRuns(inner, { italics: true })
-        })
+      const main = content.splice(
+        0,
+        firstTag === 'p' ? 1 : nextBlock < 0 ? content.length : nextBlock
       )
-    } else if (tag === 'pre') {
-      const lines = stripTags(inner).split('\n')
-      for (const line of lines) {
-        children.push(
+      const paragraph = new Paragraph({
+        ...(tasks ? { indent } : { numbering: { reference, level } }),
+        alignment: firstTag === 'p' ? alignment(css(first as Element, 'text-align')) : undefined,
+        children: [
+          ...(tasks
+            ? [new TextRun(item.getAttribute('data-checked') === 'true' ? '☑ ' : '☐ ')]
+            : []),
+          ...main.flatMap((node) => inline(node))
+        ]
+      })
+      return [paragraph, ...blocks(content, depth + 1, { indent: { left: indent.left } })]
+    })
+  }
+
+  function table(element: Element, depth: number): Table | undefined {
+    const rowNodes = Array.from(element.getElementsByTagName('tr')).filter(
+      (row) => row.parentNode === element || row.parentNode?.parentNode === element
+    )
+    const rows = rowNodes.map((row, index) => {
+      const cells = Array.from(row.childNodes).flatMap((node) => {
+        if (node.nodeType !== 1) return []
+        const cell = node as Element
+        const tag = cell.tagName.toLowerCase()
+        if (tag !== 'td' && tag !== 'th') return []
+        const span = (name: string, limit: number): number =>
+          Math.min(limit, Math.max(1, Math.floor(positiveNumber(cell.getAttribute(name)) ?? 1)))
+        const children = blocks(Array.from(cell.childNodes), depth)
+        return [
+          new TableCell({
+            columnSpan: span('colspan', 63),
+            rowSpan: span('rowspan', rowNodes.length - index),
+            children: children.length ? children : [new Paragraph('')]
+          })
+        ]
+      })
+      const isHeader =
+        cells.length > 0 &&
+        Array.from(row.childNodes)
+          .filter((node) => node.nodeType === 1)
+          .every((node) => (node as Element).tagName.toLowerCase() === 'th')
+      return new TableRow({ children: cells, tableHeader: isHeader || undefined })
+    })
+    return rows.length
+      ? new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows })
+      : undefined
+  }
+
+  function blocks(
+    nodes: Node[],
+    depth = 0,
+    inherited: IParagraphOptions = {}
+  ): Array<Paragraph | Table> {
+    const result: Array<Paragraph | Table> = []
+    let pending: ParagraphChild[] = []
+    const flush = (): void => {
+      if (pending.length) result.push(new Paragraph({ ...inherited, children: pending }))
+      pending = []
+    }
+    for (const node of nodes) {
+      const element = node as Element
+      const tag = node.nodeType === 1 ? element.tagName.toLowerCase() : ''
+      if (tag === 'ol' || tag === 'ul') {
+        flush()
+        result.push(...list(element, depth))
+      } else if (tag === 'table') {
+        flush()
+        const wordTable = table(element, depth)
+        if (wordTable) result.push(wordTable)
+      } else if (tag === 'p' || /^h[1-6]$/.test(tag) || tag === 'img') {
+        flush()
+        result.push(
           new Paragraph({
-            children: [new TextRun({ text: line, font: 'Consolas', size: 20 })]
+            ...inherited,
+            heading:
+              element.getAttribute('data-docx-style') === 'title'
+                ? HeadingLevel.TITLE
+                : headingLevels[Number(tag[1]) - 1],
+            alignment: alignment(css(element, 'text-align') ?? element.getAttribute('data-align')),
+            children: inline(node)
           })
         )
-      }
-    } else if (tag === 'ul' || tag === 'ol') {
-      const isTaskList = /data-type=["']taskList["']/i.test(attrs)
-      const liRegex = /<li\b([^>]*)>([\s\S]*?)<\/li>/gi
-      let liMatch: RegExpExecArray | null
-      let idx = 1
-      while ((liMatch = liRegex.exec(inner)) !== null) {
-        const liAttrs = liMatch[1] ?? ''
-        const prefix = isTaskList
-          ? /data-checked=["']true["']/i.test(liAttrs)
-            ? '☑ '
-            : '☐ '
-          : tag === 'ol'
-            ? `${idx++}. `
-            : '• '
-        children.push(
-          new Paragraph({
-            indent: { left: 360 },
-            children: [new TextRun(prefix), ...parseInlineRuns(liMatch[2])]
-          })
-        )
-      }
-    } else if (tag === 'table') {
-      const rows: TableRow[] = []
-      const trRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi
-      let trMatch: RegExpExecArray | null
-      while ((trMatch = trRegex.exec(inner)) !== null) {
-        const cells: TableCell[] = []
-        const tdRegex = /<(t[hd])\b[^>]*>([\s\S]*?)<\/\1>/gi
-        let tdMatch: RegExpExecArray | null
-        while ((tdMatch = tdRegex.exec(trMatch[1])) !== null) {
-          const isHeader = tdMatch[1].toLowerCase() === 'th'
-          cells.push(
-            new TableCell({
-              children: [
-                new Paragraph({
-                  children: parseInlineRuns(tdMatch[2], { bold: isHeader })
-                })
-              ]
-            })
+      } else if (tag === 'blockquote' || tag === 'div' || tag === 'section') {
+        flush()
+        result.push(
+          ...blocks(
+            Array.from(node.childNodes),
+            depth,
+            tag === 'blockquote' ? { indent: { left: 720 } } : inherited
           )
-        }
-        if (cells.length) rows.push(new TableRow({ children: cells }))
-      }
-      if (rows.length) {
-        children.push(
-          new Table({
-            width: { size: 100, type: WidthType.PERCENTAGE },
-            rows
+        )
+      } else if (tag === 'pre') {
+        flush()
+        result.push(
+          new Paragraph({
+            ...inherited,
+            style: 'CodeBlock',
+            children: (node.textContent ?? '').split('\n').map(
+              (line, index) =>
+                new TextRun({
+                  break: index ? 1 : undefined,
+                  children: line
+                    .split('\t')
+                    .flatMap((part, index) => (index ? [new Tab(), part] : [part]))
+                })
+            )
           })
         )
+      } else if (tag === 'hr') {
+        flush()
+        result.push(
+          new Paragraph({
+            border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: 'CCCCCC' } }
+          })
+        )
+      } else if (node.nodeType !== 3 || pending.length || node.nodeValue?.trim()) {
+        pending.push(...inline(node))
       }
     }
+    flush()
+    return result
   }
 
-  if (children.length === 0) {
-    const plain = stripTags(html).trim()
-    if (plain) {
-      for (const line of plain.split(/\r?\n/)) {
-        children.push(new Paragraph({ children: [new TextRun(line)] }))
-      }
-    } else {
-      children.push(new Paragraph({ children: [new TextRun('')] }))
-    }
-  }
-
-  return children
+  const children = blocks(Array.from(root.childNodes))
+  return { children: children.length ? children : [new Paragraph('')], numbering }
 }
 
-export async function buildDocxBuffer(rawBody: string, fallbackTitle = 'Document'): Promise<Buffer> {
+export async function buildDocxBuffer(
+  rawBody: string,
+  fallbackTitle = 'Document'
+): Promise<Buffer> {
   const { html, pageSetup } = extractDocxData(rawBody)
-  const children = htmlToDocxChildren(html)
 
-  const paperKey = pageSetup?.paperSize && pageSetup.paperSize in PAPER_TWIPS ? pageSetup.paperSize : 'A4'
+  const paperKey =
+    pageSetup?.paperSize && pageSetup.paperSize in PAPER_TWIPS ? pageSetup.paperSize : 'A4'
   const isLandscape = pageSetup?.orientation === 'landscape'
   const [pageW, pageH] = PAPER_TWIPS[paperKey]
+  const { children, numbering } = htmlToDocx(
+    html,
+    Math.round(((isLandscape ? pageH : pageW) - 2880) / 15)
+  )
 
   const headerFooterRuns: TextRun[] = []
   if (pageSetup?.footerText?.trim()) {
-    headerFooterRuns.push(new TextRun({ text: `${pageSetup.footerText.trim()}   `, size: 18, color: '666666' }))
+    headerFooterRuns.push(
+      new TextRun({ text: `${pageSetup.footerText.trim()}   `, size: 18, color: '666666' })
+    )
   }
   if (pageSetup?.showPageNumbers) {
     headerFooterRuns.push(
@@ -405,13 +452,27 @@ export async function buildDocxBuffer(rawBody: string, fallbackTitle = 'Document
   const doc = new Document({
     title: fallbackTitle,
     creator: 'NoteVault',
+    styles: {
+      paragraphStyles: [
+        {
+          id: 'CodeBlock',
+          name: 'Code Block',
+          basedOn: 'Normal',
+          next: 'Normal',
+          paragraph: { spacing: { before: 120, after: 120 } },
+          run: { font: 'Consolas', size: 20 }
+        }
+      ],
+      characterStyles: [{ id: 'InlineCode', name: 'Inline Code', run: { font: 'Consolas' } }]
+    },
+    numbering: { config: numbering },
     sections: [
       {
         properties: {
           page: {
             size: {
-              width: isLandscape ? pageH : pageW,
-              height: isLandscape ? pageW : pageH,
+              width: pageW,
+              height: pageH,
               orientation: isLandscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT
             }
           }
@@ -423,7 +484,13 @@ export async function buildDocxBuffer(rawBody: string, fallbackTitle = 'Document
                   children: [
                     new Paragraph({
                       alignment: AlignmentType.RIGHT,
-                      children: [new TextRun({ text: pageSetup.headerText.trim(), size: 18, color: '666666' })]
+                      children: [
+                        new TextRun({
+                          text: pageSetup.headerText.trim(),
+                          size: 18,
+                          color: '666666'
+                        })
+                      ]
                     })
                   ]
                 })
@@ -460,49 +527,158 @@ interface ImportedWordElement {
   numbering?: unknown
   styleId?: string
   styleName?: string
+  font?: string
+  value?: string
+  breakType?: string
+  altText?: string
 }
 
-function preserveParagraphAlignment(element: ImportedWordElement): ImportedWordElement {
+const codeStyles = new Set([
+  'code',
+  'codeblock',
+  'sourcecode',
+  'inlinecode',
+  'htmlcode',
+  'preformattedtext',
+  'htmlpreformatted'
+])
+const titleStyles = new Set(['title'])
+const monospace =
+  /^(?:aptos mono|cascadia (?:code|mono)|consolas|courier(?: new)?|dejavu sans mono|fira code|jetbrains mono|liberation mono|menlo|monaco)$/i
+
+function hasWordStyle(element: ImportedWordElement, styles: Set<string>): boolean {
+  return [element.styleId, element.styleName].some((name) =>
+    styles.has(name?.toLowerCase().replace(/[\s_-]+/g, '') ?? '')
+  )
+}
+
+function codeText(node: ImportedWordElement, styled: boolean): string | undefined {
+  if (node.type === 'text') return styled || !node.value?.trim() ? (node.value ?? '') : undefined
+  if (node.type === 'tab') return '\t'
+  if (node.type === 'break' && node.breakType === 'line') return '\n'
+  if (!['paragraph', 'run', 'hyperlink'].includes(node.type)) return undefined
+  const code =
+    styled ||
+    (node.type === 'run' && (monospace.test(node.font ?? '') || hasWordStyle(node, codeStyles)))
+  const parts = (node.children ?? []).map((child) => codeText(child, code))
+  return parts.includes(undefined) ? undefined : parts.join('')
+}
+
+function preserveWordStyles(element: ImportedWordElement): ImportedWordElement {
+  if (
+    element.type === 'run' &&
+    (monospace.test(element.font ?? '') || hasWordStyle(element, codeStyles))
+  ) {
+    return { ...element, styleName: 'NoteVault inline code' }
+  }
   const alignment = element.alignment && WORD_PARAGRAPH_ALIGNMENTS[element.alignment]
-  if (element.type === 'paragraph' && alignment && !element.numbering) {
-    if (!element.styleId || /^(Normal|BodyText)$/i.test(element.styleId)) {
-      return { ...element, styleName: `NoteVault alignment ${alignment}` }
+  if (element.type === 'paragraph' && !element.numbering) {
+    if (hasWordStyle(element, titleStyles)) {
+      element = {
+        ...element,
+        styleName: alignment ? `NoteVault title ${alignment}` : 'NoteVault title'
+      }
+    } else if (alignment && (!element.styleId || /^(Normal|BodyText)$/i.test(element.styleId))) {
+      element = { ...element, styleName: `NoteVault alignment ${alignment}` }
     }
   }
-  if (element.children) {
-    return { ...element, children: element.children.map(preserveParagraphAlignment) }
+  if (!element.children) return element
+
+  const children: ImportedWordElement[] = []
+  for (const child of element.children) {
+    if (child.type === 'paragraph' && !child.numbering) {
+      const namedCode = hasWordStyle(child, codeStyles)
+      const normal = !child.styleId || /^(normal|bodytext)$/i.test(child.styleId)
+      const text = namedCode || normal ? codeText(child, namedCode) : undefined
+      if (text !== undefined && (namedCode || text.trim())) {
+        const last = children.at(-1)
+        if (last?.styleName === 'NoteVault code block') {
+          last.children?.push({ type: 'text', value: '\n' + text })
+        } else {
+          children.push({
+            ...child,
+            styleName: 'NoteVault code block',
+            children: [{ type: 'text', value: text }]
+          })
+        }
+        continue
+      }
+    }
+    children.push(preserveWordStyles(child))
   }
-  return element
+  return { ...element, children }
 }
 
 export async function importDocxFromBuffer(buffer: Buffer): Promise<string> {
-  const result = await mammoth.convertToHtml({ buffer }, {
-    ignoreEmptyParagraphs: false,
-    externalFileAccess: false,
-    styleMap: [
-      'u => u',
-      ...Object.values(WORD_PARAGRAPH_ALIGNMENTS).map(
-        (alignment) => `p[style-name='NoteVault alignment ${alignment}'] => p[style='text-align: ${alignment}']:fresh`
-      )
-    ],
-    transformDocument: preserveParagraphAlignment,
-    convertImage: mammoth.images.imgElement(async (image) => {
-      try {
-        return { src: `data:${image.contentType};base64,${await image.readAsBase64String()}` }
-      } catch (error) {
-        // Mammoth reports the URL here instead of exposing it on the image object.
-        const target = error instanceof Error
-          ? /^could not read external image '([^\r\n]+)', external file access is disabled$/.exec(error.message)?.[1]
-          : undefined
-        const src = target && webImageUrl(target)
-        if (!src) throw error
-        return { src }
-      }
-    })
-  })
+  const metadata = await readDocxMetadata(buffer, PAPER_TWIPS)
+  const extents = new WeakMap<object, DocxImageExtent>()
+  const result = await mammoth.convertToHtml(
+    { buffer },
+    {
+      ignoreEmptyParagraphs: false,
+      externalFileAccess: false,
+      styleMap: [
+        'u => u',
+        "p[style-name='NoteVault title'] => p[data-docx-style='title']:fresh",
+        "p[style-name='NoteVault code block'] => pre:fresh > code",
+        "r[style-name='NoteVault inline code'] => code",
+        ...[6, 7, 8, 9].flatMap((level) => [
+          `p:ordered-list(${level}) => ${'ul|ol > li > '.repeat(level - 1)}ol > li:fresh`,
+          `p:unordered-list(${level}) => ${'ul|ol > li > '.repeat(level - 1)}ul > li:fresh`
+        ]),
+        ...Object.values(WORD_PARAGRAPH_ALIGNMENTS).flatMap((alignment) => [
+          `p[style-name='NoteVault alignment ${alignment}'] => p[style='text-align: ${alignment}']:fresh`,
+          `p[style-name='NoteVault title ${alignment}'] => p[data-docx-style='title'][style='text-align: ${alignment}']:fresh`
+        ])
+      ],
+      transformDocument: (document: ImportedWordElement) => {
+        const images: ImportedWordElement[] = []
+        const collectImages = (element: ImportedWordElement): void => {
+          if (element.type === 'image') images.push(element)
+          element.children?.forEach(collectImages)
+        }
+        collectImages(document)
+        if (images.length === metadata.images.length) {
+          images.forEach((image, index) => {
+            const extent = metadata.images[index]
+            if (extent && (image.altText ?? '').trim() === extent.alt.trim())
+              extents.set(image, extent)
+          })
+        }
+        return preserveWordStyles(document)
+      },
+      convertImage: mammoth.images.imgElement(async (image) => {
+        const extent = extents.get(image)
+        const dimensions = extent && {
+          width: String(extent.width),
+          height: String(extent.height),
+          'data-image-width': String(extent.width),
+          'data-image-height': String(extent.height)
+        }
+        try {
+          return {
+            src: `data:${image.contentType};base64,${await image.readAsBase64String()}`,
+            ...dimensions
+          }
+        } catch (error) {
+          // Mammoth reports the URL here instead of exposing it on the image object.
+          const target =
+            error instanceof Error
+              ? /^could not read external image '([^\r\n]+)', external file access is disabled$/.exec(
+                  error.message
+                )?.[1]
+              : undefined
+          const src = target && webImageUrl(target)
+          if (!src) throw error
+          return { src, ...dimensions }
+        }
+      })
+    }
+  )
   const payload: StoredDocxBody = {
     version: 1,
-    html: result.value || '<p></p>'
+    html: restoreListStarts(result.value, metadata.listItems) || '<p></p>',
+    pageSetup: metadata.pageSetup
   }
   return JSON.stringify(payload)
 }

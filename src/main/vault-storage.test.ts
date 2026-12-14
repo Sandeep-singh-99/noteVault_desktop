@@ -16,7 +16,9 @@ test('vault and external file operations preserve existing data', async (t) => {
     export const app = { getPath: () => ${JSON.stringify(root)} };
     export const handlers = new Map();
     export const ipcMain = { handle: (name, handler) => handlers.set(name, handler) };
-    export const dialog = {};
+    export const dialog = {
+      showMessageBox: async () => ({ response: 0 })
+    };
     export const shell = {};
     export class BrowserWindow {}
   `)}`
@@ -34,8 +36,9 @@ test('vault and external file operations preserve existing data', async (t) => {
     }
   })
   t.after(() => hook.deregister())
-  const { handlers } = (await import(mockElectron)) as {
+  const { handlers, dialog } = (await import(mockElectron)) as {
     handlers: Map<string, (event: object, payload?: object) => Promise<Record<string, unknown>>>
+    dialog: { showMessageBox: () => Promise<{ response: number }> }
   }
   const vault = (await import(
     new URL('./vault-storage.ts', import.meta.url).href
@@ -168,6 +171,78 @@ test('vault and external file operations preserve existing data', async (t) => {
       assert.ok((await Promise.all(writes)).every(({ ok }) => ok))
       assert.equal(await readFile(first, 'utf8'), 'latest')
       assert.equal(await readFile(second, 'utf8'), 'second')
+    }
+  )
+
+  await t.test(
+    'protects the original DOCX and rejects replacement when Word changed it',
+    async () => {
+      const { buildDocxBuffer } = (await import(
+        new URL('./docx-service.ts', import.meta.url).href
+      )) as typeof import('./docx-service')
+      const path = join(root, 'Source.docx')
+      const first = await buildDocxBuffer('<p>Original Word document</p>')
+      const revised = await buildDocxBuffer('<p>Updated in Word</p>')
+      await writeFile(path, first)
+      const opened = await external.readExternalFilePayload(path)
+      assert.ok(opened.ok && opened.revision)
+      const request = {
+        filePath: path,
+        body: '<p>Edited in the vault</p>',
+        revision: opened.revision
+      }
+      assert.equal((await invoke('external-file:save', request)).ok, false)
+      assert.equal((await invoke('external-file:replace-docx', request)).canceled, true)
+      assert.deepEqual(await readFile(path), first)
+
+      // The file can change even while the confirmation dialog is open.
+      dialog.showMessageBox = async () => {
+        await writeFile(path, revised)
+        return { response: 1 }
+      }
+      assert.equal((await invoke('external-file:replace-docx', request)).ok, false)
+      assert.deepEqual(await readFile(path), revised)
+      const reopened = await external.readExternalFilePayload(path)
+      assert.match(reopened.body, /Updated in Word/)
+      assert.notEqual(reopened.revision, opened.revision)
+      const { externalDocxReopen } = (await import(
+        new URL('../renderer/src/pages/dashboard/notes.ts', import.meta.url).href
+      )) as typeof import('../renderer/src/pages/dashboard/notes')
+      const note = { ...notes[0], body: opened.body, externalRevision: opened.revision }
+      assert.equal(externalDocxReopen(note, reopened.revision!, reopened.body), 'refresh')
+      assert.equal(externalDocxReopen(note, opened.revision, 'Refreshed import styles'), 'refresh')
+      assert.equal(
+        externalDocxReopen(
+          { ...note, externalEdited: true },
+          opened.revision,
+          'Refreshed import styles'
+        ),
+        'keep'
+      )
+      assert.equal(
+        externalDocxReopen({ ...note, externalEdited: true }, reopened.revision!, reopened.body),
+        'preserve-edits'
+      )
+      assert.equal(
+        externalDocxReopen({ ...note, externalEdited: true }, opened.revision, opened.body),
+        'keep'
+      )
+      assert.equal(
+        externalDocxReopen(
+          { ...note, externalRevision: undefined },
+          reopened.revision!,
+          reopened.body
+        ),
+        'preserve-edits'
+      )
+
+      dialog.showMessageBox = async () => ({ response: 1 })
+      assert.equal(
+        (await invoke('external-file:replace-docx', { ...request, revision: reopened.revision }))
+          .ok,
+        true
+      )
+      assert.match((await external.readExternalFilePayload(path)).body, /Edited in the vault/)
     }
   )
 })

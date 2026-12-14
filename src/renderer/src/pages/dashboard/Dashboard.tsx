@@ -88,6 +88,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger
@@ -235,6 +236,7 @@ export default function Dashboard(): JSX.Element {
     Record<string, 'pending' | 'saved' | 'failed'>
   >({})
   const searchInput = useRef<HTMLInputElement>(null)
+  const noteListRef = useRef<HTMLUListElement>(null)
   const titleInput = useRef<HTMLTextAreaElement>(null)
   const focusNewNote = useRef(false)
   const diskSaveTimer = useRef<number | null>(null)
@@ -254,6 +256,7 @@ export default function Dashboard(): JSX.Element {
   const trashedFolders = customFolders.filter((folder) => folder.trashed)
   const folderOptions = [...folders, ...activeCustomFolders]
   const isFolderView = folderOptions.some(({ id }) => id === view)
+  const isTagView = !isFolderView && !library.some(({ id }) => id === view)
   const editorVisible =
     view !== 'trash' && (editorOpen || (view !== 'all' && (!isMobile || isFolderView)))
   const sectionName =
@@ -821,6 +824,15 @@ export default function Dashboard(): JSX.Element {
     updateNote(note.id, { tags: nextTags })
   }
 
+  function removeNoteTag(id: string, tag: string): void {
+    const { notes: currentNotes, tags } = latestVaultRef.current
+    if (!tags.includes(tag)) saveTagsList([...tags, tag])
+    saveNotes(currentNotes.map((note) =>
+      note.id === id ? { ...note, tags: note.tags.filter((value) => value !== tag) } : note
+    ))
+    if (selectedId === id) setSelectedId(undefined)
+  }
+
   const openExternalPayload = useCallback(
     (payload: ExternalFilePayload): void => {
       setExternalOpenError('')
@@ -1339,23 +1351,25 @@ export default function Dashboard(): JSX.Element {
                     <Tags aria-hidden="true" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" sideOffset={10} className="w-56 p-1.5">
-                    <DropdownMenuLabel>Note tags</DropdownMenuLabel>
-                    {allTags.length === 0 ? (
-                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                        No tags yet. Create one in the sidebar.
-                      </div>
-                    ) : (
-                      allTags.map((tag) => (
-                        <DropdownMenuCheckboxItem
-                          key={tag}
-                          checked={selected.tags.includes(tag)}
-                          closeOnClick
-                          onCheckedChange={() => toggleNoteTag(selected, tag)}
-                        >
-                          <span className="truncate">#{tag}</span>
-                        </DropdownMenuCheckboxItem>
-                      ))
-                    )}
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>Note tags</DropdownMenuLabel>
+                      {allTags.length === 0 ? (
+                        <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                          No tags yet. Create one in the sidebar.
+                        </div>
+                      ) : (
+                        allTags.map((tag) => (
+                          <DropdownMenuCheckboxItem
+                            key={tag}
+                            checked={selected.tags.includes(tag)}
+                            closeOnClick
+                            onCheckedChange={() => toggleNoteTag(selected, tag)}
+                          >
+                            <span className="truncate">#{tag}</span>
+                          </DropdownMenuCheckboxItem>
+                        ))
+                      )}
+                    </DropdownMenuGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <Button
@@ -1519,7 +1533,12 @@ export default function Dashboard(): JSX.Element {
                   ))}
                 </div>
               )}
-              <ul className="vault-note-list">
+              <ul
+                ref={noteListRef}
+                className="vault-note-list"
+                data-tag-view={isTagView || undefined}
+                tabIndex={isTagView ? -1 : undefined}
+              >
                 {visibleNotes.map((note) => {
                   const extLabel = note.fileName?.includes('.')
                     ? `.${note.fileName.split('.').pop()?.toLowerCase()}`
@@ -1560,6 +1579,27 @@ export default function Dashboard(): JSX.Element {
                           </span>
                         </span>
                       </button>
+                      {isTagView && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="vault-note-remove-tag"
+                          aria-label={`Remove #${view} from ${noteName(note)}`}
+                          title={`Remove from #${view}`}
+                          onClick={(event) => {
+                            const row = event.currentTarget.closest('li')
+                            const nextAction =
+                              row?.nextElementSibling?.querySelector<HTMLButtonElement>('.vault-note-remove-tag') ??
+                              row?.previousElementSibling?.querySelector<HTMLButtonElement>('.vault-note-remove-tag')
+                            const focusTarget = nextAction ?? noteListRef.current
+                            focusTarget?.focus()
+                            removeNoteTag(note.id, view)
+                          }}
+                        >
+                          <X aria-hidden="true" />
+                        </Button>
+                      )}
                     </li>
                   )
                 })}

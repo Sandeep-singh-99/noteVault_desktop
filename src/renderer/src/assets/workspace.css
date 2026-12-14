@@ -819,6 +819,19 @@ input:focus-visible + .vault-folder-swatch {
 .vault-note-list li + li .vault-note-row {
   margin-top: 3px;
 }
+.vault-note-list[data-tag-view] > li {
+  position: relative;
+}
+.vault-note-list[data-tag-view] .vault-note-row {
+  padding-inline-end: 42px;
+}
+.vault-note-remove-tag {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 5px;
+  transform: translateY(-50%);
+  color: var(--muted-ink);
+}
 .vault-note-row:hover {
   border-color: var(--rule);
   background: var(--paper);

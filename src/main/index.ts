@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -34,10 +34,11 @@ function deliverExternalFileToWindow(filePath: string): void {
 }
 
 function createWindow(): void {
-  // Create the browser window.
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    width: Math.min(1200, width),
+    height: Math.min(780, height),
+    center: true,
     show: false,
     autoHideMenuBar: true,
     icon,

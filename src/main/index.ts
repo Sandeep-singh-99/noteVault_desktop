@@ -123,8 +123,8 @@ if (!hasSingleInstanceLock) {
   // initialization and is ready to create browser windows.
   // Some APIs can only be used after this event occurs.
   app.whenReady().then(() => {
-    // Set app user model id for windows
-    electronApp.setAppUserModelId('com.notevault.desktop')
+    // Match the AppUserModelID on the existing NSIS shortcuts.
+    electronApp.setAppUserModelId('com.electron.app')
 
     // Default open or close DevTools by F12 in development
     // and ignore CommandOrControl + R in production.

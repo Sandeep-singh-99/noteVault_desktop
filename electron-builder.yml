@@ -18,6 +18,7 @@ asarUnpack:
   - resources/**
 win:
   executableName: notevault-desktop
+  icon: resources/icon.png
 fileAssociations:
   - ext:
       - md
@@ -84,6 +85,7 @@ mac:
 dmg:
   artifactName: ${name}-${version}.${ext}
 linux:
+  icon: resources/icon.png
   target:
     - AppImage
     - snap

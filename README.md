@@ -76,3 +76,15 @@ Installed Windows and Linux AppImage builds check the repository’s public GitH
 The workflow uses the repository’s built-in token to publish the release. The public release feed is configured in `electron-builder.yml`. A failed upload leaves a draft that another run can finish. To replace an already published build, use a new version and tag.
 
 Sign production Windows installers before distribution. The workflow does not configure a signing certificate. Test upgrading an older installation with a sample vault, an unsaved note, and a custom vault location. macOS updates require a signed build with ZIP update assets.
+
+### Add the icon to a custom Fedora launcher
+
+If you created your own `notevault.desktop` launcher, give it an icon path. The following commands update the per-user launcher while keeping its existing launch command.
+
+```bash
+icon="$HOME/.local/opt/NoteVault/icon.png"
+launcher="${XDG_DATA_HOME:-$HOME/.local/share}/applications/notevault.desktop"
+curl -fL 'https://raw.githubusercontent.com/Sandeep-singh-99/noteVault_desktop/v1.0.0/resources/icon.png' -o "$icon" &&
+  sed -i '/^Icon=/d' "$launcher" &&
+  printf '\nIcon=%s\n' "$icon" >> "$launcher"
+```

@@ -1,9 +1,11 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { statSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { replaceFile } from './atomic-file'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
-import { buildPptxBuffer, findVaultNoteIdByDiskPath } from './vault-storage'
+import { findVaultNoteIdByDiskPath } from './vault-storage'
 import {
   buildXlsxBuffer,
   exportCsvFromWorkbook,
@@ -54,21 +56,7 @@ export function extractSupportedFileFromArgv(argv: string[]): string | null {
   return null
 }
 
-function buildFallbackPptxBody(fileName: string): string {
-  return JSON.stringify({
-    version: 1,
-    theme: 'light',
-    slides: [
-      {
-        id: crypto.randomUUID(),
-        layout: 'title',
-        title: fileName.replace(/\.pptx$/i, ''),
-        subtitle: 'Opened from File Explorer',
-        notes: ''
-      }
-    ]
-  })
-}
+const approvedFiles = new Map<string, string>()
 
 export async function readExternalFilePayload(filePath: string): Promise<ExternalFilePayload> {
   const resolved = resolve(filePath)
@@ -77,40 +65,27 @@ export async function readExternalFilePayload(filePath: string): Promise<Externa
   const matchedNoteId = (await findVaultNoteIdByDiskPath(resolved).catch(() => null)) ?? undefined
 
   try {
-    if (ext === '.docx') {
-      const buf = await readFile(resolved)
-      const body = await importDocxFromBuffer(buf)
-      return { ok: true, filePath: resolved, fileName, body, matchedNoteId }
-    }
-    if (ext === '.xlsx') {
-      const buf = await readFile(resolved)
-      const body = await importXlsxFromBuffer(buf)
-      return { ok: true, filePath: resolved, fileName, body, matchedNoteId }
-    }
-    if (ext === '.csv') {
-      const body = await importCsvToWorkbookJson(resolved)
-      return { ok: true, filePath: resolved, fileName, body, matchedNoteId }
-    }
+    if (!isSupportedExternalFile(resolved)) throw new Error('This file type is unsupported.')
     if (ext === '.pptx') {
-      const raw = await readFile(resolved, 'utf-8')
-      try {
-        const parsed = JSON.parse(raw)
-        if (parsed && Array.isArray(parsed.slides)) {
-          return { ok: true, filePath: resolved, fileName, body: raw, matchedNoteId }
-        }
-      } catch {
-        // Binary .pptx file opened from Explorer: provide editable slide deck shell
-      }
-      return {
-        ok: true,
-        filePath: resolved,
-        fileName,
-        body: buildFallbackPptxBody(fileName),
-        matchedNoteId
-      }
+      if (matchedNoteId) return { ok: true, filePath: resolved, fileName, body: '', matchedNoteId }
+      throw new Error(
+        'NoteVault cannot edit external PowerPoint files. Open this file in PowerPoint.'
+      )
     }
-
-    const body = await readFile(resolved, 'utf-8')
+    const approvedPath = await realpath(resolved)
+    if (extname(approvedPath).toLowerCase() !== ext)
+      throw new Error('The file link changes the file type.')
+    let body: string
+    if (ext === '.docx') {
+      body = await importDocxFromBuffer(await readFile(approvedPath))
+    } else if (ext === '.xlsx') {
+      body = await importXlsxFromBuffer(await readFile(approvedPath))
+    } else if (ext === '.csv') {
+      body = await importCsvToWorkbookJson(approvedPath)
+    } else {
+      body = await readFile(approvedPath, 'utf-8')
+    }
+    approvedFiles.set(resolved, approvedPath)
     return { ok: true, filePath: resolved, fileName, body, matchedNoteId }
   } catch (error) {
     return {
@@ -123,36 +98,28 @@ export async function readExternalFilePayload(filePath: string): Promise<Externa
   }
 }
 
-export async function saveExternalFilePayload(
+async function saveExternalFilePayload(
   filePath: string,
   body: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const resolved = resolve(filePath)
-  const fileName = basename(resolved)
-  const ext = extname(resolved).toLowerCase()
+  const ext = extname(filePath).toLowerCase()
 
   try {
+    const target = approvedFiles.get(filePath)
+    if (!target || (await realpath(filePath)) !== target || ext === '.pptx') {
+      throw new Error('Open this file again in NoteVault before saving it.')
+    }
     if (ext === '.docx') {
-      const buf = await buildDocxBuffer(body, fileName.replace(/\.docx$/i, ''))
-      await writeFile(resolved, buf)
-      return { ok: true }
-    }
-    if (ext === '.xlsx') {
+      const buf = await buildDocxBuffer(body, basename(filePath, extname(filePath)))
+      await replaceFile(target, (temporary) => writeFile(temporary, buf))
+    } else if (ext === '.xlsx') {
       const buf = await buildXlsxBuffer(body)
-      await writeFile(resolved, buf)
-      return { ok: true }
+      await replaceFile(target, (temporary) => writeFile(temporary, buf))
+    } else if (ext === '.csv') {
+      await replaceFile(target, (temporary) => exportCsvFromWorkbook(body, temporary, 0))
+    } else {
+      await replaceFile(target, (temporary) => writeFile(temporary, body, 'utf-8'))
     }
-    if (ext === '.csv') {
-      await exportCsvFromWorkbook(body, resolved, 0)
-      return { ok: true }
-    }
-    if (ext === '.pptx') {
-      const buf = await buildPptxBuffer(body, fileName.replace(/\.pptx$/i, ''))
-      await writeFile(resolved, buf)
-      return { ok: true }
-    }
-
-    await writeFile(resolved, body, 'utf-8')
     return { ok: true }
   } catch (error) {
     return {
@@ -160,6 +127,35 @@ export async function saveExternalFilePayload(
       error: error instanceof Error ? error.message : 'Failed to save file.'
     }
   }
+}
+
+type ExternalSaveResult = Awaited<ReturnType<typeof saveExternalFilePayload>>
+const externalWrites = new Map<string, { body: string; promise: Promise<ExternalSaveResult> }>()
+
+export function pendingExternalWrites(): Promise<ExternalSaveResult>[] {
+  return Array.from(externalWrites.values(), ({ promise }) => promise)
+}
+
+function scheduleExternalWrite(filePath: string, body: string): Promise<ExternalSaveResult> {
+  const existing = externalWrites.get(filePath)
+  if (existing) {
+    existing.body = body
+    return existing.promise
+  }
+  const job: { body: string; promise: Promise<ExternalSaveResult> } = {
+    body,
+    promise: delay(350)
+      .then(async () => {
+        for (;;) {
+          const latestBody = job.body
+          const result = await saveExternalFilePayload(filePath, latestBody)
+          if (latestBody === job.body) return result
+        }
+      })
+      .finally(() => externalWrites.delete(filePath))
+  }
+  externalWrites.set(filePath, job)
+  return job.promise
 }
 
 export function registerExternalFileIpc(
@@ -180,7 +176,19 @@ export function registerExternalFileIpc(
       filters: [
         {
           name: 'All Supported Files',
-          extensions: ['md', 'mdx', 'docx', 'xlsx', 'csv', 'pptx', 'excalidraw', 'json', 'yaml', 'yml', 'sql']
+          extensions: [
+            'md',
+            'mdx',
+            'docx',
+            'xlsx',
+            'csv',
+            'pptx',
+            'excalidraw',
+            'json',
+            'yaml',
+            'yml',
+            'sql'
+          ]
         },
         { name: 'Markdown', extensions: ['md', 'mdx'] },
         { name: 'Word Document', extensions: ['docx'] },
@@ -200,8 +208,17 @@ export function registerExternalFileIpc(
 
   ipcMain.handle(
     'external-file:save',
-    async (_event, payload: { filePath: string; body: string }) => {
-      return saveExternalFilePayload(payload.filePath, payload.body)
+    async (event, payload: { filePath: string; body: string }) => {
+      if (
+        event.sender !== getMainWindow()?.webContents ||
+        !payload ||
+        typeof payload.filePath !== 'string' ||
+        typeof payload.body !== 'string' ||
+        !approvedFiles.has(payload.filePath)
+      ) {
+        return { ok: false, error: 'Open this file again in NoteVault before saving it.' }
+      }
+      return scheduleExternalWrite(payload.filePath, payload.body)
     }
   )
 }

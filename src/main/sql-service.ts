@@ -10,7 +10,7 @@ const MAX_ROWS_PER_RESULT = 1000
 export interface SqlResultSet {
   columns: string[]
   values: unknown[][]
-  totalRows: number
+  totalRows?: number
   truncated?: boolean
 }
 
@@ -33,14 +33,23 @@ const initSqlJs = require(workerData.sqlJsPath);
     const wasmBinary = fs.readFileSync(workerData.wasmPath);
     const SQL = await initSqlJs({ wasmBinary });
     db = new SQL.Database();
-    const rawResults = db.exec(workerData.query);
     const maxRows = workerData.maxRows;
-    const results = rawResults.map((res) => ({
-      columns: res.columns,
-      totalRows: res.values.length,
-      truncated: res.values.length > maxRows,
-      values: res.values.slice(0, maxRows)
-    }));
+    const results = [];
+    for (const statement of db.iterateStatements(workerData.query)) {
+      const columns = statement.getColumnNames();
+      const values = [];
+      let truncated = false;
+      while (statement.step()) {
+        if (values.length === maxRows) {
+          truncated = true;
+          break;
+        }
+        values.push(statement.get());
+      }
+      if (columns.length) {
+        results.push({ columns, values, totalRows: truncated ? undefined : values.length, truncated });
+      }
+    }
     const rowsModified = db.getRowsModified();
     parentPort.postMessage({ ok: true, results, rowsModified });
   } catch (err) {
@@ -71,7 +80,10 @@ export async function executeSqlQuery(
   }
 
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const maxRows = options?.maxRows ?? MAX_ROWS_PER_RESULT
+  const maxRows = Math.max(
+    1,
+    Math.min(MAX_ROWS_PER_RESULT, Math.floor(options?.maxRows || MAX_ROWS_PER_RESULT))
+  )
   const sqlJsPath = require.resolve('sql.js')
   const wasmPath = join(dirname(sqlJsPath), 'sql-wasm.wasm')
 
@@ -99,12 +111,15 @@ export async function executeSqlQuery(
       })
     }, timeoutMs)
 
-    worker.on('message', (msg: { ok: boolean; results?: SqlResultSet[]; rowsModified?: number; error?: string }) => {
-      finish({
-        ...msg,
-        durationMs: Math.round((performance.now() - start) * 100) / 100
-      })
-    })
+    worker.on(
+      'message',
+      (msg: { ok: boolean; results?: SqlResultSet[]; rowsModified?: number; error?: string }) => {
+        finish({
+          ...msg,
+          durationMs: Math.round((performance.now() - start) * 100) / 100
+        })
+      }
+    )
 
     worker.on('error', (err) => {
       finish({

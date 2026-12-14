@@ -2,15 +2,12 @@ import { useEffect, useState, type JSX } from 'react'
 import {
   Check,
   ExternalLink,
-  FileText,
   FolderOpen,
   Keyboard,
   NotebookPen,
-  Palette,
   SlidersHorizontal
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -19,14 +16,10 @@ import { Tabs } from '@base-ui/react/tabs'
 import { useIsMobile } from '@/hooks/use-mobile'
 import type { Folder, Note } from '@/pages/dashboard/notes'
 
-type SettingsTab = 'general' | 'appearance' | 'editor' | 'shortcuts'
-type FontSizeOption = 'sm' | 'md' | 'lg'
-type NoteFormatOption = 'md' | 'txt'
+type SettingsTab = 'general' | 'shortcuts'
 
 const tabs: { id: SettingsTab; label: string; icon: typeof SlidersHorizontal }[] = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
-  { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'editor', label: 'Editor', icon: FileText },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard }
 ]
 
@@ -45,6 +38,7 @@ interface SettingsDialogProps {
   tags?: string[]
   initialVaultName?: string
   initialVaultPath?: string
+  beforeVaultChange: () => Promise<void>
   onVaultChanged?: (next: {
     vaultName: string
     vaultPath: string
@@ -62,17 +56,12 @@ export function SettingsDialog({
   tags = [],
   initialVaultName = 'Personal Vault',
   initialVaultPath = '',
+  beforeVaultChange,
   onVaultChanged
 }: SettingsDialogProps): JSX.Element {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general')
   const [vaultName, setVaultName] = useState(initialVaultName)
   const [vaultPath, setVaultPath] = useState(initialVaultPath)
-  const [openLastVault, setOpenLastVault] = useState(true)
-  const [fontSize, setFontSize] = useState<FontSizeOption>('md')
-  const [noteFormat, setNoteFormat] = useState<NoteFormatOption>('md')
-  const [autoSave, setAutoSave] = useState(true)
-  const [spellCheck, setSpellCheck] = useState(true)
-  const [showLineNumbers, setShowLineNumbers] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState('')
@@ -81,12 +70,17 @@ export function SettingsDialog({
   useEffect(() => {
     if (!open || !window.api?.vault) return
     let active = true
-    void window.api.vault.getConfig().then((config) => {
-      if (!active) return
-      setVaultPath(config.vaultPath)
-      setVaultName(config.vaultName)
-      setSaveError('')
-    })
+    void window.api.vault
+      .getConfig()
+      .then((config) => {
+        if (!active) return
+        setVaultPath(config.vaultPath)
+        setVaultName(config.vaultName)
+        setSaveError('')
+      })
+      .catch(() => {
+        if (active) setSaveError('Could not read the active vault settings.')
+      })
     return () => {
       active = false
     }
@@ -110,18 +104,17 @@ export function SettingsDialog({
 
   const handleSave = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
+    if (saving || saved) return
     if (!window.api?.vault || !vaultPath.trim()) {
-      setSaved(true)
-      setTimeout(() => {
-        setSaved(false)
-        onOpenChange(false)
-      }, 400)
+      setSaveError('Choose a vault folder in the desktop app.')
       return
     }
     setSaving(true)
     setSaveError('')
     try {
+      await beforeVaultChange()
       const result = await window.api.vault.changeLocation({
+        currentPath: initialVaultPath,
         nextPath: vaultPath.trim(),
         vaultName: vaultName.trim() || 'Personal Vault',
         notes,
@@ -158,11 +151,16 @@ export function SettingsDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!saving) onOpenChange(next)
+      }}
+    >
       <DialogContent className="vault-settings gap-0 overflow-hidden p-0">
         <DialogTitle className="sr-only">Settings</DialogTitle>
         <DialogDescription className="sr-only">
-          Configure NoteVault general, appearance, editor, and shortcut preferences.
+          Manage the vault location and view keyboard shortcuts.
         </DialogDescription>
 
         <Tabs.Root
@@ -186,7 +184,7 @@ export function SettingsDialog({
 
             <Tabs.List
               aria-label="Settings sections"
-              className="grid grid-cols-4 gap-1 md:flex md:flex-col"
+              className="grid grid-cols-2 gap-1 md:flex md:flex-col"
             >
               {tabs.map(({ id, label, icon: Icon }) => (
                 <Tabs.Tab key={id} value={id} className="vault-settings-tab">
@@ -204,7 +202,7 @@ export function SettingsDialog({
                 <div>
                   <h3 className="text-base font-semibold text-foreground">General</h3>
                   <p className="text-xs text-muted-foreground">
-                    Manage your local vault identity and startup behavior.
+                    Name your vault and choose its storage folder.
                   </p>
                 </div>
 
@@ -260,151 +258,6 @@ export function SettingsDialog({
                       </p>
                     )}
                   </div>
-
-                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 transition-colors duration-150 hover:bg-muted/40">
-                    <Checkbox
-                      checked={openLastVault}
-                      onCheckedChange={(checked) => setOpenLastVault(Boolean(checked))}
-                      className="mt-0.5"
-                    />
-                    <div className="space-y-0.5">
-                      <span className="block text-sm font-medium">Open last vault on startup</span>
-                      <span className="block text-xs text-muted-foreground">
-                        Automatically restore your previous workspace when launching NoteVault.
-                      </span>
-                    </div>
-                  </label>
-                </div>
-              </Tabs.Panel>
-
-              <Tabs.Panel value="appearance" className="space-y-5">
-                <div>
-                  <h3 className="text-base font-semibold text-foreground">Appearance</h3>
-                  <p className="text-xs text-muted-foreground">Choose your editor text size.</p>
-                </div>
-
-                <Separator />
-
-                {/* Editor Font Size */}
-                <div className="space-y-2.5">
-                  <Label className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    Editor Font Size
-                  </Label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        { id: 'sm', label: 'Compact', sample: '13px' },
-                        { id: 'md', label: 'Default', sample: '15px' },
-                        { id: 'lg', label: 'Comfortable', sample: '17px' }
-                      ] as const
-                    ).map((size) => {
-                      const isSelected = fontSize === size.id
-                      return (
-                        <button
-                          key={size.id}
-                          type="button"
-                          onClick={() => setFontSize(size.id)}
-                          aria-pressed={isSelected}
-                          className={`flex cursor-pointer flex-col gap-1 rounded-md border px-2 py-2 text-xs font-medium sm:flex-row sm:items-center sm:justify-between sm:px-3 ${
-                            isSelected
-                              ? 'border-primary bg-primary/10 text-foreground'
-                              : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                          }`}
-                        >
-                          <span>{size.label}</span>
-                          <span className="font-mono text-[11px] text-muted-foreground">
-                            {size.sample}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              </Tabs.Panel>
-
-              <Tabs.Panel value="editor" className="space-y-5">
-                <div>
-                  <h3 className="text-base font-semibold text-foreground">Editor</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Configure note formatting, auto-save, and writing assistance.
-                  </p>
-                </div>
-
-                <Separator />
-
-                <div className="space-y-2.5">
-                  <Label className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    Default Note Format
-                  </Label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(
-                      [
-                        { id: 'md', label: 'Markdown (.md)' },
-                        { id: 'txt', label: 'Plain Text (.txt)' }
-                      ] as const
-                    ).map((fmt) => {
-                      const isSelected = noteFormat === fmt.id
-                      return (
-                        <button
-                          key={fmt.id}
-                          type="button"
-                          onClick={() => setNoteFormat(fmt.id)}
-                          aria-pressed={isSelected}
-                          className={`cursor-pointer rounded-md border px-3 py-2 text-left text-xs font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none ${
-                            isSelected
-                              ? 'border-primary bg-primary/10 text-foreground'
-                              : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                          }`}
-                        >
-                          {fmt.label}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                <div className="space-y-2.5">
-                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 transition-colors duration-150 hover:bg-muted/40">
-                    <Checkbox
-                      checked={autoSave}
-                      onCheckedChange={(checked) => setAutoSave(Boolean(checked))}
-                      className="mt-0.5"
-                    />
-                    <div className="space-y-0.5">
-                      <span className="block text-sm font-medium">Auto-save notes</span>
-                      <span className="block text-xs text-muted-foreground">
-                        Automatically write changes to disk while you type.
-                      </span>
-                    </div>
-                  </label>
-
-                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 transition-colors duration-150 hover:bg-muted/40">
-                    <Checkbox
-                      checked={spellCheck}
-                      onCheckedChange={(checked) => setSpellCheck(Boolean(checked))}
-                      className="mt-0.5"
-                    />
-                    <div className="space-y-0.5">
-                      <span className="block text-sm font-medium">Spell check</span>
-                      <span className="block text-xs text-muted-foreground">
-                        Highlight spelling mistakes inside the note editor.
-                      </span>
-                    </div>
-                  </label>
-
-                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 transition-colors duration-150 hover:bg-muted/40">
-                    <Checkbox
-                      checked={showLineNumbers}
-                      onCheckedChange={(checked) => setShowLineNumbers(Boolean(checked))}
-                      className="mt-0.5"
-                    />
-                    <div className="space-y-0.5">
-                      <span className="block text-sm font-medium">Show line numbers</span>
-                      <span className="block text-xs text-muted-foreground">
-                        Display gutter line numbers in Markdown source view.
-                      </span>
-                    </div>
-                  </label>
                 </div>
               </Tabs.Panel>
 
@@ -447,6 +300,7 @@ export function SettingsDialog({
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={saving}
                 onClick={() => onOpenChange(false)}
                 className="vault-settings-cancel"
               >

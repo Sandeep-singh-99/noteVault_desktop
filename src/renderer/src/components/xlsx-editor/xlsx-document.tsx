@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -18,6 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { XlsxDialogs, type XlsxDialogType } from './xlsx-dialogs'
 import { XlsxRibbon, type BorderPreset, type FormulaPreset, type FreezeMode } from './xlsx-ribbon'
+import { rowLowerBound, sheetRowWindow, type SheetRow } from './xlsx-row-window'
 import {
   cellRef,
   colIndexToLetter,
@@ -33,6 +35,7 @@ import {
   importCsvToSheet,
   mergeRange,
   parseRangeRef,
+  parseCellRef,
   parseWorkbook,
   serializeWorkbook,
   spliceSheetCols,
@@ -101,7 +104,9 @@ export function XlsxDocument({
     [workbook.sheets]
   )
 
-  const [activeSheetId, setActiveSheetId] = useState<string>(visibleSheets[0]?.id ?? workbook.sheets[0]?.id ?? '')
+  const [activeSheetId, setActiveSheetId] = useState<string>(
+    visibleSheets[0]?.id ?? workbook.sheets[0]?.id ?? ''
+  )
   const [anchorCell, setAnchorCell] = useState<CellCoord>({ row: 0, col: 0 })
   const [focusCell, setFocusCell] = useState<CellCoord>({ row: 0, col: 0 })
   const [selecting, setSelecting] = useState(false)
@@ -116,6 +121,8 @@ export function XlsxDocument({
     future: []
   })
   const gridRef = useRef<HTMLDivElement>(null)
+  const [gridHeight, setGridHeight] = useState(440)
+  const [scrollTop, setScrollTop] = useState(0)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -131,7 +138,43 @@ export function XlsxDocument({
   const isFrozen = freeze.xSplit > 0 || freeze.ySplit > 0
   const isSplit = activeSheet?.views?.[0]?.state === 'split'
   const zoomScale = activeSheet?.views?.[0]?.zoomScale ?? 100
-  const showGridLines = activeSheet?.properties?.showGridLines ?? activeSheet?.views?.[0]?.showGridLines ?? true
+  const showGridLines =
+    activeSheet?.properties?.showGridLines ?? activeSheet?.views?.[0]?.showGridLines ?? true
+
+  useEffect(() => {
+    const grid = gridRef.current
+    if (!grid) return
+    const observer = new ResizeObserver(() => setGridHeight(grid.clientHeight))
+    observer.observe(grid)
+    return () => observer.disconnect()
+  }, [])
+
+  const sheetRows = useMemo(() => {
+    if (!activeSheet) return []
+    const filters = activeSheet.autoFilter
+      ? Object.entries(colFilters).filter(([, value]) => value)
+      : []
+    const rows: SheetRow[] = []
+    let start = 0
+    for (let index = 0; index < activeSheet.rows; index++) {
+      const meta = activeSheet.rowMeta?.[index]
+      if (
+        meta?.hidden ||
+        (index > 0 &&
+          !filters.every(([col, value]) =>
+            evaluateCell(cellRef(index, Number(col)), activeSheet, new Set(), workbook.definedNames)
+              .toLowerCase()
+              .includes(value.toLowerCase())
+          ))
+      )
+        continue
+      const end =
+        start + Math.max(28, meta?.height ?? activeSheet.properties?.defaultRowHeight ?? 28)
+      rows.push({ index, start, end })
+      start = end
+    }
+    return rows
+  }, [activeSheet, colFilters, workbook.definedNames])
 
   const isMergedSelection = useMemo(() => {
     if (!activeSheet) return false
@@ -692,6 +735,16 @@ export function XlsxDocument({
     }
     setAnchorCell(next)
     setFocusCell(next)
+    const row = sheetRows[rowLowerBound(sheetRows, (item) => item.index >= next.row)]
+    const grid = gridRef.current
+    if (grid && row?.index === next.row && next.row >= freeze.ySplit) {
+      const scale = zoomScale / 100
+      const top = row.start * scale
+      const bottom = (row.end + 28) * scale
+      if (top < grid.scrollTop) grid.scrollTop = top
+      else if (bottom > grid.scrollTop + grid.clientHeight)
+        grid.scrollTop = bottom - grid.clientHeight
+    }
   }
 
   function handleCellKeyDown(
@@ -742,6 +795,33 @@ export function XlsxDocument({
   }
 
   if (!activeSheet) return <></>
+  const rowRanges = sheetRowWindow(
+    sheetRows,
+    scrollTop / (zoomScale / 100),
+    gridHeight / (zoomScale / 100),
+    freeze.ySplit,
+    activeSheet.merges ?? [],
+    editingRef ? parseCellRef(editingRef)?.row : undefined
+  )
+  const visibleRows = rowRanges.flatMap<SheetRow & { position: number } | { gap: number; key: string }>(
+    ({ start, end }, rangeIndex) => [
+      {
+        gap: sheetRows[start].start - (sheetRows[(rowRanges[rangeIndex - 1]?.end ?? 0) - 1]?.end ?? 0),
+        key: `gap-${start}`
+      },
+      ...sheetRows.slice(start, end).map((row, offset) => ({ ...row, position: start + offset }))
+    ]
+  )
+  visibleRows.push({
+    gap: (sheetRows.at(-1)?.end ?? 0) - (sheetRows[(rowRanges.at(-1)?.end ?? 0) - 1]?.end ?? 0),
+    key: 'gap-end'
+  })
+  const spacer = (height: number, key: string): ReactNode =>
+    height > 0 && (
+      <tr key={key} className="vault-xlsx-row-spacer" aria-hidden="true">
+        <td colSpan={activeSheet.cols + 1} style={{ height }} />
+      </tr>
+    )
   const findTerm = findQuery.trim().toLowerCase()
   const tableBoundsList = (activeSheet.tables ?? [])
     .map((t) => ({ table: t, bounds: parseRangeRef(t.ref) }))
@@ -872,15 +952,17 @@ export function XlsxDocument({
       <div
         className="vault-xlsx-grid-wrap relative"
         ref={gridRef}
+        onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         dir={activeSheet.views?.[0]?.rightToLeft ? 'rtl' : 'ltr'}
       >
         <table
           className="vault-xlsx-grid"
+          aria-rowcount={sheetRows.length + 1}
           data-no-gridlines={!showGridLines || undefined}
           style={zoomScale !== 100 ? { zoom: `${zoomScale}%` } : undefined}
         >
           <thead>
-            <tr>
+            <tr aria-rowindex={1}>
               <th className="vault-xlsx-corner" aria-hidden="true" />
               {Array.from({ length: activeSheet.cols }, (_, colIdx) => {
                 const colMeta = activeSheet.columns?.[colIdx]
@@ -931,31 +1013,17 @@ export function XlsxDocument({
             </tr>
           </thead>
           <tbody>
-            {Array.from({ length: activeSheet.rows }, (_, rowIdx) => {
+            {visibleRows.map((entry) => {
+              if ('gap' in entry) return spacer(entry.gap, entry.key)
+              const { index: rowIdx, start, end, position } = entry
               const rMeta = activeSheet.rowMeta?.[rowIdx]
-              if (rMeta?.hidden) return null
-
-              // AutoFilter row filtering (skip header row 0)
-              if (activeSheet.autoFilter && rowIdx > 0) {
-                const matchesFilter = Object.entries(colFilters).every(([cStr, filterVal]) => {
-                  if (!filterVal) return true
-                  const cellVal = evaluateCell(
-                    cellRef(rowIdx, Number(cStr)),
-                    activeSheet,
-                    new Set(),
-                    workbook.definedNames
-                  )
-                  return cellVal.toLowerCase().includes(filterVal.toLowerCase())
-                })
-                if (!matchesFilter) return null
-              }
-
-              const rowHeight = rMeta?.height ?? activeSheet.properties?.defaultRowHeight ?? 28
+              const rowHeight = end - start
               const isFrozenRow = rowIdx < freeze.ySplit
 
               return (
                 <tr
                   key={rowIdx}
+                  aria-rowindex={position + 2}
                   style={{ height: `${rowHeight}px` }}
                   data-frozen-row={isFrozenRow || undefined}
                   data-split-row={isSplit && rowIdx === freeze.ySplit ? true : undefined}
@@ -1008,7 +1076,8 @@ export function XlsxDocument({
                       ? mergeInfo.bounds.maxC - mergeInfo.bounds.minC + 1
                       : undefined
                     const rowSpan = mergeInfo
-                      ? mergeInfo.bounds.maxR - mergeInfo.bounds.minR + 1
+                      ? rowLowerBound(sheetRows, (row) => row.index > mergeInfo.bounds.maxR) -
+                        rowLowerBound(sheetRows, (row) => row.index >= mergeInfo.bounds.minR)
                       : undefined
 
                     const cell = activeSheet.cells[ref]

@@ -1,8 +1,9 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { existsSync, realpathSync } from 'fs'
-import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises'
-import { dirname, join, normalize, resolve } from 'path'
+import { lstat, mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from 'fs/promises'
+import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'path'
 import PptxGenJS from 'pptxgenjs'
+import { replaceFile } from './atomic-file'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
 import { executeSqlQuery } from './sql-service'
 import {
@@ -60,7 +61,21 @@ function getConfigFilePath(): string {
   return join(app.getPath('userData'), 'vault-config.json')
 }
 
-async function ensureDir(dirPath: string): Promise<void> {
+async function ensureDir(dirPath: string, created?: string[]): Promise<void> {
+  if (created) {
+    try {
+      await mkdir(dirPath)
+      created.push(dirPath)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'EEXIST' && (await stat(dirPath)).isDirectory()) return
+      const parent = dirname(dirPath)
+      if (code !== 'ENOENT' || parent === dirPath) throw error
+      await ensureDir(parent, created)
+      await ensureDir(dirPath, created)
+    }
+    return
+  }
   try {
     await mkdir(dirPath, { recursive: true })
   } catch (error) {
@@ -138,12 +153,13 @@ function getFolderSegments(
   return segments
 }
 
-async function readJsonFile<T>(filePath: string): Promise<T | null> {
+async function readJsonFile<T>(filePath: string): Promise<T | undefined> {
   try {
     const raw = await readFile(filePath, 'utf-8')
     return JSON.parse(raw) as T
-  } catch {
-    return null
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw new Error(`Could not read ${filePath}.`, { cause: error })
   }
 }
 
@@ -153,7 +169,7 @@ export async function getVaultConfig(): Promise<VaultConfig> {
     typeof saved?.vaultPath === 'string' && saved.vaultPath.trim()
       ? normalize(saved.vaultPath.trim())
       : ''
-  if (!vaultPath || !(await canEnsureDir(vaultPath))) {
+  if (!vaultPath) {
     vaultPath = await resolveDefaultVaultPath()
   }
   const vaultName =
@@ -163,16 +179,12 @@ export async function getVaultConfig(): Promise<VaultConfig> {
   return { vaultPath, vaultName }
 }
 
-async function writeVaultConfig(config: VaultConfig): Promise<VaultConfig> {
-  const targetPath = normalize(config.vaultPath.trim()) || (await resolveDefaultVaultPath())
-  await ensureDir(targetPath)
-  const normalized: VaultConfig = {
-    vaultPath: targetPath,
-    vaultName: config.vaultName.trim() || DEFAULT_VAULT_NAME
-  }
-  await ensureDir(dirname(getConfigFilePath()))
-  await writeFile(getConfigFilePath(), JSON.stringify(normalized, null, 2), 'utf-8')
-  return normalized
+async function writeVaultConfig(config: VaultConfig): Promise<void> {
+  const path = getConfigFilePath()
+  await ensureDir(dirname(path))
+  await replaceFile(path, (temporary) =>
+    writeFile(temporary, JSON.stringify(config, null, 2), 'utf-8')
+  )
 }
 
 function canonicalPath(p: string): string {
@@ -181,6 +193,34 @@ function canonicalPath(p: string): string {
   } catch {
     return normalize(resolve(p))
   }
+}
+
+async function vaultFilePath(root: string, file: string, internal = false): Promise<string> {
+  const fullPath = resolve(root, file)
+  const relativePath = relative(root, fullPath)
+  const parts = relativePath.split(sep)
+  if (
+    isAbsolute(file) ||
+    isAbsolute(relativePath) ||
+    !parts[0] ||
+    parts[0] === '..' ||
+    (process.platform === 'win32' && relativePath.includes(':')) ||
+    (!internal && parts[0].toLowerCase() === '.notevault')
+  ) {
+    throw new Error('A vault file path is outside its allowed location.')
+  }
+  let current = root
+  for (const part of parts) {
+    current = join(current, part)
+    try {
+      if ((await lstat(current)).isSymbolicLink())
+        throw new Error('Vault files cannot use symbolic links.')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') break
+      throw error
+    }
+  }
+  return fullPath
 }
 
 export async function findVaultNoteIdByDiskPath(diskPath: string): Promise<string | null> {
@@ -193,7 +233,7 @@ export async function findVaultNoteIdByDiskPath(diskPath: string): Promise<strin
     const rel = stored.exportedFiles[i]
     const note = stored.notes[i]
     if (!rel || !note || note.trashed) continue
-    const candidate = canonicalPath(join(config.vaultPath, rel))
+    const candidate = canonicalPath(await vaultFilePath(config.vaultPath, rel))
     if (isWin ? candidate.toLowerCase() === target.toLowerCase() : candidate === target) {
       return note.id
     }
@@ -202,8 +242,20 @@ export async function findVaultNoteIdByDiskPath(diskPath: string): Promise<strin
 }
 
 async function readStoredVault(vaultPath: string): Promise<StoredVault | null> {
-  const data = await readJsonFile<StoredVault>(join(vaultPath, '.notevault', 'vault.json'))
-  if (!data || !Array.isArray(data.notes) || !Array.isArray(data.folders)) return null
+  if (!(await stat(vaultPath)).isDirectory()) throw new Error('The vault folder is unavailable.')
+  const indexPath = await vaultFilePath(vaultPath, join('.notevault', 'vault.json'), true)
+  const data = await readJsonFile<StoredVault>(indexPath)
+  if (data === undefined) return null
+  if (
+    !data ||
+    !Array.isArray(data.notes) ||
+    !Array.isArray(data.folders) ||
+    (data.exportedFiles !== undefined &&
+      (!Array.isArray(data.exportedFiles) ||
+        data.exportedFiles.some((file) => typeof file !== 'string')))
+  ) {
+    throw new Error('The vault index is invalid and has been preserved.')
+  }
   return data
 }
 
@@ -679,18 +731,12 @@ async function syncNoteFilesToDisk(
   vaultPath: string,
   notes: VaultNoteRecord[],
   folders: VaultFolderRecord[],
-  previousFiles: string[],
-  previousMeta: ExportedFileMeta[]
+  previousFiles: ReadonlySet<string>,
+  previousMeta: ReadonlyMap<string, ExportedFileMeta>,
+  createdFiles: string[],
+  createdFolders: string[]
 ): Promise<{ exportedFiles: string[]; exportedMeta: ExportedFileMeta[] }> {
   const foldersById = new Map(folders.map((folder) => [folder.id, folder]))
-  const prevMetaByNoteId = new Map<string, ExportedFileMeta>()
-  // Match by note index only when note count aligns; otherwise fall back to full sync
-  const canSkipUnchanged = previousMeta.length === notes.length
-  if (canSkipUnchanged) {
-    notes.forEach((note, idx) => {
-      if (previousMeta[idx]) prevMetaByNoteId.set(note.id, previousMeta[idx])
-    })
-  }
   const usedPaths = new Set<string>()
   const nextFiles: string[] = []
   const nextMeta: ExportedFileMeta[] = []
@@ -729,32 +775,33 @@ async function syncNoteFilesToDisk(
     nextFiles.push(candidateRel)
     nextMeta.push({ path: candidateRel, updatedAt: note.updatedAt })
 
-    const fullPath = join(vaultPath, candidateRel)
-    const prev = prevMetaByNoteId.get(note.id)
+    const fullPath = await vaultFilePath(vaultPath, candidateRel)
+    const prev = previousMeta.get(note.id)
+    const fileExists = existsSync(fullPath)
+    if (fileExists && !previousFiles.has(pathKey(fullPath))) {
+      throw new Error(`A file named ${candidateRel} already exists in the vault folder.`)
+    }
     if (
-      canSkipUnchanged &&
       prev &&
       prev.path === candidateRel &&
       typeof note.updatedAt === 'number' &&
       prev.updatedAt === note.updatedAt &&
-      existsSync(fullPath)
+      fileExists
     ) {
       continue
     }
-    await ensureDir(dirname(fullPath))
+    await ensureDir(dirname(fullPath), createdFolders)
     const noteTitle = (note.title ?? '').trim()
     const noteBody = note.body ?? ''
+    let content: string | Buffer
     if (isPptx) {
-      const buffer = await buildPptxBuffer(noteBody, safeBase)
-      await writeFile(fullPath, buffer)
+      content = await buildPptxBuffer(noteBody, safeBase)
     } else if (isXlsx) {
-      const buffer = await buildXlsxBuffer(noteBody)
-      await writeFile(fullPath, buffer)
+      content = await buildXlsxBuffer(noteBody)
     } else if (isDocx) {
-      const buffer = await buildDocxBuffer(noteBody, safeBase)
-      await writeFile(fullPath, buffer)
+      content = await buildDocxBuffer(noteBody, safeBase)
     } else if (isExcalidraw) {
-      const content =
+      content =
         noteBody.trim() ||
         JSON.stringify({
           type: 'excalidraw',
@@ -764,21 +811,11 @@ async function syncNoteFilesToDisk(
           appState: { viewBackgroundColor: '#ffffff', gridSize: 20 },
           files: {}
         })
-      await writeFile(fullPath, content, 'utf-8')
     } else {
-      const content = note.fileName
-        ? noteBody
-        : noteTitle
-          ? `# ${noteTitle}\n\n${noteBody}`
-          : noteBody
-      await writeFile(fullPath, content, 'utf-8')
+      content = note.fileName ? noteBody : noteTitle ? `# ${noteTitle}\n\n${noteBody}` : noteBody
     }
-  }
-
-  for (const prevRel of previousFiles) {
-    if (!usedPaths.has(prevRel.toLowerCase())) {
-      await rm(join(vaultPath, prevRel), { force: true }).catch(() => undefined)
-    }
+    await replaceFile(fullPath, (temporary) => writeFile(temporary, content))
+    if (!fileExists) createdFiles.push(fullPath)
   }
 
   return { exportedFiles: nextFiles, exportedMeta: nextMeta }
@@ -786,10 +823,17 @@ async function syncNoteFilesToDisk(
 
 let vaultWriteQueue: Promise<void> = Promise.resolve()
 
-function enqueueVaultWrite(task: () => Promise<void>): Promise<void> {
-  const run = vaultWriteQueue.then(task, task)
-  vaultWriteQueue = run.catch(() => undefined)
+function enqueueVaultWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = vaultWriteQueue.then(task)
+  vaultWriteQueue = run.then(
+    () => undefined,
+    () => undefined
+  )
   return run
+}
+
+function pathKey(path: string): string {
+  return process.platform === 'win32' ? path.toLowerCase() : path
 }
 
 async function saveVaultToPath(
@@ -799,17 +843,45 @@ async function saveVaultToPath(
   folders: VaultFolderRecord[],
   tags?: string[]
 ): Promise<void> {
-  return enqueueVaultWrite(async () => {
-    const existing = await readStoredVault(vaultPath)
-    const previousFiles = existing?.exportedFiles ?? []
-    const previousMeta = existing?.exportedMeta ?? []
-    await ensureDir(join(vaultPath, '.notevault'))
+  if (
+    !Array.isArray(notes) ||
+    !Array.isArray(folders) ||
+    notes.some(
+      (note) =>
+        !note ||
+        typeof note.id !== 'string' ||
+        typeof note.title !== 'string' ||
+        typeof note.body !== 'string' ||
+        (note.fileName !== undefined && typeof note.fileName !== 'string')
+    ) ||
+    folders.some(
+      (folder) => !folder || typeof folder.id !== 'string' || typeof folder.title !== 'string'
+    )
+  ) {
+    throw new Error('The vault contents are invalid.')
+  }
+  const existing = await readStoredVault(vaultPath)
+  const previousFiles = await Promise.all(
+    (existing?.exportedFiles ?? []).map((file) => vaultFilePath(vaultPath, file))
+  )
+  const previousMeta = new Map<string, ExportedFileMeta>()
+  existing?.notes.forEach((note, index) => {
+    const meta = existing.exportedMeta?.[index]
+    if (meta) previousMeta.set(note.id, meta)
+  })
+  const indexPath = await vaultFilePath(vaultPath, join('.notevault', 'vault.json'), true)
+  const createdFiles: string[] = []
+  const createdFolders: string[] = []
+  try {
+    await ensureDir(dirname(indexPath), createdFolders)
     const { exportedFiles, exportedMeta } = await syncNoteFilesToDisk(
       vaultPath,
       notes,
       folders,
-      previousFiles,
-      previousMeta
+      new Set(previousFiles.map(pathKey)),
+      previousMeta,
+      createdFiles,
+      createdFolders
     )
     const payload: StoredVault = {
       version: 1,
@@ -821,12 +893,20 @@ async function saveVaultToPath(
       exportedMeta,
       updatedAt: Date.now()
     }
-    await writeFile(
-      join(vaultPath, '.notevault', 'vault.json'),
-      JSON.stringify(payload),
-      'utf-8'
+    await replaceFile(indexPath, (temporary) =>
+      writeFile(temporary, JSON.stringify(payload), 'utf-8')
     )
-  })
+    const nextFiles = new Set(exportedFiles.map((file) => pathKey(resolve(vaultPath, file))))
+    for (const file of previousFiles) {
+      if (!nextFiles.has(pathKey(file))) await rm(file, { force: true }).catch(() => undefined)
+    }
+  } catch (error) {
+    for (const file of createdFiles) await rm(file, { force: true }).catch(() => undefined)
+    for (const directory of createdFolders.sort((a, b) => b.length - a.length)) {
+      await rmdir(directory).catch(() => undefined)
+    }
+    throw error
+  }
 }
 
 export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): void {
@@ -852,7 +932,7 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
   ipcMain.handle('vault:open-folder', async (_event, targetPath?: string) => {
     const config = await getVaultConfig()
     const dir = targetPath?.trim() || config.vaultPath
-    await ensureDir(dir)
+    if (!(await stat(dir)).isDirectory()) return 'Choose a folder to open.'
     return shell.openPath(dir)
   })
 
@@ -863,7 +943,7 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
     const index = stored.notes.findIndex((n) => n.id === noteId)
     const rel = index >= 0 ? stored.exportedFiles?.[index] : undefined
     if (!rel) return shell.openPath(config.vaultPath)
-    return shell.openPath(join(config.vaultPath, rel))
+    return shell.openPath(await vaultFilePath(config.vaultPath, rel))
   })
 
   ipcMain.handle('vault:load', async () => {
@@ -891,103 +971,131 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
 
   ipcMain.handle(
     'vault:save',
-    async (
-      _event,
+    (
+      event,
       payload: {
+        vaultPath: string
         notes: VaultNoteRecord[]
         folders: VaultFolderRecord[]
         tags?: string[]
         vaultName?: string
       }
-    ) => {
-      try {
-        const config = await getVaultConfig()
-        const vaultName = payload.vaultName?.trim() || config.vaultName
-        await saveVaultToPath(
-          config.vaultPath,
-          vaultName,
-          payload.notes,
-          payload.folders,
-          payload.tags
-        )
-        return { ok: true, vaultPath: config.vaultPath }
-      } catch (error) {
-        return {
-          ok: false,
-          vaultPath: (await getVaultConfig()).vaultPath,
-          error: error instanceof Error ? error.message : 'Failed to save vault'
+    ) =>
+      enqueueVaultWrite(async () => {
+        try {
+          if (
+            event.sender !== getMainWindow()?.webContents ||
+            !isAbsolute(payload?.vaultPath ?? '')
+          ) {
+            throw new Error('The save request does not identify the active vault.')
+          }
+          const config = await getVaultConfig()
+          if (pathKey(resolve(config.vaultPath)) !== pathKey(resolve(payload.vaultPath))) {
+            throw new Error('The active vault changed before this save. Reopen the original vault.')
+          }
+          const vaultName = payload.vaultName?.trim() || config.vaultName
+          await saveVaultToPath(
+            config.vaultPath,
+            vaultName,
+            payload.notes,
+            payload.folders,
+            payload.tags
+          )
+          return { ok: true, vaultPath: config.vaultPath }
+        } catch (error) {
+          return {
+            ok: false,
+            vaultPath: payload?.vaultPath ?? '',
+            error: error instanceof Error ? error.message : 'Failed to save vault'
+          }
         }
-      }
-    }
+      })
   )
 
   ipcMain.handle(
     'vault:change-location',
-    async (
-      _event,
+    (
+      event,
       payload: {
+        currentPath: string
         nextPath: string
         vaultName: string
         notes: VaultNoteRecord[]
         folders: VaultFolderRecord[]
         tags?: string[]
       }
-    ) => {
-      try {
-        const requestedPath = payload.nextPath.trim()
-        const oneDriveDefault = normalize(join(app.getPath('documents'), 'NoteVault'))
-        let targetPath = requestedPath || (await resolveDefaultVaultPath())
-        if (
-          normalize(targetPath).toLowerCase() === oneDriveDefault.toLowerCase() &&
-          !(await canEnsureDir(targetPath))
-        ) {
-          targetPath = await resolveDefaultVaultPath()
-        }
-        const config = await writeVaultConfig({
-          vaultPath: targetPath,
-          vaultName: payload.vaultName
-        })
-        const existing = await readStoredVault(config.vaultPath)
-        if (existing) {
+    ) =>
+      enqueueVaultWrite(async () => {
+        try {
+          if (
+            event.sender !== getMainWindow()?.webContents ||
+            typeof payload?.nextPath !== 'string'
+          ) {
+            throw new Error('Invalid vault change request.')
+          }
+          const current = await getVaultConfig()
+          if (
+            payload.currentPath &&
+            pathKey(resolve(current.vaultPath)) !== pathKey(resolve(payload.currentPath))
+          ) {
+            throw new Error('The active vault changed. Reopen Settings and try again.')
+          }
+          if (!isAbsolute(payload.nextPath.trim()))
+            throw new Error('Choose an absolute vault folder path.')
+          const targetPath = resolve(payload.nextPath.trim())
+          await ensureDir(targetPath)
+          const sameVault =
+            pathKey(canonicalPath(current.vaultPath)) === pathKey(canonicalPath(targetPath))
+          const existing = await readStoredVault(targetPath)
+          const config = {
+            vaultPath: targetPath,
+            vaultName:
+              (!sameVault && existing?.vaultName) || payload.vaultName.trim() || DEFAULT_VAULT_NAME
+          }
+          if (existing && !sameVault) {
+            await writeVaultConfig(config)
+            return {
+              ok: true,
+              ...config,
+              notes: existing.notes,
+              folders: existing.folders,
+              tags: Array.isArray(existing.tags) ? existing.tags : [],
+              loadedExisting: true
+            }
+          }
+          if (!sameVault && (await readdir(targetPath)).length) {
+            throw new Error('Choose an empty folder or an existing NoteVault vault.')
+          }
+          await saveVaultToPath(
+            config.vaultPath,
+            config.vaultName,
+            payload.notes,
+            payload.folders,
+            payload.tags
+          )
+          await writeVaultConfig(config)
           return {
             ok: true,
             vaultPath: config.vaultPath,
-            vaultName: payload.vaultName.trim() || existing.vaultName || config.vaultName,
-            notes: existing.notes,
-            folders: existing.folders,
-            tags: Array.isArray(existing.tags) ? existing.tags : [],
-            loadedExisting: true
+            vaultName: config.vaultName,
+            notes: payload.notes,
+            folders: payload.folders,
+            tags: payload.tags ?? [],
+            loadedExisting: false
+          }
+        } catch (error) {
+          return {
+            ok: false,
+            vaultPath: payload?.nextPath ?? '',
+            vaultName: payload?.vaultName ?? DEFAULT_VAULT_NAME,
+            notes: payload?.notes ?? [],
+            folders: payload?.folders ?? [],
+            tags: payload?.tags ?? [],
+            loadedExisting: false,
+            error: error instanceof Error ? error.message : 'Failed to save vault location'
           }
         }
-        await saveVaultToPath(
-          config.vaultPath,
-          config.vaultName,
-          payload.notes,
-          payload.folders,
-          payload.tags
-        )
-        return {
-          ok: true,
-          vaultPath: config.vaultPath,
-          vaultName: config.vaultName,
-          notes: payload.notes,
-          folders: payload.folders,
-          tags: payload.tags ?? [],
-          loadedExisting: false
-        }
-      } catch (error) {
-        return {
-          ok: false,
-          vaultPath: payload.nextPath,
-          vaultName: payload.vaultName,
-          notes: payload.notes,
-          folders: payload.folders,
-          tags: payload.tags ?? [],
-          loadedExisting: false,
-          error: error instanceof Error ? error.message : 'Failed to save vault location'
-        }
-      }
-    }
+      })
   )
 
   ipcMain.handle('xlsx:import-file', async (_event, options?: { streaming?: boolean }) => {

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { executeSqlQuery as ExecuteSqlQueryFn } from './sql-service'
 
-const { executeSqlQuery } = (await import(
-  new URL('./sql-service.ts', import.meta.url).href
-)) as { executeSqlQuery: typeof ExecuteSqlQueryFn }
+const { executeSqlQuery } = (await import(new URL('./sql-service.ts', import.meta.url).href)) as {
+  executeSqlQuery: typeof ExecuteSqlQueryFn
+}
 
 test('returns error on empty or whitespace query', async () => {
   const res = await executeSqlQuery('   \n  ')
@@ -48,15 +48,25 @@ test('caps rows and marks result as truncated', async () => {
   )
   assert.equal(res.ok, true)
   assert.equal(res.results?.[0].values.length, 5)
-  assert.equal(res.results?.[0].totalRows, 20)
+  assert.equal(res.results?.[0].totalRows, undefined)
   assert.equal(res.results?.[0].truncated, true)
 })
 
 test('terminates infinite recursive query on timeout', async () => {
   const res = await executeSqlQuery(
-    'WITH RECURSIVE inf(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM inf) SELECT * FROM inf;',
+    'WITH RECURSIVE inf(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM inf) SELECT SUM(x) FROM inf;',
     { timeoutMs: 200 }
   )
   assert.equal(res.ok, false)
   assert.match(res.error ?? '', /timed out/i)
+})
+
+test('stops a large result at the cap and still executes the next statement', async () => {
+  const res = await executeSqlQuery(
+    'WITH RECURSIVE inf(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM inf) SELECT x FROM inf; SELECT 42 AS answer;',
+    { maxRows: 3 }
+  )
+  assert.deepEqual(res.results?.[0].values, [[1], [2], [3]])
+  assert.equal(res.results?.[0].truncated, true)
+  assert.deepEqual(res.results?.[1].values, [[42]])
 })

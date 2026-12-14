@@ -627,12 +627,51 @@ export function duplicateSheetRow(sheet: XlsxSheet, rowIndex: number, count = 1)
 }
 
 function evalArithmetic(expr: string): number {
-  const sanitized = expr.replace(/\s+/g, '')
-  if (!/^[0-9+\-*/().]+$/.test(sanitized)) throw new Error('Invalid expression')
-  const fn = new Function(`"use strict"; return (${sanitized})`) as () => unknown
-  const out = fn()
-  if (typeof out !== 'number' || !Number.isFinite(out)) throw new Error('NaN')
-  return out
+  const tokens = expr.match(/(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[^\s]/gi) ?? []
+  const precedence: Record<string, number> = { '+': 1, '-': 1, '*': 2, '/': 2, '^': 3 }
+  let index = 0
+
+  function parse(minimum: number): number {
+    const token = tokens[index++]
+    let value: number
+    if (token === '+' || token === '-') {
+      value = (token === '-' ? -1 : 1) * parse(4)
+    } else if (token === '(') {
+      value = parse(1)
+      if (tokens[index++] !== ')') throw new Error('Missing closing parenthesis')
+    } else if (token && /^(?:\d|\.\d)/.test(token)) {
+      value = Number(token)
+    } else {
+      throw new Error('Invalid expression')
+    }
+
+    while (index < tokens.length && (precedence[tokens[index]] ?? 0) >= minimum) {
+      const operator = tokens[index++]
+      const right = parse(precedence[operator] + (operator === '^' ? 0 : 1))
+      switch (operator) {
+        case '+':
+          value += right
+          break
+        case '-':
+          value -= right
+          break
+        case '*':
+          value *= right
+          break
+        case '/':
+          value /= right
+          break
+        case '^':
+          value **= right
+          break
+      }
+    }
+    return value
+  }
+
+  const result = parse(1)
+  if (index !== tokens.length || !Number.isFinite(result)) throw new Error('Invalid expression')
+  return result
 }
 
 function resolveArgValue(

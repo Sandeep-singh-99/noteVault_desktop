@@ -6,6 +6,7 @@ import { registerVaultIpc } from './vault-storage'
 import {
   extractSupportedFileFromArgv,
   isSupportedExternalFile,
+  pendingExternalWrites,
   readExternalFilePayload,
   registerExternalFileIpc
 } from './external-files'
@@ -49,6 +50,19 @@ function createWindow(): void {
   })
   mainWindowRef = mainWindow
 
+  let waitingForExternalWrites = false
+  mainWindow.on('close', (event) => {
+    const pending = pendingExternalWrites()
+    if (!pending.length) return
+    event.preventDefault()
+    if (waitingForExternalWrites) return
+    waitingForExternalWrites = true
+    void Promise.all(pending).then((results) => {
+      waitingForExternalWrites = false
+      if (results.every(({ ok }) => ok) && !mainWindow.isDestroyed()) mainWindow.close()
+    })
+  })
+
   mainWindow.once('ready-to-show', () => {
     if (!mainWindow.isDestroyed()) {
       mainWindow.show()
@@ -60,9 +74,11 @@ function createWindow(): void {
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    if (/^https?:\/\//i.test(details.url))
+      void shell.openExternal(details.url).catch(() => undefined)
     return { action: 'deny' }
   })
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault())
 
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.

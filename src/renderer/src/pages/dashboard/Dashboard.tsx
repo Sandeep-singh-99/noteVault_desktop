@@ -226,11 +226,19 @@ export default function Dashboard(): JSX.Element {
   const [vaultName, setVaultName] = useState('Personal Vault')
   const [vaultPath, setVaultPath] = useState('')
   const [saveError, setSaveError] = useState(false)
+  const [vaultLoadError, setVaultLoadError] = useState('')
+  const [externalOpenError, setExternalOpenError] = useState('')
+  const [externalSaveStatus, setExternalSaveStatus] = useState<
+    Record<string, 'pending' | 'saved' | 'failed'>
+  >({})
   const searchInput = useRef<HTMLInputElement>(null)
   const titleInput = useRef<HTMLTextAreaElement>(null)
   const focusNewNote = useRef(false)
   const diskSaveTimer = useRef<number | null>(null)
-  const externalSaveTimer = useRef<number | null>(null)
+  const activeVaultPath = useRef('')
+  const diskSaveInFlight = useRef<Promise<boolean> | null>(null)
+  const diskSaveFailed = useRef(false)
+  const externalSaveRequests = useRef(new Map<string, symbol>())
   const latestVaultRef = useRef({ notes, folders: customFolders, tags: customTags, vaultName })
   useEffect(() => {
     latestVaultRef.current = { notes, folders: customFolders, tags: customTags, vaultName }
@@ -272,6 +280,9 @@ export default function Dashboard(): JSX.Element {
         : b.updatedAt - a.updatedAt
     )
   const selected = visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
+  const externalStatus = selected?.externalPath
+    ? externalSaveStatus[selected.externalPath]
+    : undefined
   const lowerFileName = selected?.fileName?.toLowerCase() ?? ''
   const isPptx = lowerFileName.endsWith('.pptx')
   const isXlsx = lowerFileName.endsWith('.xlsx')
@@ -288,25 +299,28 @@ export default function Dashboard(): JSX.Element {
   const isMdx =
     !!selected?.fileName && !isPptx && !isXlsx && !isDocx && !isExcalidraw && !isCsv && !codeDataKind
 
-  const flushDiskSave = useCallback((): void => {
-    if (!window.api?.vault) return
+  const flushDiskSave = useCallback((sourcePath = activeVaultPath.current): Promise<boolean> => {
+    if (!window.api?.vault || !sourcePath || sourcePath !== activeVaultPath.current) {
+      return Promise.resolve(false)
+    }
     if (diskSaveTimer.current !== null) {
       window.clearTimeout(diskSaveTimer.current)
       diskSaveTimer.current = null
     }
-    const current = latestVaultRef.current
-    void window.api.vault
-      .save({
-        notes: current.notes,
-        folders: current.folders,
-        tags: current.tags,
-        vaultName: current.vaultName
+    const request = window.api.vault
+      .save({ ...latestVaultRef.current, vaultPath: sourcePath })
+      .then((result) => result.ok)
+      .catch(() => false)
+      .then((ok) => {
+        if (diskSaveInFlight.current === request) {
+          diskSaveInFlight.current = null
+          diskSaveFailed.current = !ok
+          setSaveError(!ok)
+        }
+        return ok
       })
-      .then((result) => {
-        setSaveError(!result.ok)
-        if (result.vaultPath) setVaultPath(result.vaultPath)
-      })
-      .catch(() => setSaveError(true))
+    diskSaveInFlight.current = request
+    return request
   }, [])
 
   const scheduleDiskSave = useCallback(
@@ -323,101 +337,17 @@ export default function Dashboard(): JSX.Element {
         tags: nextTags,
         vaultName: nextVaultName
       }
-      if (!window.api?.vault) return
+      const sourcePath = activeVaultPath.current
+      if (!window.api?.vault || !sourcePath) return
       if (diskSaveTimer.current !== null) window.clearTimeout(diskSaveTimer.current)
       if (immediate) {
-        diskSaveTimer.current = null
-        void window.api.vault
-          .save({ notes: nextNotes, folders: nextFolders, tags: nextTags, vaultName: nextVaultName })
-          .then((result) => {
-            setSaveError(!result.ok)
-            if (result.vaultPath) setVaultPath(result.vaultPath)
-          })
-          .catch(() => setSaveError(true))
+        void flushDiskSave(sourcePath)
         return
       }
-      diskSaveTimer.current = window.setTimeout(() => {
-        diskSaveTimer.current = null
-        void window.api.vault
-          .save({ notes: nextNotes, folders: nextFolders, tags: nextTags, vaultName: nextVaultName })
-          .then((result) => {
-            setSaveError(!result.ok)
-            if (result.vaultPath) setVaultPath(result.vaultPath)
-          })
-          .catch(() => setSaveError(true))
-      }, 800)
+      diskSaveTimer.current = window.setTimeout(() => void flushDiskSave(sourcePath), 800)
     },
-    []
+    [flushDiskSave]
   )
-
-  useEffect(() => {
-    let active = true
-    if (!window.api?.vault) return
-    void window.api.vault.load().then((result) => {
-      if (!active) return
-      setVaultPath(result.vaultPath)
-      if (result.vaultName) setVaultName(result.vaultName)
-      if (result.exists) {
-        const purged = purgeExpiredTrash(result.notes as Note[], result.folders as NoteFolder[])
-        const loadedTags = Array.isArray(result.tags) ? result.tags : []
-        latestVaultRef.current = {
-          notes: purged.notes,
-          folders: purged.folders,
-          tags: loadedTags,
-          vaultName: result.vaultName || latestVaultRef.current.vaultName
-        }
-        setNotes(purged.notes)
-        setCustomFolders(purged.folders)
-        setCustomTags(loadedTags)
-        if (purged.changed) {
-          void window.api.vault
-            .save({
-              notes: purged.notes,
-              folders: purged.folders,
-              tags: loadedTags,
-              vaultName: result.vaultName || latestVaultRef.current.vaultName
-            })
-            .catch(() => setSaveError(true))
-        }
-      } else {
-        const initialNotes = loadNotes()
-        const initialFolders = loadFolders()
-        const initialTags = loadTags()
-        const nextVaultName = result.vaultName || latestVaultRef.current.vaultName
-        latestVaultRef.current = {
-          notes: initialNotes,
-          folders: initialFolders,
-          tags: initialTags,
-          vaultName: nextVaultName
-        }
-        setNotes(initialNotes)
-        setCustomFolders(initialFolders)
-        setCustomTags(initialTags)
-        void window.api.vault
-          .save({
-            notes: initialNotes,
-            folders: initialFolders,
-            tags: initialTags,
-            vaultName: nextVaultName
-          })
-          .catch(() => setSaveError(true))
-      }
-      void window.api.externalFile?.consumePending().then((payload) => {
-        if (active && payload) openExternalPayload(payload)
-      })
-    })
-    const handleBeforeUnload = (): void => {
-      if (diskSaveTimer.current !== null) flushDiskSave()
-    }
-    window.addEventListener('beforeunload', handleBeforeUnload)
-    return () => {
-      active = false
-      window.removeEventListener('beforeunload', handleBeforeUnload)
-      if (diskSaveTimer.current !== null) {
-        flushDiskSave()
-      }
-    }
-  }, [flushDiskSave])
 
   const saveNotes = useCallback(
     (nextNotes: Note[], immediate = false): void => {
@@ -779,9 +709,13 @@ export default function Dashboard(): JSX.Element {
     setFolderDialog(null)
   }
 
+  const allTags = Array.from(new Set([...customTags, ...notes.flatMap((n) => n.tags)])).sort(
+    (a, b) => a.localeCompare(b)
+  )
+
   const createNote = useCallback((): void => {
     const folder = [...folders, ...customFolders].find(({ id }) => id === view)
-    const tag = allTags.find((tag) => tag === view)
+    const tag = customTags.includes(view) || notes.some((note) => note.tags.includes(view))
     const now = Date.now()
     const note: Note = {
       id: crypto.randomUUID(),
@@ -790,7 +724,7 @@ export default function Dashboard(): JSX.Element {
       createdAt: now,
       updatedAt: now,
       folder: folder?.id ?? null,
-      tags: tag ? [tag] : [],
+      tags: tag ? [view] : [],
       favorite: view === 'favorites'
     }
     if (view === 'trash') setView('all')
@@ -800,7 +734,7 @@ export default function Dashboard(): JSX.Element {
     setSelectedId(note.id)
     setEditorOpen(true)
     setOpenMobile(false)
-  }, [view, notes, customFolders, saveNotes, setOpenMobile])
+  }, [view, notes, customFolders, customTags, saveNotes, setOpenMobile])
 
   const openSettings = useCallback((): void => {
     setOpenMobile(false)
@@ -837,10 +771,6 @@ export default function Dashboard(): JSX.Element {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [createNote, folderDialogOpen, openSettings, setOpenMobile, settingsOpen])
-
-  const allTags = Array.from(
-    new Set([...customTags, ...notes.flatMap((n) => n.tags)])
-  ).sort((a, b) => a.localeCompare(b))
 
   function saveTagsList(next: string[]): void {
     latestVaultRef.current = { ...latestVaultRef.current, tags: next }
@@ -896,29 +826,28 @@ export default function Dashboard(): JSX.Element {
       matchedNoteId?: string
       error?: string
     }): void => {
+      setExternalOpenError('')
       if (!payload.ok) {
-        setSaveError(true)
+        setExternalOpenError(payload.error || 'Could not open the external file.')
         return
       }
       const now = currentTimestamp()
       const currentNotes = latestVaultRef.current.notes
-      const lowerPath = payload.filePath.toLowerCase()
       const matchedVaultNote =
         (payload.matchedNoteId
           ? currentNotes.find((n) => n.id === payload.matchedNoteId && !n.trashed)
           : undefined) ??
-        currentNotes.find((n) => n.externalPath?.toLowerCase() === lowerPath && !n.trashed) ??
-        (vaultPath && lowerPath.startsWith(vaultPath.toLowerCase())
-          ? currentNotes.find(
-              (n) => !n.trashed && n.fileName?.toLowerCase() === payload.fileName.toLowerCase()
-            )
-          : undefined)
+        currentNotes.find((n) => n.externalPath === payload.filePath && !n.trashed)
       if (matchedVaultNote) {
         setView(matchedVaultNote.folder ?? 'all')
         setQuery('')
         setSelectedId(matchedVaultNote.id)
         setEditorOpen(true)
         setOpenMobile(false)
+        return
+      }
+      if (payload.fileName.toLowerCase().endsWith('.pptx')) {
+        setExternalOpenError('This PowerPoint file is no longer linked to the active vault.')
         return
       }
       const externalNote: Note = {
@@ -943,6 +872,68 @@ export default function Dashboard(): JSX.Element {
   )
 
   useEffect(() => {
+    let active = true
+    if (!window.api?.vault) return
+    void window.api.vault
+      .load()
+      .then((result) => {
+        if (!active) return
+        activeVaultPath.current = result.vaultPath
+        setVaultPath(result.vaultPath)
+        if (result.vaultName) setVaultName(result.vaultName)
+        if (result.exists) {
+          const purged = purgeExpiredTrash(result.notes as Note[], result.folders as NoteFolder[])
+          const loadedTags = Array.isArray(result.tags) ? result.tags : []
+          latestVaultRef.current = {
+            notes: purged.notes,
+            folders: purged.folders,
+            tags: loadedTags,
+            vaultName: result.vaultName || latestVaultRef.current.vaultName
+          }
+          setNotes(purged.notes)
+          setCustomFolders(purged.folders)
+          setCustomTags(loadedTags)
+          if (purged.changed) {
+            void flushDiskSave()
+          }
+        } else {
+          const initialNotes = loadNotes()
+          const initialFolders = loadFolders()
+          const initialTags = loadTags()
+          const nextVaultName = result.vaultName || latestVaultRef.current.vaultName
+          latestVaultRef.current = {
+            notes: initialNotes,
+            folders: initialFolders,
+            tags: initialTags,
+            vaultName: nextVaultName
+          }
+          setNotes(initialNotes)
+          setCustomFolders(initialFolders)
+          setCustomTags(initialTags)
+          void flushDiskSave()
+        }
+        void window.api.externalFile?.consumePending().then((payload) => {
+          if (active && payload) openExternalPayload(payload)
+        })
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setVaultLoadError(error instanceof Error ? error.message : 'Could not open the vault.')
+      })
+    const handleBeforeUnload = (): void => {
+      if (diskSaveTimer.current !== null) void flushDiskSave()
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => {
+      active = false
+      window.removeEventListener('beforeunload', handleBeforeUnload)
+      if (diskSaveTimer.current !== null) {
+        void flushDiskSave()
+      }
+    }
+  }, [flushDiskSave, openExternalPayload])
+
+  useEffect(() => {
     const externalApi = window.api?.externalFile
     if (!externalApi) return
     return externalApi.onOpened((payload) => {
@@ -964,18 +955,19 @@ export default function Dashboard(): JSX.Element {
     const target = notes.find((note) => note.id === id)
     saveNotes(notes.map((note) => (note.id === id ? { ...note, ...changes } : note)))
     if (target?.externalPath && typeof changes.body === 'string' && window.api?.externalFile) {
-      const targetPath = target.externalPath
-      const nextBody = changes.body
-      if (externalSaveTimer.current !== null) window.clearTimeout(externalSaveTimer.current)
-      externalSaveTimer.current = window.setTimeout(() => {
-        externalSaveTimer.current = null
-        void window.api.externalFile
-          ?.save({ filePath: targetPath, body: nextBody })
-          .then((res) => {
-            if (res && !res.ok) setSaveError(true)
-          })
-          .catch(() => setSaveError(true))
-      }, 350)
+      const filePath = target.externalPath
+      const request = Symbol()
+      externalSaveRequests.current.set(filePath, request)
+      setExternalSaveStatus((status) => ({ ...status, [filePath]: 'pending' }))
+      void window.api.externalFile
+        .save({ filePath, body: changes.body })
+        .then((result) => result.ok)
+        .catch(() => false)
+        .then((ok) => {
+          if (externalSaveRequests.current.get(filePath) !== request) return
+          externalSaveRequests.current.delete(filePath)
+          setExternalSaveStatus((status) => ({ ...status, [filePath]: ok ? 'saved' : 'failed' }))
+        })
     }
   }
 
@@ -1335,7 +1327,27 @@ export default function Dashboard(): JSX.Element {
           </div>
         </header>
 
-        {view === 'trash' ? (
+        {externalOpenError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 px-4 py-2 text-destructive"
+          >
+            {externalOpenError}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Dismiss file error"
+              onClick={() => setExternalOpenError('')}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </div>
+        )}
+        {vaultLoadError ? (
+          <p role="alert" className="p-4 text-destructive">
+            {vaultLoadError}
+          </p>
+        ) : view === 'trash' ? (
           <TrashView
             trashedNotes={notes.filter((note) => note.trashed)}
             trashedFolders={trashedFolders}
@@ -1672,17 +1684,25 @@ export default function Dashboard(): JSX.Element {
               <footer className="vault-status">
                 <span
                   role="status"
-                  data-error={saveError}
+                  data-error={saveError || externalStatus === 'failed'}
                   title={selected?.externalPath || vaultPath || undefined}
                 >
-                  {saveError ? <CircleAlert size={13} /> : <Check size={13} />}
+                  {saveError || externalStatus === 'failed' ? (
+                    <CircleAlert size={13} />
+                  ) : (
+                    <Check size={13} />
+                  )}
                   {saveError
                     ? 'Changes could not be saved'
-                    : selected?.externalPath
-                      ? `Synced to ${selected.externalPath}`
-                      : vaultPath
-                        ? 'Saved to drive'
-                        : 'Saved on this device'}
+                    : externalStatus === 'failed'
+                      ? 'Could not sync the original file'
+                      : externalStatus === 'pending'
+                        ? 'Syncing original file…'
+                        : externalStatus === 'saved'
+                          ? 'Synced to original file'
+                          : vaultPath
+                            ? 'Saved to drive'
+                            : 'Saved on this device'}
                 </span>
                 {selected && <span>{(selected.body.match(/\S+/g) ?? []).length} words</span>}
               </footer>
@@ -1698,7 +1718,21 @@ export default function Dashboard(): JSX.Element {
         tags={customTags}
         initialVaultName={vaultName}
         initialVaultPath={vaultPath}
+        beforeVaultChange={async () => {
+          const ok =
+            diskSaveTimer.current !== null || diskSaveFailed.current
+              ? await flushDiskSave()
+              : await (diskSaveInFlight.current ?? true)
+          if (!ok) throw new Error('Could not finish saving the active vault.')
+        }}
         onVaultChanged={(next) => {
+          if (diskSaveTimer.current !== null) {
+            window.clearTimeout(diskSaveTimer.current)
+            diskSaveTimer.current = null
+          }
+          activeVaultPath.current = next.vaultPath
+          setVaultLoadError('')
+          setSaveError(false)
           latestVaultRef.current = {
             notes: next.notes,
             folders: next.folders,

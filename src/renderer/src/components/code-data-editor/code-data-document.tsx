@@ -716,8 +716,8 @@ export function CodeDataDocument({
                       <span>
                         Result {sqlOutput.results!.length > 1 ? `#${rIdx + 1} · ` : ''}
                         {res.values.length} rows × {res.columns.length} cols
-                        {res.truncated && res.totalRows
-                          ? ` (showing first ${res.values.length} of ${res.totalRows})`
+                        {res.truncated
+                          ? ` (showing first ${res.values.length})`
                           : ''}
                       </span>
                       <Button

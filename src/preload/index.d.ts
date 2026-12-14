@@ -39,12 +39,14 @@ export interface NoteVaultAPI {
     openNoteFile: (noteId: string) => Promise<string>
     load: () => Promise<VaultLoadResult>
     save: (payload: {
+      vaultPath: string
       notes: unknown[]
       folders: unknown[]
       tags?: string[]
       vaultName?: string
     }) => Promise<VaultSaveResult>
     changeLocation: (payload: {
+      currentPath: string
       nextPath: string
       vaultName: string
       notes: unknown[]

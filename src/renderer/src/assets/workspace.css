@@ -3403,6 +3403,7 @@ input:focus-visible + .vault-folder-swatch {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  overflow-anchor: none;
   border: 1px solid var(--rule);
   border-radius: 9px;
   background: #ffffff;
@@ -3416,15 +3417,14 @@ input:focus-visible + .vault-folder-swatch {
   min-width: 100%;
   font-size: 13px;
 }
-.vault-xlsx-grid tbody tr {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 28px;
-}
 .vault-xlsx-grid th,
 .vault-xlsx-grid td {
   border: 1px solid var(--rule);
   height: 28px;
   padding: 0;
+}
+.vault-xlsx-grid .vault-xlsx-row-spacer > td {
+  border: 0;
 }
 .vault-xlsx-grid thead th {
   position: sticky;

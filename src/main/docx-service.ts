@@ -7,6 +7,7 @@ import {
   Header,
   HeadingLevel,
   ImageRun,
+  ImportedXmlComponent,
   Packer,
   PageNumber,
   PageOrientation,
@@ -16,7 +17,9 @@ import {
   TableRow,
   TextRun,
   UnderlineType,
-  WidthType
+  uniqueId,
+  WidthType,
+  type IContext
 } from 'docx'
 import mammoth from 'mammoth'
 
@@ -64,15 +67,66 @@ export function extractDocxData(rawBody: string): { html: string; pageSetup?: Do
 function decodeEntities(text: string): string {
   return text
     .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
 }
 
 function stripTags(html: string): string {
   return decodeEntities(html.replace(/<[^>]+>/g, ''))
+}
+
+function webImageUrl(value: string): string | undefined {
+  if (!/^https?:\/\//i.test(value)) return undefined
+  const url = URL.parse(value)
+  return url && !url.username && !url.password ? url.href : undefined
+}
+
+class LinkedImageRun extends TextRun {
+  private readonly relationshipId: string
+  private readonly url: string
+
+  constructor(url: string, alt: string, width: number, height: number) {
+    const id = uniqueId()
+    const escapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
+    const description = alt
+      .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
+      .replace(/[&<>"]/g, (character) => escapes[character])
+    const extent = `cx="${width * 9525}" cy="${height * 9525}"`
+    super({
+      children: [
+        ImportedXmlComponent.fromXmlString(`<w:drawing><wp:inline>
+          <wp:extent ${extent}/>
+          <wp:docPr id="0" name="Linked image" descr="${description}"/>
+          <a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+            <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+              <pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+                <pic:nvPicPr><pic:cNvPr id="0" name="Linked image"/><pic:cNvPicPr/></pic:nvPicPr>
+                <pic:blipFill><a:blip r:link="rId${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+                <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${extent}/></a:xfrm>
+                  <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+                </pic:spPr>
+              </pic:pic>
+            </a:graphicData>
+          </a:graphic>
+        </wp:inline></w:drawing>`)
+      ]
+    })
+    this.relationshipId = id
+    this.url = url
+  }
+
+  prepForXml(context: IContext) {
+    context.viewWrapper.Relationships.addRelationship(
+      this.relationshipId,
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image',
+      this.url,
+      'External'
+    )
+    return super.prepForXml(context)
+  }
 }
 
 function parseInlineRuns(
@@ -136,20 +190,24 @@ function parseInlineRuns(
     if (/^<br/i.test(token)) {
       runs.push(new TextRun({ break: 1 }))
     } else if (/^<img/i.test(token)) {
-      const srcMatch = /src=["']data:image\/(png|jpe?g|gif);base64,([^"']+)["']/i.exec(token)
-      if (srcMatch) {
-        const imgType = srcMatch[1].toLowerCase() === 'jpg' ? 'jpg' : (srcMatch[1].toLowerCase() as 'png' | 'jpeg' | 'gif')
-        const data = Buffer.from(srcMatch[2], 'base64')
-        const pctMatch = /width:\s*(\d+)%/i.exec(token)
-        const pct = pctMatch ? Math.min(100, Math.max(10, Number(pctMatch[1]))) : 100
+      const src = decodeEntities(/\ssrc=(["'])(.*?)\1/i.exec(token)?.[2] ?? '')
+      const alt = decodeEntities(/\salt=(["'])(.*?)\1/i.exec(token)?.[2] ?? '')
+      const pctMatch = /width:\s*(\d+)%/i.exec(token)
+      const pct = pctMatch ? Math.min(100, Math.max(10, Number(pctMatch[1]))) : 100
+      const width = Math.round((520 * pct) / 100)
+      const height = Math.round((320 * pct) / 100)
+      const url = webImageUrl(src)
+      const embedded = /^data:image\/(png|jpe?g|gif|bmp);base64,([a-z0-9+/=]+)$/i.exec(src)
+      if (url) {
+        runs.push(new LinkedImageRun(url, alt, width, height))
+      } else if (embedded) {
+        const imageType = embedded[1].toLowerCase() as 'png' | 'jpg' | 'jpeg' | 'gif' | 'bmp'
         runs.push(
           new ImageRun({
-            data,
-            type: imgType === 'jpeg' ? 'jpg' : imgType,
-            transformation: {
-              width: Math.round((520 * pct) / 100),
-              height: Math.round((320 * pct) / 100)
-            }
+            data: Buffer.from(embedded[2], 'base64'),
+            type: imageType === 'jpeg' ? 'jpg' : imageType,
+            altText: { name: 'Image', description: alt },
+            transformation: { width, height }
           })
         )
       }
@@ -198,10 +256,14 @@ function getAlignment(attrs: string): (typeof AlignmentType)[keyof typeof Alignm
 function htmlToDocxChildren(html: string): Array<Paragraph | Table> {
   const children: Array<Paragraph | Table> = []
   const blockRegex =
-    /<(h[1-6]|p|blockquote|pre|ul|ol|table)\b([^>]*)>([\s\S]*?)<\/\1>|<hr\s*\/?>/gi
+    /<(h[1-6]|p|blockquote|pre|ul|ol|table)\b([^>]*)>([\s\S]*?)<\/\1>|<hr\s*\/?>|<img\b[^>]*>/gi
   let match: RegExpExecArray | null
 
   while ((match = blockRegex.exec(html)) !== null) {
+    if (/^<img/i.test(match[0])) {
+      children.push(new Paragraph({ children: parseInlineRuns(match[0]) }))
+      continue
+    }
     if (/^<hr/i.test(match[0])) {
       children.push(
         new Paragraph({
@@ -319,45 +381,8 @@ function htmlToDocxChildren(html: string): Array<Paragraph | Table> {
   return children
 }
 
-async function inlineRemoteImages(html: string): Promise<string> {
-  const urls = Array.from(
-    new Set(
-      Array.from(html.matchAll(/<img\b[^>]*\bsrc=["'](https?:\/\/[^"']+)["']/gi), (m) => m[1])
-    )
-  )
-  if (urls.length === 0) return html
-
-  let nextHtml = html
-  await Promise.all(
-    urls.map(async (url) => {
-      try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
-        if (!res.ok) return
-        const contentType = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? ''
-        const imgType =
-          contentType === 'image/png'
-            ? 'png'
-            : contentType === 'image/jpeg' || contentType === 'image/jpg'
-              ? 'jpeg'
-              : contentType === 'image/gif'
-                ? 'gif'
-                : null
-        if (!imgType) return
-        const buf = Buffer.from(await res.arrayBuffer())
-        if (buf.length === 0 || buf.length > 5 * 1024 * 1024) return
-        const dataUri = `data:image/${imgType};base64,${buf.toString('base64')}`
-        nextHtml = nextHtml.split(url).join(dataUri)
-      } catch {
-        // Skip unreachable remote images during .docx export
-      }
-    })
-  )
-  return nextHtml
-}
-
 export async function buildDocxBuffer(rawBody: string, fallbackTitle = 'Document'): Promise<Buffer> {
-  const { html: rawHtml, pageSetup } = extractDocxData(rawBody)
-  const html = await inlineRemoteImages(rawHtml)
+  const { html, pageSetup } = extractDocxData(rawBody)
   const children = htmlToDocxChildren(html)
 
   const paperKey = pageSetup?.paperSize && pageSetup.paperSize in PAPER_TWIPS ? pageSetup.paperSize : 'A4'
@@ -426,8 +451,55 @@ export async function buildDocxBuffer(rawBody: string, fallbackTitle = 'Document
   return Packer.toBuffer(doc)
 }
 
+const WORD_PARAGRAPH_ALIGNMENTS = { center: 'center', right: 'right', both: 'justify' } as const
+
+interface ImportedWordElement {
+  type: string
+  children?: ImportedWordElement[]
+  alignment?: keyof typeof WORD_PARAGRAPH_ALIGNMENTS
+  numbering?: unknown
+  styleId?: string
+  styleName?: string
+}
+
+function preserveParagraphAlignment(element: ImportedWordElement): ImportedWordElement {
+  const alignment = element.alignment && WORD_PARAGRAPH_ALIGNMENTS[element.alignment]
+  if (element.type === 'paragraph' && alignment && !element.numbering) {
+    if (!element.styleId || /^(Normal|BodyText)$/i.test(element.styleId)) {
+      return { ...element, styleName: `NoteVault alignment ${alignment}` }
+    }
+  }
+  if (element.children) {
+    return { ...element, children: element.children.map(preserveParagraphAlignment) }
+  }
+  return element
+}
+
 export async function importDocxFromBuffer(buffer: Buffer): Promise<string> {
-  const result = await mammoth.convertToHtml({ buffer })
+  const result = await mammoth.convertToHtml({ buffer }, {
+    ignoreEmptyParagraphs: false,
+    externalFileAccess: false,
+    styleMap: [
+      'u => u',
+      ...Object.values(WORD_PARAGRAPH_ALIGNMENTS).map(
+        (alignment) => `p[style-name='NoteVault alignment ${alignment}'] => p[style='text-align: ${alignment}']:fresh`
+      )
+    ],
+    transformDocument: preserveParagraphAlignment,
+    convertImage: mammoth.images.imgElement(async (image) => {
+      try {
+        return { src: `data:${image.contentType};base64,${await image.readAsBase64String()}` }
+      } catch (error) {
+        // Mammoth reports the URL here instead of exposing it on the image object.
+        const target = error instanceof Error
+          ? /^could not read external image '([^\r\n]+)', external file access is disabled$/.exec(error.message)?.[1]
+          : undefined
+        const src = target && webImageUrl(target)
+        if (!src) throw error
+        return { src }
+      }
+    })
+  })
   const payload: StoredDocxBody = {
     version: 1,
     html: result.value || '<p></p>'

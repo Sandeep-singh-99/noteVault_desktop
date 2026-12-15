@@ -43,7 +43,7 @@ export function CommandPalette({
   onToggleTheme,
   onOpenSettings
 }: CommandPaletteProps): JSX.Element {
-  const activeNotes = notes.filter((n) => !n.trashed)
+  const activeNotes = open ? notes.filter((n) => !n.trashed) : []
 
   function run(fn: () => void): void {
     onOpenChange(false)

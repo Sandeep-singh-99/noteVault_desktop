@@ -1,6 +1,22 @@
-import type { JSX } from 'react'
+import { memo, useMemo, type JSX } from 'react'
 import { Check, CircleAlert, Minus, Plus } from 'lucide-react'
 import type { Note } from '@/pages/dashboard/notes'
+
+function countWords(text: string): number {
+  let count = 0
+  let inWord = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i)
+    const space = ch === 32 || ch === 9 || ch === 10 || ch === 13
+    if (!space && !inWord) {
+      count++
+      inWord = true
+    } else if (space) {
+      inWord = false
+    }
+  }
+  return count
+}
 
 interface StatusBarProps {
   activeNote?: Note
@@ -11,7 +27,7 @@ interface StatusBarProps {
   onZoomChange: (next: number) => void
 }
 
-export function StatusBar({
+export const StatusBar = memo(function StatusBar({
   activeNote,
   saveError,
   externalStatus,
@@ -20,9 +36,10 @@ export function StatusBar({
   onZoomChange
 }: StatusBarProps): JSX.Element {
   const isError = saveError || externalStatus === 'failed'
-  const showStats = activeNote && (!activeNote.fileName || /\.mdx?$/i.test(activeNote.fileName))
-  const words = showStats ? (activeNote.body.match(/\S+/g) ?? []).length : 0
-  const chars = activeNote ? activeNote.body.length : 0
+  const showStats = Boolean(activeNote && (!activeNote.fileName || /\.mdx?$/i.test(activeNote.fileName)))
+  const body = activeNote?.body ?? ''
+  const words = useMemo(() => (showStats ? countWords(body) : 0), [showStats, body])
+  const chars = activeNote ? body.length : 0
   const readMins = Math.max(1, Math.ceil(words / 200))
   const ext = activeNote?.fileName?.includes('.')
     ? `.${activeNote.fileName.split('.').pop()?.toLowerCase()}`
@@ -102,4 +119,4 @@ export function StatusBar({
       )}
     </footer>
   )
-}
+})

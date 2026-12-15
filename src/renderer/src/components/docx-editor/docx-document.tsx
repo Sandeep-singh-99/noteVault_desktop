@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import katex from 'katex'
 import mermaid from 'mermaid'
 import { Color } from '@tiptap/extension-color'
@@ -601,6 +601,46 @@ export function DocxDocument({
   const serializeDoc = (html: string, ps: DocxPageSetup, nextComments = comments) =>
     JSON.stringify({ version: 1, html, pageSetup: ps, comments: nextComments })
 
+  const updateTimerRef = useRef<number | null>(null)
+  const pageSetupRef = useRef(pageSetup)
+  const commentsRef = useRef(comments)
+  const onChangeRef = useRef(onChange)
+  const readOnlyRef = useRef(readOnly)
+  pageSetupRef.current = pageSetup
+  commentsRef.current = comments
+  onChangeRef.current = onChange
+  readOnlyRef.current = readOnly
+
+  const flushDocUpdate = useCallback((ed: {
+    state: { doc: { descendants: (cb: (node: { type: { name: string }; textContent: string; attrs: Record<string, unknown> }, pos: number) => void) => void } }
+    getHTML: () => string
+    isDestroyed?: boolean
+  } | null | undefined) => {
+    if (updateTimerRef.current !== null) {
+      window.clearTimeout(updateTimerRef.current)
+      updateTimerRef.current = null
+    }
+    if (!ed || ed.isDestroyed) return
+    const nextHeadings: Array<{ level: number; text: string; pos: number }> = []
+    ed.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'heading' && node.textContent.trim()) {
+        nextHeadings.push({
+          level: Number(node.attrs.level) || 1,
+          text: node.textContent.trim(),
+          pos
+        })
+      }
+    })
+    setHeadings(nextHeadings)
+
+    if (readOnlyRef.current) return
+    const serialized = serializeDoc(ed.getHTML(), pageSetupRef.current, commentsRef.current)
+    if (serialized !== lastSerializedRef.current) {
+      lastSerializedRef.current = serialized
+      onChangeRef.current(serialized)
+    }
+  }, [])
+
   const editor = useEditor({
     editable: !readOnly,
     extensions: [
@@ -675,26 +715,19 @@ export function DocxDocument({
     },
     content: initialPayload.html,
     onUpdate: ({ editor: ed }) => {
-      const nextHeadings: Array<{ level: number; text: string; pos: number }> = []
-      ed.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'heading' && node.textContent.trim()) {
-          nextHeadings.push({
-            level: Number(node.attrs.level) || 1,
-            text: node.textContent.trim(),
-            pos
-          })
-        }
-      })
-      setHeadings(nextHeadings)
-
-      if (readOnly) return
-      const serialized = serializeDoc(ed.getHTML(), pageSetup)
-      if (serialized !== lastSerializedRef.current) {
-        lastSerializedRef.current = serialized
-        onChange(serialized)
-      }
+      if (updateTimerRef.current !== null) window.clearTimeout(updateTimerRef.current)
+      updateTimerRef.current = window.setTimeout(() => flushDocUpdate(ed), 250)
+    },
+    onBlur: ({ editor: ed }) => {
+      if (updateTimerRef.current !== null) flushDocUpdate(ed)
     }
   })
+
+  useEffect(() => {
+    return () => {
+      if (updateTimerRef.current !== null) flushDocUpdate(editor)
+    }
+  }, [editor, flushDocUpdate])
   const selectionStyle = useEditorState({
     editor,
     selector: ({ editor }) => {

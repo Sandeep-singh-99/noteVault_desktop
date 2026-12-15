@@ -48,11 +48,12 @@ function resolveIconsDir(): string | null {
 function resolveAppIcon(iconsDir: string): string {
   const candidates = app.isPackaged
     ? [
-        join(process.resourcesPath, 'app.asar.unpacked', 'build', 'icon.ico'),
-        join(process.resourcesPath, 'build', 'icon.ico'),
-        join(app.getAppPath(), 'build', 'icon.ico')
+        join(iconsDir, '..', 'icon.ico'),
+        join(process.resourcesPath, 'app.asar.unpacked', 'resources', 'icon.ico'),
+        join(process.resourcesPath, 'resources', 'icon.ico'),
+        join(app.getAppPath(), 'resources', 'icon.ico')
       ]
-    : [join(app.getAppPath(), 'build', 'icon.ico')]
+    : [join(app.getAppPath(), 'resources', 'icon.ico'), join(app.getAppPath(), 'build', 'icon.ico')]
   return candidates.find((p) => existsSync(p)) ?? join(iconsDir, 'mdx.ico')
 }
 
@@ -80,9 +81,10 @@ async function hasDefaultProgId(ext: string): Promise<boolean> {
   }
 }
 
-async function readRegDefault(key: string): Promise<string> {
+async function readRegValue(key: string, valueName: string | null): Promise<string> {
   try {
-    const { stdout } = await execFileAsync('reg.exe', ['query', key, '/ve'], {
+    const args = ['query', key, ...(valueName === null ? ['/ve'] : ['/v', valueName])]
+    const { stdout } = await execFileAsync('reg.exe', args, {
       windowsHide: true
     })
     const match = /REG_SZ\s+(.+)/i.exec(stdout)
@@ -106,11 +108,20 @@ export async function registerWindowsFileAssociations(): Promise<void> {
   const appKey = `HKCU\\Software\\Classes\\Applications\\${exeName}`
   const appIconPath = resolveAppIcon(iconsDir)
 
-  const sentinelIcon = await readRegDefault(`${appKey}\\DefaultIcon`)
-  const sentinelCmd = await readRegDefault(
-    'HKCU\\Software\\Classes\\NoteVault.env\\shell\\open\\command'
+  const muiCacheKey = 'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\MuiCache'
+  const sentinelIcon = await readRegValue(`${appKey}\\DefaultIcon`, null)
+  const sentinelAppIcon = await readRegValue(`${appKey}\\Application`, 'ApplicationIcon')
+  const sentinelMuiName = await readRegValue(muiCacheKey, `${process.execPath}.FriendlyAppName`)
+  const sentinelCmd = await readRegValue(
+    'HKCU\\Software\\Classes\\NoteVault.env\\shell\\open\\command',
+    null
   )
-  if (sentinelIcon === appIconPath && sentinelCmd === openCommand) {
+  if (
+    sentinelIcon === appIconPath &&
+    sentinelAppIcon === appIconPath &&
+    sentinelMuiName === 'NoteVault' &&
+    sentinelCmd === openCommand
+  ) {
     return
   }
 
@@ -121,9 +132,9 @@ export async function registerWindowsFileAssociations(): Promise<void> {
   await regAdd(`${appKey}\\shell\\open`, 'FriendlyAppName', 'NoteVault')
   await regAdd(`${appKey}\\shell\\open\\command`, null, openCommand)
 
-  const muiCacheKey = 'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\MuiCache'
   await regAdd(muiCacheKey, `${process.execPath}.FriendlyAppName`, 'NoteVault').catch(() => undefined)
   await regAdd(muiCacheKey, `${process.execPath}.ApplicationCompany`, 'NoteVault').catch(() => undefined)
+  await execFileAsync('ie4uinit.exe', ['-ClearIconCache'], { windowsHide: true }).catch(() => undefined)
   await execFileAsync('ie4uinit.exe', ['-show'], { windowsHide: true }).catch(() => undefined)
 
   const registeredProgIds = new Set<string>()

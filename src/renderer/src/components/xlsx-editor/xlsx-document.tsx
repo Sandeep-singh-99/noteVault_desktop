@@ -202,27 +202,57 @@ export function XlsxDocument({
 
   const selectionSummary = useMemo(() => {
     if (!activeSheet) return { count: 0, sum: 0, avg: 0, min: 0, max: 0 }
-    const nums: number[] = []
-    for (let r = bounds.minR; r <= bounds.maxR; r++) {
-      for (let c = bounds.minC; c <= bounds.maxC; c++) {
-        const val = evaluateCell(
-          cellRef(r, c),
-          activeSheet,
-          new Set(),
-          workbook.definedNames,
-          workbook.sheets
+    let count = 0
+    let sum = 0
+    let min = Infinity
+    let max = -Infinity
+    const recordVal = (val: string): void => {
+      if (val === '') return
+      const num = Number(val)
+      if (!Number.isFinite(num)) return
+      count++
+      sum += num
+      if (num < min) min = num
+      if (num > max) max = num
+    }
+    const cellCount = (bounds.maxR - bounds.minR + 1) * (bounds.maxC - bounds.minC + 1)
+    if (cellCount > 1000) {
+      for (const ref of Object.keys(activeSheet.cells)) {
+        const coord = parseCellRef(ref)
+        if (!coord) continue
+        if (
+          coord.row < bounds.minR ||
+          coord.row > bounds.maxR ||
+          coord.col < bounds.minC ||
+          coord.col > bounds.maxC
+        ) {
+          continue
+        }
+        recordVal(
+          evaluateCell(ref, activeSheet, new Set(), workbook.definedNames, workbook.sheets)
         )
-        const num = Number(val)
-        if (val !== '' && Number.isFinite(num)) nums.push(num)
+      }
+    } else {
+      for (let r = bounds.minR; r <= bounds.maxR; r++) {
+        for (let c = bounds.minC; c <= bounds.maxC; c++) {
+          recordVal(
+            evaluateCell(
+              cellRef(r, c),
+              activeSheet,
+              new Set(),
+              workbook.definedNames,
+              workbook.sheets
+            )
+          )
+        }
       }
     }
-    const sum = nums.reduce((a, b) => a + b, 0)
     return {
-      count: nums.length,
+      count,
       sum: Number(sum.toFixed(4)),
-      avg: nums.length ? Number((sum / nums.length).toFixed(4)) : 0,
-      min: nums.length ? Math.min(...nums) : 0,
-      max: nums.length ? Math.max(...nums) : 0
+      avg: count ? Number((sum / count).toFixed(4)) : 0,
+      min: count ? min : 0,
+      max: count ? max : 0
     }
   }, [activeSheet, bounds.minR, bounds.maxR, bounds.minC, bounds.maxC, workbook.definedNames, workbook.sheets])
 
@@ -230,8 +260,9 @@ export function XlsxDocument({
     if (readOnly) return
     const serialized = serializeWorkbook(next)
     if (serialized === value) return
+    const keepPast = value.length > 200_000 ? 14 : 39
     setHistory((prev) => ({
-      past: [...prev.past.slice(-39), value],
+      past: [...prev.past.slice(-keepPast), value],
       future: []
     }))
     onChange(serialized)

@@ -228,6 +228,45 @@ export async function findVaultNoteIdByDiskPath(diskPath: string): Promise<strin
   return null
 }
 
+interface CachedVaultMeta {
+  exportedFiles: string[]
+  exportedMeta: Map<string, ExportedFileMeta>
+  tags?: string[]
+  mtimeMs: number
+  size: number
+}
+
+const vaultMetaCache = new Map<string, CachedVaultMeta>()
+
+function buildExportedMetaMap(
+  notes: VaultNoteRecord[],
+  exportedMeta?: ExportedFileMeta[]
+): Map<string, ExportedFileMeta> {
+  const map = new Map<string, ExportedFileMeta>()
+  notes.forEach((note, index) => {
+    const meta = exportedMeta?.[index]
+    if (meta) map.set(note.id, meta)
+  })
+  return map
+}
+
+function cacheStoredVaultMeta(
+  vaultPath: string,
+  data: StoredVault,
+  mtimeMs = 0,
+  size = 0
+): CachedVaultMeta {
+  const entry: CachedVaultMeta = {
+    exportedFiles: data.exportedFiles ?? [],
+    exportedMeta: buildExportedMetaMap(data.notes, data.exportedMeta),
+    tags: data.tags,
+    mtimeMs,
+    size
+  }
+  vaultMetaCache.set(pathKey(resolve(vaultPath)), entry)
+  return entry
+}
+
 async function readStoredVault(vaultPath: string): Promise<StoredVault | null> {
   if (!(await stat(vaultPath)).isDirectory()) throw new Error('The vault folder is unavailable.')
   const indexPath = await vaultFilePath(vaultPath, join('.notevault', 'vault.json'), true)
@@ -243,6 +282,7 @@ async function readStoredVault(vaultPath: string): Promise<StoredVault | null> {
   ) {
     throw new Error('The vault index is invalid and has been preserved.')
   }
+  cacheStoredVaultMeta(vaultPath, data)
   return data
 }
 
@@ -1018,16 +1058,20 @@ async function saveVaultToPath(
   ) {
     throw new Error('The vault contents are invalid.')
   }
-  const existing = await readStoredVault(vaultPath)
-  const previousFiles = await Promise.all(
-    (existing?.exportedFiles ?? []).map((file) => vaultFilePath(vaultPath, file))
-  )
-  const previousMeta = new Map<string, ExportedFileMeta>()
-  existing?.notes.forEach((note, index) => {
-    const meta = existing.exportedMeta?.[index]
-    if (meta) previousMeta.set(note.id, meta)
-  })
   const indexPath = await vaultFilePath(vaultPath, join('.notevault', 'vault.json'), true)
+  const cacheKey = pathKey(resolve(vaultPath))
+  const indexStat = await stat(indexPath).catch(() => null)
+  let cached = vaultMetaCache.get(cacheKey)
+  if (!cached || !indexStat || cached.mtimeMs !== indexStat.mtimeMs || cached.size !== indexStat.size) {
+    const existing = await readStoredVault(vaultPath)
+    cached = existing
+      ? cacheStoredVaultMeta(vaultPath, existing, indexStat?.mtimeMs ?? 0, indexStat?.size ?? 0)
+      : { exportedFiles: [], exportedMeta: new Map<string, ExportedFileMeta>(), mtimeMs: 0, size: 0 }
+  }
+  const previousFiles = await Promise.all(
+    cached.exportedFiles.map((file) => vaultFilePath(vaultPath, file))
+  )
+  const previousMeta = cached.exportedMeta
   const createdFiles: string[] = []
   const createdFolders: string[] = []
   try {
@@ -1064,7 +1108,7 @@ async function saveVaultToPath(
       vaultName,
       notes,
       folders,
-      tags: tags ?? existing?.tags,
+      tags: tags ?? cached.tags,
       exportedFiles,
       exportedMeta,
       updatedAt: Date.now()
@@ -1072,11 +1116,14 @@ async function saveVaultToPath(
     await replaceFile(indexPath, (temporary) =>
       writeFile(temporary, JSON.stringify(payload), 'utf-8')
     )
+    const nextStat = await stat(indexPath).catch(() => null)
+    cacheStoredVaultMeta(vaultPath, payload, nextStat?.mtimeMs ?? 0, nextStat?.size ?? 0)
     const nextFiles = new Set(exportedFiles.map((file) => pathKey(resolve(vaultPath, file))))
     for (const file of previousFiles) {
       if (!nextFiles.has(pathKey(file))) await rm(file, { force: true }).catch(() => undefined)
     }
   } catch (error) {
+    vaultMetaCache.delete(cacheKey)
     for (const file of createdFiles) await rm(file, { force: true }).catch(() => undefined)
     for (const directory of createdFolders.sort((a, b) => b.length - a.length)) {
       await rmdir(directory).catch(() => undefined)

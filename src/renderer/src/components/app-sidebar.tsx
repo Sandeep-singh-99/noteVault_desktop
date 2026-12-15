@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type JSX, type ReactNode } from 'react'
+import { memo, useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
 import {
   ChevronRight,
   ChevronsDownUp,
@@ -107,7 +107,7 @@ interface AppSidebarProps {
   onSettings: () => void
 }
 
-export function AppSidebar({
+export const AppSidebar = memo(function AppSidebar({
   view,
   notes,
   selectedNoteId,
@@ -139,6 +139,42 @@ export function AppSidebar({
   >(null)
   const [dropTarget, setDropTarget] = useState<Folder['id'] | 'root' | null>(null)
   const hasExpandedFolders = Object.values(expandedFolders).some(Boolean)
+
+  const { notesByFolder, rootFiles, tagCounts, viewCounts, trashedFolderCount } = useMemo(() => {
+    const byFolder = new Map<string, Note[]>()
+    const roots: Note[] = []
+    const tCounts = new Map<string, number>()
+    const vCounts: Record<string, number> = { all: 0, favorites: 0, trash: 0 }
+    for (const note of notes) {
+      if (note.trashed) {
+        vCounts.trash++
+        continue
+      }
+      vCounts.all++
+      if (note.favorite) vCounts.favorites++
+      if (note.folder) {
+        const list = byFolder.get(note.folder)
+        if (list) list.push(note)
+        else byFolder.set(note.folder, [note])
+      } else if (note.fileName) {
+        roots.push(note)
+      }
+      for (const t of note.tags) {
+        tCounts.set(t, (tCounts.get(t) ?? 0) + 1)
+      }
+    }
+    let trashedFolders = 0
+    for (const folder of folders) {
+      if (folder.trashed) trashedFolders++
+    }
+    return {
+      notesByFolder: byFolder,
+      rootFiles: roots,
+      tagCounts: tCounts,
+      viewCounts: vCounts,
+      trashedFolderCount: trashedFolders
+    }
+  }, [notes, folders])
 
   function renderFileIcon(fileName?: string): JSX.Element {
     return renderFileTypeIcon(fileName ?? '', 15, {
@@ -178,9 +214,10 @@ export function AppSidebar({
         {showCount && (
           <SidebarMenuBadge>
             {id === 'trash'
-              ? notes.filter((note) => inView(note, id)).length +
-                folders.filter((folder) => folder.trashed).length
-              : notes.filter((note) => inView(note, id)).length}
+              ? viewCounts.trash + trashedFolderCount
+              : id in viewCounts
+                ? viewCounts[id]
+                : notes.filter((note) => inView(note, id)).length}
           </SidebarMenuBadge>
         )}
         {actions}
@@ -323,7 +360,7 @@ export function AppSidebar({
       .filter((folder) => !folder.trashed && folder.parentId === parentId)
       .map((folder) => {
         const subfolders = renderFolders(folder.id, depth + 1)
-        const folderNotes = notes.filter((note) => note.folder === folder.id && !note.trashed)
+        const folderNotes = notesByFolder.get(folder.id) ?? []
         const hasChildren = subfolders.length > 0 || folderNotes.length > 0
         const isExpanded = !!expandedFolders[folder.id]
         const isFolderActive = view === folder.id && !selectedNoteId
@@ -581,9 +618,7 @@ export function AppSidebar({
               }}
             >
               {renderFolders()}
-              {notes
-                .filter((note) => note.folder === null && !note.trashed && !!note.fileName)
-                .map((note) => renderFileNode(note, 0, 'all'))}
+              {rootFiles.map((note) => renderFileNode(note, 0, 'all'))}
             </ul>
           </SidebarGroup>
           <SidebarGroup className="vault-folders-group">
@@ -618,9 +653,7 @@ export function AppSidebar({
                     <Tags />
                     <span>{tag}</span>
                   </SidebarMenuButton>
-                  <SidebarMenuBadge>
-                    {notes.filter((n) => !n.trashed && n.tags.includes(tag)).length}
-                  </SidebarMenuBadge>
+                  <SidebarMenuBadge>{tagCounts.get(tag) ?? 0}</SidebarMenuBadge>
                   <button
                     type="button"
                     aria-label={`Delete tag ${tag}`}
@@ -807,4 +840,4 @@ export function AppSidebar({
       </div>
     </Sidebar>
   )
-}
+})

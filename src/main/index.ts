@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow, ipcMain, screen, protocol } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import winIcon from '../../resources/icon.ico?asset'
 import { mediaResponse } from './pptx-media'
 import { registerVaultIpc, waitForVaultWrites, getVaultConfig } from './vault-storage'
 import {
@@ -53,7 +54,7 @@ function createWindow(): void {
     frame: false,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     autoHideMenuBar: true,
-    icon,
+    icon: process.platform === 'win32' ? winIcon : icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false

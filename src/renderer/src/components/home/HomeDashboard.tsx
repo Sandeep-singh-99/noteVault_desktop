@@ -1,4 +1,4 @@
-import { useMemo, useState, type JSX, type Ref } from 'react'
+import { memo, useDeferredValue, useMemo, useState, type JSX, type Ref } from 'react'
 import {
   ArrowDownWideNarrow,
   Check,
@@ -74,7 +74,7 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 })
 
 function formatBytes(text: string): string {
-  const bytes = new Blob([text]).size
+  const bytes = text.length
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -198,7 +198,7 @@ const CATEGORY_TABS: Array<{ id: HomeCategoryFilter; label: string }> = [
   { id: 'data', label: 'Data & SQL' }
 ]
 
-export function HomeDashboard({
+export const HomeDashboard = memo(function HomeDashboard({
   vaultName,
   files,
   folders,
@@ -218,6 +218,8 @@ export function HomeDashboard({
 }: HomeDashboardProps): JSX.Element {
   const [category, setCategory] = useState<HomeCategoryFilter>('all')
   const [layout, setLayout] = useState<'list' | 'grid'>('list')
+  const [showAllFiles, setShowAllFiles] = useState(false)
+  const deferredSearch = useDeferredValue(searchTerm)
 
   const folderById = useMemo(
     () => new Map<string, FolderOption>(folders.map((f) => [f.id, f])),
@@ -225,15 +227,16 @@ export function HomeDashboard({
   )
 
   const filteredFiles = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase()
+    const term = deferredSearch.trim().toLowerCase()
     return files
       .filter((note) => {
         if (!matchesHomeCategory(note, category)) return false
         if (!term) return true
         const folderTitle = note.folder ? (folderById.get(note.folder)?.title ?? '') : ''
-        return `${note.fileName ?? note.title} ${note.body} ${note.tags.join(' ')} ${folderTitle}`
+        const metaMatch = `${note.fileName ?? note.title} ${note.tags.join(' ')} ${folderTitle}`
           .toLowerCase()
           .includes(term)
+        return metaMatch || note.body.toLowerCase().includes(term)
       })
       .sort((a, b) => {
         if (sort === 'title') {
@@ -244,7 +247,12 @@ export function HomeDashboard({
         }
         return b.updatedAt - a.updatedAt
       })
-  }, [files, category, searchTerm, sort, folderById])
+  }, [files, category, deferredSearch, sort, folderById])
+
+  const visibleFiles = useMemo(
+    () => (showAllFiles || filteredFiles.length <= 120 ? filteredFiles : filteredFiles.slice(0, 120)),
+    [filteredFiles, showAllFiles]
+  )
 
   const sortLabel = sort === 'title' ? 'Name' : sort === 'type' ? 'Type' : 'Modified'
 
@@ -411,7 +419,7 @@ export function HomeDashboard({
                 </tr>
               </thead>
               <tbody>
-                {filteredFiles.map((file) => {
+                {visibleFiles.map((file) => {
                   const ext = getFileExtension(file.fileName)
                   const folder = file.folder ? folderById.get(file.folder) : undefined
                   const displayName = file.fileName ?? (file.title.trim() || 'Untitled note')
@@ -518,7 +526,7 @@ export function HomeDashboard({
           </div>
         ) : (
           <div className="vault-files-grid">
-            {filteredFiles.map((file) => {
+            {visibleFiles.map((file) => {
               const ext = getFileExtension(file.fileName)
               const folder = file.folder ? folderById.get(file.folder) : undefined
               const displayName = file.fileName ?? (file.title.trim() || 'Untitled note')
@@ -564,7 +572,14 @@ export function HomeDashboard({
             })}
           </div>
         )}
+        {!showAllFiles && filteredFiles.length > 120 && (
+          <div className="flex justify-center py-3">
+            <Button size="sm" variant="outline" onClick={() => setShowAllFiles(true)}>
+              Show all {filteredFiles.length} items
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   )
-}
+})

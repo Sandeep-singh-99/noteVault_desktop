@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type JSX, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react'
 import { toast } from 'sonner'
 import type { ExternalFilePayload } from '../../../../preload/index.d'
 import {
@@ -43,12 +43,12 @@ import {
   resolveTheme,
   type ThemeMode
 } from '@/lib/theme'
-import type { CodeDataKind } from '@/components/code-data-editor/code-data-document'
-import { createDefaultPptxDeck, serializePptxDeck } from '@/components/pptx-editor/pptx-deck'
+import {
+  createDefaultCodeDataBody,
+  type CodeDataKind
+} from '@/components/code-data-editor/code-data-defaults'
 import { SettingsDialog, type SettingsTab } from '@/components/settings-dialog'
 import { TrashView } from '@/components/trash-view'
-import { createDefaultWorkbook, serializeWorkbook } from '@/components/xlsx-editor/xlsx-workbook'
-import { createDefaultCodeDataBody } from '@/components/code-data-editor/code-data-document'
 
 const CodeDataDocument = lazy(() =>
   import('@/components/code-data-editor/code-data-document').then((m) => ({
@@ -695,7 +695,11 @@ export default function Dashboard(): JSX.Element {
     openNoteInTab(note)
   }
 
-  function createFile(value: string, folder?: NoteFolder, defaultExt: NoteFileExt = '.mdx'): void {
+  async function createFile(
+    value: string,
+    folder?: NoteFolder,
+    defaultExt: NoteFileExt = '.mdx'
+  ): Promise<void> {
     const fileName = mdxFileName(value, defaultExt)
     if (!fileName) {
       setFolderError('Enter a file name without path separators or reserved filename characters.')
@@ -732,40 +736,45 @@ export default function Dashboard(): JSX.Element {
           : lowerNew.endsWith('.env')
             ? 'env'
             : null
+    const body = isPresentation
+      ? await import('@/components/pptx-editor/pptx-deck').then((m) =>
+          m.serializePptxDeck(m.createDefaultPptxDeck(fileName))
+        )
+      : isSpreadsheet
+        ? await import('@/components/xlsx-editor/xlsx-workbook').then((m) =>
+            m.serializeWorkbook(m.createDefaultWorkbook())
+          )
+        : isWordDoc
+          ? JSON.stringify({
+              version: 1,
+              html: `<h1>${fileName.replace(/\.docx$/i, '') || 'Document'}</h1><p>Start writing your Word document here.</p>`,
+              pageSetup: { orientation: 'portrait', paperSize: 'A4', showPageNumbers: true }
+            })
+          : isDrawing
+            ? JSON.stringify({
+                type: 'excalidraw',
+                version: 2,
+                source: 'notevault',
+                elements: [],
+                appState: { viewBackgroundColor: '#ffffff' }
+              })
+            : isCsvFile
+              ? 'Name,Role,Status\nAlice,Engineer,Active\nBob,Designer,Active\n'
+              : newCodeKind
+                ? createDefaultCodeDataBody(newCodeKind, fileName)
+                : ''
     const now = currentTimestamp()
     const note: Note = {
       id: crypto.randomUUID(),
       title: fileName,
       fileName,
-      body: isPresentation
-        ? serializePptxDeck(createDefaultPptxDeck(fileName))
-        : isSpreadsheet
-          ? serializeWorkbook(createDefaultWorkbook())
-          : isWordDoc
-            ? JSON.stringify({
-                version: 1,
-                html: `<h1>${fileName.replace(/\.docx$/i, '') || 'Document'}</h1><p>Start writing your Word document here.</p>`,
-                pageSetup: { orientation: 'portrait', paperSize: 'A4', showPageNumbers: true }
-              })
-            : isDrawing
-              ? JSON.stringify({
-                  type: 'excalidraw',
-                  version: 2,
-                  source: 'notevault',
-                  elements: [],
-                  appState: { viewBackgroundColor: '#ffffff' }
-                })
-              : isCsvFile
-                ? 'Name,Role,Status\nAlice,Engineer,Active\nBob,Designer,Active\n'
-                : newCodeKind
-                  ? createDefaultCodeDataBody(newCodeKind, fileName)
-                  : '',
+      body,
       folder: targetFolderId,
       tags: [],
       createdAt: now,
       updatedAt: now
     }
-    saveNotes([note, ...notes])
+    saveNotes([note, ...latestVaultRef.current.notes])
     openFolderNote(note)
     setFolderDialog(null)
   }
@@ -1397,6 +1406,7 @@ export default function Dashboard(): JSX.Element {
     />
   )
 
+  const homeFiles = useMemo(() => notes.filter((note) => inView(note, 'all')), [notes])
   const openTabs = openTabIds
     .map((id) => notes.find((n) => n.id === id && !n.trashed))
     .filter((n): n is Note => !!n)
@@ -1620,7 +1630,7 @@ export default function Dashboard(): JSX.Element {
         ) : showingHome ? (
           <HomeDashboard
             vaultName={vaultName}
-            files={notes.filter((note) => inView(note, 'all'))}
+            files={homeFiles}
             folders={folderOptions}
             searchTerm={query}
             sort={sort}

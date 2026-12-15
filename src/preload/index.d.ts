@@ -150,6 +150,9 @@ export interface NoteVaultAPI {
       defaultName?: string
       sourcePath?: string
     }) => Promise<{ canceled?: boolean; ok?: boolean; filePath?: string; error?: string }>
+    exportPdf: (payload: {
+      defaultName?: string
+    }) => Promise<{ canceled?: boolean; ok?: boolean; filePath?: string; error?: string }>
   }
   externalFile?: {
     consumePending: () => Promise<ExternalFilePayload | null>

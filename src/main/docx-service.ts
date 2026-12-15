@@ -230,7 +230,7 @@ function htmlToDocx(
         ...style,
         bold: ['strong', 'b'].includes(tag) ? true : style.bold,
         italics: ['em', 'i'].includes(tag) ? true : style.italics,
-        underline: tag === 'u' ? { type: UnderlineType.SINGLE } : style.underline,
+        underline: tag === 'u' || tag === 'ins' ? { type: UnderlineType.SINGLE } : style.underline,
         strike: ['s', 'strike', 'del'].includes(tag) ? true : style.strike,
         subScript: tag === 'sub' ? true : style.subScript,
         superScript: tag === 'sup' ? true : style.superScript,
@@ -238,7 +238,14 @@ function htmlToDocx(
           tag === 'code'
             ? 'Consolas'
             : (css(element, 'font-family')?.split(',')[0].replace(/['"]/g, '') ?? style.font),
-        color: color && /^#[0-9a-f]{6}$/i.test(color) ? color.slice(1) : style.color,
+        color:
+          tag === 'ins' && element.getAttribute('data-track-change') === 'true'
+            ? '047857'
+            : tag === 'del' && element.getAttribute('data-track-change') === 'true'
+              ? 'BE123C'
+              : color && /^#[0-9a-f]{6}$/i.test(color)
+                ? color.slice(1)
+                : style.color,
         size:
           fontSize && /^\d+(?:\.\d+)?pt$/.test(fontSize)
             ? Math.round(parseFloat(fontSize) * 2)
@@ -320,10 +327,13 @@ function htmlToDocx(
         const span = (name: string, limit: number): number =>
           Math.min(limit, Math.max(1, Math.floor(positiveNumber(cell.getAttribute(name)) ?? 1)))
         const children = blocks(Array.from(cell.childNodes), depth)
+        const bg = css(cell, 'background-color')
+        const fill = bg && /^#[0-9a-f]{6}$/i.test(bg) ? bg.slice(1) : undefined
         return [
           new TableCell({
             columnSpan: span('colspan', 63),
             rowSpan: span('rowspan', rowNodes.length - index),
+            ...(fill ? { shading: { fill } } : {}),
             children: children.length ? children : [new Paragraph('')]
           })
         ]
@@ -363,15 +373,37 @@ function htmlToDocx(
         if (wordTable) result.push(wordTable)
       } else if (tag === 'p' || /^h[1-6]$/.test(tag) || tag === 'img') {
         flush()
+        const lh = parseFloat(css(element, 'line-height') ?? '')
+        const mb = parseFloat(css(element, 'margin-bottom') ?? '')
+        const spacing =
+          Number.isFinite(lh) || Number.isFinite(mb)
+            ? {
+                ...(Number.isFinite(lh) ? { line: Math.round(lh * 240) } : {}),
+                ...(Number.isFinite(mb) ? { after: Math.round(mb * 15) } : {})
+              }
+            : undefined
         result.push(
           new Paragraph({
             ...inherited,
+            ...(spacing ? { spacing } : {}),
             heading:
               element.getAttribute('data-docx-style') === 'title'
                 ? HeadingLevel.TITLE
                 : headingLevels[Number(tag[1]) - 1],
             alignment: alignment(css(element, 'text-align') ?? element.getAttribute('data-align')),
             children: inline(node)
+          })
+        )
+      } else if (tag === 'div' && element.getAttribute('data-docx-page-break') === 'true') {
+        flush()
+        result.push(new Paragraph({ pageBreakBefore: true }))
+      } else if (tag === 'div' && element.getAttribute('data-docx-callout')) {
+        flush()
+        result.push(
+          ...blocks(Array.from(node.childNodes), depth, {
+            ...inherited,
+            indent: { left: 360 },
+            border: { left: { style: BorderStyle.SINGLE, size: 18, color: '6366F1' } }
           })
         )
       } else if (tag === 'blockquote' || tag === 'div' || tag === 'section') {

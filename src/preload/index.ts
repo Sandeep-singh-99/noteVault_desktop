@@ -68,7 +68,9 @@ const api = {
   docx: {
     importFile: () => ipcRenderer.invoke('docx:import-file'),
     exportFile: (payload: { rawBody: string; defaultName?: string; sourcePath?: string }) =>
-      ipcRenderer.invoke('docx:export-file', payload)
+      ipcRenderer.invoke('docx:export-file', payload),
+    exportPdf: (payload: { defaultName?: string }) =>
+      ipcRenderer.invoke('docx:export-pdf', payload)
   },
   externalFile: {
     consumePending: () => ipcRenderer.invoke('external-file:consume-pending'),

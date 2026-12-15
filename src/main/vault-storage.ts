@@ -1493,4 +1493,29 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
       }
     }
   )
+
+  ipcMain.handle(
+    'docx:export-pdf',
+    async (_event, payload: { defaultName?: string }) => {
+      const win = getMainWindow()
+      if (!win || win.isDestroyed()) return { canceled: false, ok: false, error: 'No active window' }
+      const res = await dialog.showSaveDialog(win, {
+        title: 'Export PDF (.pdf)',
+        defaultPath: (payload.defaultName || 'document').replace(/\.docx$/i, '') + '.pdf',
+        filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+      })
+      if (res.canceled || !res.filePath) return { canceled: true }
+      try {
+        const pdfBuffer = await win.webContents.printToPDF({ printBackground: true })
+        await replaceFile(res.filePath, (temporary) => writeFile(temporary, pdfBuffer))
+        return { canceled: false, ok: true, filePath: res.filePath }
+      } catch (error) {
+        return {
+          canceled: false,
+          ok: false,
+          error: error instanceof Error ? error.message : 'Failed to export PDF'
+        }
+      }
+    }
+  )
 }

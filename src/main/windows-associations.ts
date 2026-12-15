@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
@@ -29,7 +29,9 @@ const ASSOCIATIONS: FileAssociationSpec[] = [
   { ext: 'json', progId: 'NoteVault.json', label: 'NoteVault JSON', iconFile: 'json.ico' },
   { ext: 'yaml', progId: 'NoteVault.yaml', label: 'NoteVault YAML', iconFile: 'yaml.ico' },
   { ext: 'yml', progId: 'NoteVault.yaml', label: 'NoteVault YAML', iconFile: 'yaml.ico' },
-  { ext: 'sql', progId: 'NoteVault.sql', label: 'NoteVault SQL Query', iconFile: 'sql.ico' }
+  { ext: 'sql', progId: 'NoteVault.sql', label: 'NoteVault SQL Query', iconFile: 'sql.ico' },
+  { ext: 'pdf', progId: 'NoteVault.pdf', label: 'NoteVault PDF Document', iconFile: 'docx.ico' },
+  { ext: 'env', progId: 'NoteVault.env', label: 'NoteVault Env Config', iconFile: 'yaml.ico' }
 ]
 
 function resolveIconsDir(): string | null {
@@ -42,6 +44,17 @@ function resolveIconsDir(): string | null {
     : [join(app.getAppPath(), 'resources', 'icons'), join(app.getAppPath(), 'build', 'icons')]
 
   return candidates.find((dir) => existsSync(join(dir, 'mdx.ico'))) ?? null
+}
+
+function resolveAppIcon(iconsDir: string): string {
+  const candidates = app.isPackaged
+    ? [
+        join(process.resourcesPath, 'app.asar.unpacked', 'build', 'icon.ico'),
+        join(process.resourcesPath, 'build', 'icon.ico'),
+        join(app.getAppPath(), 'build', 'icon.ico')
+      ]
+    : [join(app.getAppPath(), 'build', 'icon.ico')]
+  return candidates.find((p) => existsSync(p)) ?? join(iconsDir, 'mdx.ico')
 }
 
 async function regAdd(key: string, valueName: string | null, data: string): Promise<void> {
@@ -90,13 +103,29 @@ export async function registerWindowsFileAssociations(): Promise<void> {
     ? `"${process.execPath}" "%1"`
     : `"${process.execPath}" "${app.getAppPath()}" "%1"`
 
-  const sentinelIcon = await readRegDefault('HKCU\\Software\\Classes\\NoteVault.mdx\\DefaultIcon')
+  const exeName = basename(process.execPath)
+  const appKey = `HKCU\\Software\\Classes\\Applications\\${exeName}`
+  const appIconPath = resolveAppIcon(iconsDir)
+
+  const sentinelIcon = await readRegDefault(`${appKey}\\DefaultIcon`)
   const sentinelCmd = await readRegDefault(
-    'HKCU\\Software\\Classes\\NoteVault.mdx\\shell\\open\\command'
+    'HKCU\\Software\\Classes\\NoteVault.pdf\\shell\\open\\command'
   )
-  if (sentinelIcon === join(iconsDir, 'mdx.ico') && sentinelCmd === openCommand) {
+  if (sentinelIcon === appIconPath && sentinelCmd === openCommand) {
     return
   }
+
+  await regAdd(appKey, 'FriendlyAppName', 'NoteVault')
+  await regAdd(`${appKey}\\DefaultIcon`, null, appIconPath)
+  await regAdd(`${appKey}\\Application`, 'ApplicationName', 'NoteVault')
+  await regAdd(`${appKey}\\Application`, 'ApplicationIcon', appIconPath)
+  await regAdd(`${appKey}\\shell\\open`, 'FriendlyAppName', 'NoteVault')
+  await regAdd(`${appKey}\\shell\\open\\command`, null, openCommand)
+
+  const muiCacheKey = 'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\MuiCache'
+  await regAdd(muiCacheKey, `${process.execPath}.FriendlyAppName`, 'NoteVault').catch(() => undefined)
+  await regAdd(muiCacheKey, `${process.execPath}.ApplicationCompany`, 'NoteVault').catch(() => undefined)
+  await execFileAsync('ie4uinit.exe', ['-show'], { windowsHide: true }).catch(() => undefined)
 
   const registeredProgIds = new Set<string>()
   for (const spec of ASSOCIATIONS) {
@@ -108,11 +137,13 @@ export async function registerWindowsFileAssociations(): Promise<void> {
       const progKey = `HKCU\\Software\\Classes\\${spec.progId}`
       await regAdd(progKey, null, spec.label)
       await regAdd(`${progKey}\\DefaultIcon`, null, iconPath)
+      await regAdd(`${progKey}\\shell\\open`, 'FriendlyAppName', 'NoteVault')
       await regAdd(`${progKey}\\shell\\open\\command`, null, openCommand)
     }
 
     const extKey = `HKCU\\Software\\Classes\\.${spec.ext}`
     await regAdd(`${extKey}\\OpenWithProgids`, spec.progId, '')
+    await regAdd(`${appKey}\\SupportedTypes`, `.${spec.ext}`, '')
     if (!(await hasDefaultProgId(spec.ext))) {
       await regAdd(extKey, null, spec.progId)
     }

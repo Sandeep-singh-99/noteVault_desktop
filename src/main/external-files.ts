@@ -26,7 +26,9 @@ export const SUPPORTED_EXTERNAL_EXTS = new Set([
   '.json',
   '.yaml',
   '.yml',
-  '.sql'
+  '.sql',
+  '.pdf',
+  '.env'
 ])
 
 export interface ExternalFilePayload {
@@ -97,6 +99,13 @@ export async function readExternalFilePayload(filePath: string): Promise<Externa
       body = await importXlsxFromBuffer(await readFile(approvedPath))
     } else if (ext === '.csv') {
       body = await importCsvToWorkbookJson(approvedPath)
+    } else if (ext === '.pdf') {
+      const buf = await readFile(approvedPath)
+      body = JSON.stringify({
+        version: 1,
+        base64: `data:application/pdf;base64,${buf.toString('base64')}`,
+        notes: ''
+      })
     } else {
       body = await readFile(approvedPath, 'utf-8')
     }
@@ -214,7 +223,9 @@ export function registerExternalFileIpc(
             'json',
             'yaml',
             'yml',
-            'sql'
+            'sql',
+            'pdf',
+            'env'
           ]
         },
         { name: 'Markdown', extensions: ['md', 'mdx'] },
@@ -222,7 +233,8 @@ export function registerExternalFileIpc(
         { name: 'Spreadsheet', extensions: ['xlsx', 'csv'] },
         { name: 'Presentation', extensions: ['pptx'] },
         { name: 'Whiteboard', extensions: ['excalidraw'] },
-        { name: 'Data & Config', extensions: ['json', 'yaml', 'yml', 'sql'] }
+        { name: 'PDF Document', extensions: ['pdf'] },
+        { name: 'Data & Config', extensions: ['json', 'yaml', 'yml', 'sql', 'env'] }
       ]
     }
     const result =

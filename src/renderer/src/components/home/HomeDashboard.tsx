@@ -9,6 +9,7 @@ import {
   FileText,
   FolderOpen,
   FolderPlus,
+  KeyRound,
   LayoutGrid,
   List,
   NotebookPen,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react'
 import {
   getFileExtension,
+  PdfFileIcon,
   renderFileTypeIcon,
   type FileSortMode,
   type FolderOption
@@ -92,7 +94,9 @@ function matchesHomeCategory(note: Note, cat: HomeCategoryFilter): boolean {
     lower.endsWith('.json') ||
     lower.endsWith('.yaml') ||
     lower.endsWith('.yml') ||
-    lower.endsWith('.sql')
+    lower.endsWith('.sql') ||
+    lower.endsWith('.env') ||
+    lower.endsWith('.pdf')
   )
 }
 
@@ -100,7 +104,7 @@ const QUICK_ACTIONS: Array<{
   id: string
   label: string
   sub: string
-  icon: typeof FileText
+  icon: typeof FileText | typeof PdfFileIcon
   accent: string
   ext?: NoteFileExt
   kind: 'note' | 'file' | 'folder' | 'open'
@@ -156,6 +160,24 @@ const QUICK_ACTIONS: Array<{
     icon: PenTool,
     accent: '#4338ca',
     ext: '.excalidraw',
+    kind: 'file'
+  },
+  {
+    id: 'pdf',
+    label: 'PDF',
+    sub: '.pdf viewer',
+    icon: PdfFileIcon,
+    accent: '#dc2626',
+    ext: '.pdf',
+    kind: 'file'
+  },
+  {
+    id: 'env',
+    label: 'Env Config',
+    sub: '.env secrets',
+    icon: KeyRound,
+    accent: '#334155',
+    ext: '.env',
     kind: 'file'
   },
   {

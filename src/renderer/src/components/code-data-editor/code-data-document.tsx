@@ -17,21 +17,27 @@ import {
   Download,
   Expand,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileJson,
+  KeyRound,
   ListTree,
   Minimize2,
   Play,
+  Plus,
   Shrink,
   Sparkles,
   Table2,
+  Trash2,
   Upload,
   X
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { HintTooltip } from '@/components/ui/tooltip'
+import { envToJson, maskEnvValues, parseEnv, serializeEnvEntries, sortEnvEntries } from './env-helpers'
 
-export type CodeDataKind = 'json' | 'yaml' | 'sql'
+export type CodeDataKind = 'json' | 'yaml' | 'sql' | 'env'
 
 interface CodeDataDocumentProps {
   appTheme: 'light' | 'dark'
@@ -61,6 +67,9 @@ export function createDefaultCodeDataBody(kind: CodeDataKind, fileName: string):
   }
   if (kind === 'yaml') {
     return `name: ${fileName.replace(/\.(yaml|yml)$/i, '')}\nversion: 1.0.0\nservices:\n  api:\n    port: 8080\n    enabled: true\n  worker:\n    concurrency: 4\n`
+  }
+  if (kind === 'env') {
+    return `# ${fileName}\nPORT=3000\nNODE_ENV=development\nAPI_KEY=change-me\n`
   }
   return `-- ${fileName}\nCREATE TABLE IF NOT EXISTS tasks (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL,\n  status TEXT NOT NULL,\n  points INTEGER DEFAULT 0\n);\n\nINSERT INTO tasks (title, status, points) VALUES\n  ('Design schema', 'done', 5),\n  ('Build SQL runner', 'active', 8),\n  ('Write tests', 'pending', 3);\n\nSELECT id, title, status, points\nFROM tasks\nORDER BY points DESC;\n`
 }
@@ -123,6 +132,7 @@ export function CodeDataDocument({
 }: CodeDataDocumentProps): JSX.Element {
   const [viewMode, setViewMode] = useState<'code' | 'tree' | 'table' | 'outline'>('code')
   const [copied, setCopied] = useState(false)
+  const [maskSecrets, setMaskSecrets] = useState(true)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [runningSql, setRunningSql] = useState(false)
   const [sqlOutput, setSqlOutput] = useState<{
@@ -202,6 +212,15 @@ export function CodeDataDocument({
       if (kind === 'yaml') {
         return { valid: true, data: loadYaml(trimmed) }
       }
+      if (kind === 'env') {
+        const res = parseEnv(trimmed)
+        if (!res.valid) return { valid: false, error: res.error }
+        const entries: Record<string, string> = {}
+        for (const e of res.entries) {
+          entries[e.key] = maskSecrets ? '••••••••' : e.value
+        }
+        return { valid: true, data: entries }
+      }
       return { valid: true, data: trimmed }
     } catch (err) {
       return {
@@ -209,7 +228,11 @@ export function CodeDataDocument({
         error: err instanceof Error ? err.message : 'Syntax error'
       }
     }
-  }, [value, kind])
+  }, [value, kind, maskSecrets])
+
+  const parsedEnv = useMemo(() => (kind === 'env' ? parseEnv(value) : null), [kind, value])
+  const [newEnvKey, setNewEnvKey] = useState('')
+  const [newEnvVal, setNewEnvVal] = useState('')
 
   const sqlStatements = useMemo(() => {
     if (kind !== 'sql') return []
@@ -262,6 +285,14 @@ export function CodeDataDocument({
         const obj = loadYaml(value)
         onChange(dumpYaml(obj, { indent: 2, lineWidth: 100 }))
         toast.success('Formatted YAML')
+      } else if (kind === 'env') {
+        const cleaned = value
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l, i, arr) => l || (i > 0 && arr[i - 1]))
+          .join('\n')
+        onChange(cleaned ? `${cleaned}\n` : '')
+        toast.success('Cleaned .env')
       } else {
         onChange(formatSqlBasic(value))
         toast.success('Formatted SQL')
@@ -357,7 +388,7 @@ export function CodeDataDocument({
     URL.revokeObjectURL(url)
   }
 
-  const Icon = kind === 'sql' ? Database : FileJson
+  const Icon = kind === 'env' ? KeyRound : kind === 'sql' ? Database : FileJson
 
   return (
     <article
@@ -437,7 +468,7 @@ export function CodeDataDocument({
               <ListTree size={13} /> Tree
             </Button>
           )}
-          {kind === 'json' && (
+          {(kind === 'json' || kind === 'env') && (
             <Button
               type="button"
               variant={viewMode === 'table' ? 'secondary' : 'ghost'}
@@ -511,6 +542,63 @@ export function CodeDataDocument({
                 </Button>
               </>
             )}
+            {kind === 'env' && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 cursor-pointer gap-1 px-2 text-xs"
+                  onClick={() => setMaskSecrets((v) => !v)}
+                >
+                  {maskSecrets ? <Eye size={13} /> : <EyeOff size={13} />}
+                  {maskSecrets ? 'Reveal' : 'Mask'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 cursor-pointer gap-1 px-2 text-xs"
+                  onClick={() => {
+                    onChange(sortEnvEntries(value))
+                    toast.success('Sorted .env keys')
+                  }}
+                >
+                  <ArrowDownAZ size={13} /> Sort Keys
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 cursor-pointer gap-1 px-2 text-xs"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(envToJson(value))
+                    toast.success('Copied .env as JSON')
+                  }}
+                >
+                  <Copy size={13} /> JSON
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 cursor-pointer gap-1 px-2 text-xs"
+                  onClick={() => {
+                    const example = value
+                      .split(/\r?\n/)
+                      .map((l) => {
+                        const eq = l.indexOf('=')
+                        return eq > 0 && !l.trim().startsWith('#') ? `${l.slice(0, eq + 1)}` : l
+                      })
+                      .join('\n')
+                    void navigator.clipboard.writeText(example)
+                    toast.success('Copied .env.example')
+                  }}
+                >
+                  <Copy size={13} /> .env.example
+                </Button>
+              </>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -568,6 +656,11 @@ export function CodeDataDocument({
           {parsedState.error}
         </div>
       )}
+      {parsedEnv?.valid && parsedEnv.duplicates.length > 0 && (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+          Duplicate key(s): {parsedEnv.duplicates.join(', ')}
+        </div>
+      )}
 
       <div
         className="vault-code-data-body"
@@ -581,11 +674,14 @@ export function CodeDataDocument({
         {viewMode === 'code' && (
           <CodeMirror
             theme={appTheme}
-            value={value}
+            value={kind === 'env' && maskSecrets ? maskEnvValues(value) : value}
             height="100%"
-            editable={!readOnly}
+            editable={!readOnly && !(kind === 'env' && maskSecrets)}
             extensions={extensions}
-            onChange={(val) => onChange(val)}
+            onChange={(val) => {
+              if (kind === 'env' && maskSecrets) return
+              onChange(val)
+            }}
             basicSetup={{
               lineNumbers: true,
               foldGutter: true,
@@ -608,7 +704,105 @@ export function CodeDataDocument({
 
         {viewMode === 'table' && (
           <div className="h-full overflow-auto">
-            {tableData ? (
+            {kind === 'env' && parsedEnv ? (
+              <div className="space-y-2 p-2">
+                <table className="vault-xlsx-grid w-full">
+                  <thead>
+                    <tr>
+                      <th className="w-10">#</th>
+                      <th className="px-2 text-left">Key</th>
+                      <th className="px-2 text-left">Value</th>
+                      <th className="w-20 px-2 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {parsedEnv.entries.map((entry, idx) => (
+                      <tr key={`${entry.key}-${idx}`}>
+                        <th scope="row">{idx + 1}</th>
+                        <td className="px-2 py-1 font-mono text-xs font-medium">{entry.key}</td>
+                        <td className="px-2 py-1 font-mono text-xs">
+                          <input
+                            type={maskSecrets ? 'password' : 'text'}
+                            readOnly={readOnly}
+                            value={entry.value}
+                            onChange={(e) => {
+                              const next = parsedEnv.entries.map((item, i) =>
+                                i === idx ? { ...item, value: e.target.value } : item
+                              )
+                              onChange(serializeEnvEntries(next))
+                            }}
+                            className="w-full bg-transparent outline-none"
+                          />
+                        </td>
+                        <td className="px-1 py-1 text-right">
+                          <div className="inline-flex items-center gap-0.5">
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="ghost"
+                              className="h-6 w-6"
+                              aria-label={`Copy ${entry.key}`}
+                              onClick={() => {
+                                void navigator.clipboard.writeText(entry.value)
+                                toast.success(`Copied ${entry.key}`)
+                              }}
+                            >
+                              <Copy size={12} />
+                            </Button>
+                            {!readOnly && (
+                              <Button
+                                type="button"
+                                size="icon-sm"
+                                variant="ghost"
+                                className="h-6 w-6 text-destructive"
+                                aria-label={`Delete ${entry.key}`}
+                                onClick={() =>
+                                  onChange(serializeEnvEntries(parsedEnv.entries.filter((_, i) => i !== idx)))
+                                }
+                              >
+                                <Trash2 size={12} />
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!readOnly && (
+                  <form
+                    className="flex items-center gap-2 pt-1"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      const k = newEnvKey.trim()
+                      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) {
+                        toast.error('Invalid variable name')
+                        return
+                      }
+                      onChange(serializeEnvEntries([...parsedEnv.entries, { line: 0, key: k, value: newEnvVal }]))
+                      setNewEnvKey('')
+                      setNewEnvVal('')
+                    }}
+                  >
+                    <input
+                      placeholder="NEW_KEY"
+                      value={newEnvKey}
+                      onChange={(e) => setNewEnvKey(e.target.value)}
+                      className="h-7 w-44 rounded border border-border bg-transparent px-2 font-mono text-xs outline-none"
+                    />
+                    <input
+                      placeholder="value"
+                      value={newEnvVal}
+                      onChange={(e) => setNewEnvVal(e.target.value)}
+                      className="h-7 flex-1 rounded border border-border bg-transparent px-2 font-mono text-xs outline-none"
+                    />
+                    <Button type="submit" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs">
+                      <Plus size={12} /> Add
+                    </Button>
+                  </form>
+                )}
+              </div>
+            ) : tableData ? (
               <table className="vault-xlsx-grid w-full">
                 <thead>
                   <tr>

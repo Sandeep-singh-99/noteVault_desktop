@@ -10,6 +10,7 @@ import {
   FileSpreadsheet,
   FileText,
   FolderOpen,
+  KeyRound,
   LayoutGrid,
   List,
   Pencil,
@@ -79,7 +80,12 @@ export function matchesFileCategory(fileName: string | undefined, category: File
   const lower = fileName?.toLowerCase() ?? ''
   if (category === 'notes') return lower.endsWith('.md') || lower.endsWith('.mdx')
   if (category === 'office') {
-    return lower.endsWith('.docx') || lower.endsWith('.pptx') || lower.endsWith('.xlsx')
+    return (
+      lower.endsWith('.docx') ||
+      lower.endsWith('.pptx') ||
+      lower.endsWith('.xlsx') ||
+      lower.endsWith('.pdf')
+    )
   }
   if (category === 'draw') return lower.endsWith('.excalidraw')
   return (
@@ -87,11 +93,57 @@ export function matchesFileCategory(fileName: string | undefined, category: File
     lower.endsWith('.yaml') ||
     lower.endsWith('.yml') ||
     lower.endsWith('.sql') ||
-    lower.endsWith('.csv')
+    lower.endsWith('.csv') ||
+    lower.endsWith('.env')
   )
 }
 
-const FILE_TYPE_META: Record<string, { label: string; icon: typeof FileText; dataExt: string }> = {
+export function PdfFileIcon({
+  size = 18,
+  className,
+  ...rest
+}: {
+  size?: number | string
+  className?: string
+  [key: string]: unknown
+}): JSX.Element {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      {...rest}
+    >
+      <path
+        d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"
+        stroke="#dc2626"
+        strokeWidth="1.7"
+        fill="#dc2626"
+        fillOpacity="0.1"
+      />
+      <path d="M14 2v5h5" stroke="#dc2626" strokeWidth="1.7" strokeLinejoin="round" />
+      <rect x="4.5" y="12.5" width="15" height="6.5" rx="1.5" fill="#dc2626" />
+      <text
+        x="12"
+        y="17.3"
+        textAnchor="middle"
+        fontSize="5.5"
+        fontWeight="700"
+        fontFamily="system-ui, sans-serif"
+        fill="#ffffff"
+      >
+        PDF
+      </text>
+    </svg>
+  )
+}
+
+const FILE_TYPE_META: Record<
+  string,
+  { label: string; icon: typeof FileText | typeof PdfFileIcon; dataExt: string }
+> = {
   mdx: { label: 'Markdown', icon: FileText, dataExt: 'mdx' },
   md: { label: 'Markdown', icon: FileText, dataExt: 'mdx' },
   docx: { label: 'Word Doc', icon: FileText, dataExt: 'docx' },
@@ -102,7 +154,9 @@ const FILE_TYPE_META: Record<string, { label: string; icon: typeof FileText; dat
   yaml: { label: 'YAML', icon: FileCode2, dataExt: 'yaml' },
   yml: { label: 'YAML', icon: FileCode2, dataExt: 'yaml' },
   sql: { label: 'SQL Query', icon: Database, dataExt: 'sql' },
-  csv: { label: 'CSV Table', icon: TableProperties, dataExt: 'csv' }
+  csv: { label: 'CSV Table', icon: TableProperties, dataExt: 'csv' },
+  pdf: { label: 'PDF Document', icon: PdfFileIcon, dataExt: 'pdf' },
+  env: { label: 'Env Config', icon: KeyRound, dataExt: 'env' }
 }
 
 function getFileTypeLabel(ext: string): string {

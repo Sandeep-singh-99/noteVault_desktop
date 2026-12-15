@@ -889,9 +889,14 @@ async function syncNoteFilesToDisk(
     const isXlsx = !!note.fileName?.toLowerCase().endsWith('.xlsx')
     const isDocx = !!note.fileName?.toLowerCase().endsWith('.docx')
     const isExcalidraw = !!note.fileName?.toLowerCase().endsWith('.excalidraw')
-    const plainExtMatch = /\.(json|yaml|yml|sql|csv)$/i.exec(note.fileName ?? '')
+    const plainExtMatch = /\.(json|yaml|yml|sql|csv|pdf|env)$/i.exec(
+      note.fileName ?? ''
+    )
     const rawBase = note.fileName
-      ? note.fileName.replace(/\.(?:mdx|pptx|xlsx|docx|excalidraw|json|yaml|yml|sql|csv)$/i, '')
+      ? note.fileName.replace(
+          /\.(?:mdx|pptx|xlsx|docx|excalidraw|json|yaml|yml|sql|csv|pdf|env)$/i,
+          ''
+        )
       : note.title || 'Untitled'
     const ext = isExcalidraw
       ? '.excalidraw'

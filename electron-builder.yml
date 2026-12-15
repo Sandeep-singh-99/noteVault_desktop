@@ -69,6 +69,16 @@ fileAssociations:
     description: SQL Query File
     role: Editor
     icon: build/icons/sql.ico
+  - ext: pdf
+    name: NoteVault PDF Document
+    description: PDF Document
+    role: Viewer
+    icon: build/icons/docx.ico
+  - ext: env
+    name: NoteVault Env Config
+    description: Environment Configuration File
+    role: Editor
+    icon: build/icons/yaml.ico
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}

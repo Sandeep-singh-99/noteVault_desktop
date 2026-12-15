@@ -93,6 +93,8 @@ export type NoteFileExt =
   | '.yml'
   | '.sql'
   | '.csv'
+  | '.pdf'
+  | '.env'
 
 export function noteExtension(fileName?: string): string {
   if (!fileName || !fileName.includes('.')) return 'mdx'
@@ -104,9 +106,9 @@ export function mdxFileName(
   defaultExt: NoteFileExt = '.mdx'
 ): string | undefined {
   const trimmed = value.trim()
-  const match = /\.(mdx|pptx|xlsx|docx|excalidraw|json|yaml|yml|sql|csv)$/i.exec(trimmed)
+  const match = /\.(mdx|pptx|xlsx|docx|excalidraw|json|yaml|yml|sql|csv|pdf|env)$/i.exec(trimmed)
   const ext = match ? (`.${match[1].toLowerCase()}` as NoteFileExt) : defaultExt
-  const name = trimmed.replace(/(?:\.(?:mdx|pptx|xlsx|docx|excalidraw|json|yaml|yml|sql|csv))+$/i, '').trim()
+  const name = trimmed.replace(/(?:\.(?:mdx|pptx|xlsx|docx|excalidraw|json|yaml|yml|sql|csv|pdf|env))+$/i, '').trim()
   if (!name || /[\\/:*?"<>|]/.test(name)) return undefined
   return `${name}${ext}`
 }

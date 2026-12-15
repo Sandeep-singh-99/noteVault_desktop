@@ -30,7 +30,6 @@ const ASSOCIATIONS: FileAssociationSpec[] = [
   { ext: 'yaml', progId: 'NoteVault.yaml', label: 'NoteVault YAML', iconFile: 'yaml.ico' },
   { ext: 'yml', progId: 'NoteVault.yaml', label: 'NoteVault YAML', iconFile: 'yaml.ico' },
   { ext: 'sql', progId: 'NoteVault.sql', label: 'NoteVault SQL Query', iconFile: 'sql.ico' },
-  { ext: 'pdf', progId: 'NoteVault.pdf', label: 'NoteVault PDF Document', iconFile: 'docx.ico' },
   { ext: 'env', progId: 'NoteVault.env', label: 'NoteVault Env Config', iconFile: 'yaml.ico' }
 ]
 
@@ -109,7 +108,7 @@ export async function registerWindowsFileAssociations(): Promise<void> {
 
   const sentinelIcon = await readRegDefault(`${appKey}\\DefaultIcon`)
   const sentinelCmd = await readRegDefault(
-    'HKCU\\Software\\Classes\\NoteVault.pdf\\shell\\open\\command'
+    'HKCU\\Software\\Classes\\NoteVault.env\\shell\\open\\command'
   )
   if (sentinelIcon === appIconPath && sentinelCmd === openCommand) {
     return

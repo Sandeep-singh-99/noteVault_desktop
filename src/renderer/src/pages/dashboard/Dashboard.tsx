@@ -33,7 +33,6 @@ import { StatusBar } from '@/components/layout/StatusBar'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TitleBar } from '@/components/layout/TitleBar'
 import {
-  PdfFileIcon,
   renderFileTypeIcon,
   type FileSortMode,
   type FileTypeFilter
@@ -49,7 +48,6 @@ import { createDefaultPptxDeck, serializePptxDeck } from '@/components/pptx-edit
 import { SettingsDialog, type SettingsTab } from '@/components/settings-dialog'
 import { TrashView } from '@/components/trash-view'
 import { createDefaultWorkbook, serializeWorkbook } from '@/components/xlsx-editor/xlsx-workbook'
-import { createDefaultPdfBody } from '@/components/pdf-editor/pdf-document'
 import { createDefaultCodeDataBody } from '@/components/code-data-editor/code-data-document'
 
 const CodeDataDocument = lazy(() =>
@@ -85,11 +83,6 @@ const PptxDocument = lazy(() =>
 const XlsxDocument = lazy(() =>
   import('@/components/xlsx-editor/xlsx-document').then((m) => ({
     default: m.XlsxDocument
-  }))
-)
-const PdfDocument = lazy(() =>
-  import('@/components/pdf-editor/pdf-document').then((m) => ({
-    default: m.PdfDocument
   }))
 )
 import { Button } from '@/components/ui/button'
@@ -159,7 +152,7 @@ const NEW_FILE_TYPES: Array<{
   ext: NoteFileExt
   label: string
   hint: string
-  icon: typeof FileText | typeof PdfFileIcon
+  icon: typeof FileText
 }> = [
   { ext: '.mdx', label: 'Markdown', hint: 'Notes & MDX', icon: FileText },
   { ext: '.docx', label: 'Word Doc', hint: 'Rich document', icon: FileText },
@@ -170,7 +163,6 @@ const NEW_FILE_TYPES: Array<{
   { ext: '.yaml', label: 'YAML', hint: 'Config & tree', icon: FileCode2 },
   { ext: '.sql', label: 'SQL Query', hint: 'Run SQLite', icon: Database },
   { ext: '.csv', label: 'CSV Table', hint: 'Tabular data', icon: TableProperties },
-  { ext: '.pdf', label: 'PDF', hint: 'View & extract', icon: PdfFileIcon },
   { ext: '.env', label: 'Env Config', hint: 'Masked secrets', icon: KeyRound }
 ]
 
@@ -338,7 +330,6 @@ export default function Dashboard(): JSX.Element {
   const isDocx = lowerFileName.endsWith('.docx')
   const isExcalidraw = lowerFileName.endsWith('.excalidraw')
   const isCsv = lowerFileName.endsWith('.csv')
-  const isPdf = lowerFileName.endsWith('.pdf')
   const codeDataKind: CodeDataKind | null = lowerFileName.endsWith('.json')
     ? 'json'
     : lowerFileName.endsWith('.yaml') || lowerFileName.endsWith('.yml')
@@ -355,7 +346,6 @@ export default function Dashboard(): JSX.Element {
     !isDocx &&
     !isExcalidraw &&
     !isCsv &&
-    !isPdf &&
     !codeDataKind
 
   const flushDiskSave = useCallback((sourcePath = activeVaultPath.current): Promise<boolean> => {
@@ -733,7 +723,6 @@ export default function Dashboard(): JSX.Element {
     const isWordDoc = lowerNew.endsWith('.docx')
     const isDrawing = lowerNew.endsWith('.excalidraw')
     const isCsvFile = lowerNew.endsWith('.csv')
-    const isPdfFile = lowerNew.endsWith('.pdf')
     const newCodeKind: CodeDataKind | null = lowerNew.endsWith('.json')
       ? 'json'
       : lowerNew.endsWith('.yaml') || lowerNew.endsWith('.yml')
@@ -768,11 +757,9 @@ export default function Dashboard(): JSX.Element {
                 })
               : isCsvFile
                 ? 'Name,Role,Status\nAlice,Engineer,Active\nBob,Designer,Active\n'
-                : isPdfFile
-                  ? createDefaultPdfBody()
-                  : newCodeKind
-                    ? createDefaultCodeDataBody(newCodeKind, fileName)
-                    : '',
+                : newCodeKind
+                  ? createDefaultCodeDataBody(newCodeKind, fileName)
+                  : '',
       folder: targetFolderId,
       tags: [],
       createdAt: now,
@@ -804,11 +791,9 @@ export default function Dashboard(): JSX.Element {
                     ? '.sql'
                     : lower.endsWith('.csv')
                       ? '.csv'
-                      : lower.endsWith('.pdf')
-                        ? '.pdf'
-                        : lower.endsWith('.env')
-                          ? '.env'
-                          : '.mdx'
+                      : lower.endsWith('.env')
+                        ? '.env'
+                        : '.mdx'
       const nextFileName = mdxFileName(value, defaultExt)
       if (!nextFileName) {
         setFolderError('Enter a file name without path separators or reserved filename characters.')
@@ -1041,16 +1026,6 @@ export default function Dashboard(): JSX.Element {
         }
       }
       if (matchedVaultNote) {
-        if (
-          payload.fileName.toLowerCase().endsWith('.pdf') &&
-          payload.body &&
-          matchedVaultNote.body !== payload.body
-        ) {
-          const refreshed = { ...matchedVaultNote, body: payload.body, updatedAt: now }
-          saveNotes(currentNotes.map((n) => (n.id === refreshed.id ? refreshed : n)))
-          openNoteInTab(refreshed)
-          return
-        }
         openNoteInTab(matchedVaultNote)
         return
       }
@@ -1827,7 +1802,7 @@ export default function Dashboard(): JSX.Element {
             <section
               className="vault-editor"
               data-mdx={
-                isMdx || isPptx || isXlsx || isDocx || isExcalidraw || isCsv || isPdf || !!codeDataKind || undefined
+                isMdx || isPptx || isXlsx || isDocx || isExcalidraw || isCsv || !!codeDataKind || undefined
               }
               aria-label="Note editor"
             >
@@ -1940,16 +1915,6 @@ export default function Dashboard(): JSX.Element {
                           onReplaceOriginal={selected.externalEdited && selected.externalRevision
                             ? () => replaceOriginalDocx(selected.id)
                             : undefined}
-                          onChange={(body) =>
-                            updateNote(selected.id, { body, updatedAt: Date.now() })
-                          }
-                        />
-                      ) : isPdf ? (
-                        <PdfDocument
-                          fileName={selected.fileName ?? 'Document.pdf'}
-                          heading={documentHeading}
-                          value={selected.body}
-                          readOnly={selected.trashed}
                           onChange={(body) =>
                             updateNote(selected.id, { body, updatedAt: Date.now() })
                           }

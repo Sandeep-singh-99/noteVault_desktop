@@ -23,7 +23,6 @@ import {
 } from 'lucide-react'
 import {
   getFileExtension,
-  PdfFileIcon,
   renderFileTypeIcon,
   type FileSortMode,
   type FolderOption
@@ -95,8 +94,7 @@ function matchesHomeCategory(note: Note, cat: HomeCategoryFilter): boolean {
     lower.endsWith('.yaml') ||
     lower.endsWith('.yml') ||
     lower.endsWith('.sql') ||
-    lower.endsWith('.env') ||
-    lower.endsWith('.pdf')
+    lower.endsWith('.env')
   )
 }
 
@@ -104,7 +102,7 @@ const QUICK_ACTIONS: Array<{
   id: string
   label: string
   sub: string
-  icon: typeof FileText | typeof PdfFileIcon
+  icon: typeof FileText
   accent: string
   ext?: NoteFileExt
   kind: 'note' | 'file' | 'folder' | 'open'
@@ -160,15 +158,6 @@ const QUICK_ACTIONS: Array<{
     icon: PenTool,
     accent: '#4338ca',
     ext: '.excalidraw',
-    kind: 'file'
-  },
-  {
-    id: 'pdf',
-    label: 'PDF',
-    sub: '.pdf viewer',
-    icon: PdfFileIcon,
-    accent: '#dc2626',
-    ext: '.pdf',
     kind: 'file'
   },
   {

@@ -189,7 +189,7 @@ export function SettingsDialog({
     if (!open) return
     setThemeMode(getStoredTheme())
     setDocWidth(getStoredDocWidth())
-    if (initialTab) setActiveTab(initialTab)
+    setActiveTab(initialTab && tabs.some((t) => t.id === initialTab) ? initialTab : 'general')
   }, [open, initialTab])
 
   useEffect(() => {

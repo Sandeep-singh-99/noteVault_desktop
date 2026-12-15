@@ -1,4 +1,5 @@
-import { app, shell, BrowserWindow, ipcMain, screen, protocol } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, screen, protocol, nativeImage } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -42,8 +43,16 @@ function deliverExternalFileToWindow(filePath: string): void {
   })
 }
 
+function resolveWindowIconPath(): string {
+  if (process.platform !== 'win32') return icon
+  const unpacked = join(process.resourcesPath, 'app.asar.unpacked', 'resources', 'icon.ico')
+  return app.isPackaged && existsSync(unpacked) ? unpacked : winIcon
+}
+
 function createWindow(): void {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize
+  const windowIconPath = resolveWindowIconPath()
+  const windowIcon = nativeImage.createFromPath(windowIconPath)
   const mainWindow = new BrowserWindow({
     width: Math.min(1280, width),
     height: Math.min(820, height),
@@ -54,12 +63,21 @@ function createWindow(): void {
     frame: false,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     autoHideMenuBar: true,
-    icon: process.platform === 'win32' ? winIcon : icon,
+    icon: windowIcon.isEmpty() ? windowIconPath : windowIcon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
     }
   })
+  if (process.platform === 'win32') {
+    if (!windowIcon.isEmpty()) mainWindow.setIcon(windowIcon)
+    mainWindow.setAppDetails({
+      appId: app.isPackaged ? 'com.electron.app' : 'com.notevault.desktop.dev',
+      appIconPath: windowIconPath,
+      appIconIndex: 0,
+      relaunchDisplayName: 'NoteVault'
+    })
+  }
   mainWindowRef = mainWindow
 
   const emitMaximized = (): void => {
@@ -141,8 +159,10 @@ if (!hasSingleInstanceLock) {
   // initialization and is ready to create browser windows.
   // Some APIs can only be used after this event occurs.
   app.whenReady().then(() => {
-    // Match the AppUserModelID on the existing NSIS shortcuts.
-    electronApp.setAppUserModelId('com.electron.app')
+    // Match the AppUserModelID on the existing NSIS shortcuts in packaged builds.
+    electronApp.setAppUserModelId(
+      app.isPackaged ? 'com.electron.app' : 'com.notevault.desktop.dev'
+    )
 
     // Default open or close DevTools by F12 in development
     // and ignore CommandOrControl + R in production.

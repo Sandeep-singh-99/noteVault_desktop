@@ -1513,7 +1513,7 @@ export default function Dashboard(): JSX.Element {
         onDeleteTag={deleteTag}
         shortcut={shortcut}
         onNavigate={navigate}
-        onSettings={openSettings}
+        onSettings={() => openSettings()}
       />
       <main
         className="vault-main"

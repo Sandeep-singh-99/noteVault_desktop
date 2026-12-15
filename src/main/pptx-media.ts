@@ -13,11 +13,17 @@ const types: Record<string, string> = {
   mp3: 'audio/mpeg',
   wav: 'audio/wav',
   ogg: 'audio/ogg',
-  m4a: 'audio/mp4'
+  m4a: 'audio/mp4',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  svg: 'image/svg+xml'
 }
-export const mediaExtensions = Object.keys(types)
+export const mediaExtensions = ['mp4', 'webm', 'mp3', 'wav', 'ogg', 'm4a']
 const prefix = 'nv-media://vault/'
-const filePattern = /^[a-f0-9]{64}\.(mp4|webm|mp3|wav|ogg|m4a)$/
+const filePattern = /^[a-f0-9]{64}\.(mp4|webm|mp3|wav|ogg|m4a|png|jpg|jpeg|webp|gif|svg)$/
 // The ZIP writer uses classic 32-bit offsets. Leave space for the rest of the presentation.
 const maxMediaBytes = 3 * 1024 ** 3
 
@@ -26,6 +32,30 @@ export async function mediaPath(root: string, src: string): Promise<string> {
   if (!src.startsWith(prefix) || !filePattern.test(name))
     throw Error('Invalid presentation media reference.')
   return vaultFilePath(root, join('.notevault', 'media', name), true)
+}
+
+export async function storeMediaBuffer(root: string, bytes: Buffer, rawExt: string): Promise<string> {
+  const ext = rawExt.toLowerCase().replace(/^\./, '')
+  if (!Object.hasOwn(types, ext)) throw Error('Unsupported media format.')
+  const hash = createHash('sha256').update(bytes).digest('hex')
+  const src = `${prefix}${hash}.${ext}`
+  const dest = await mediaPath(root, src)
+  await mkdir(dirname(dest), { recursive: true })
+  const existing = await stat(dest).catch((e: NodeJS.ErrnoException) => {
+    if (e.code !== 'ENOENT') throw e
+    return null
+  })
+  if (!existing || existing.size !== bytes.length) {
+    const temp = await vaultFilePath(root, join('.notevault', 'media', randomUUID() + '.tmp'), true)
+    try {
+      const { writeFile } = await import('node:fs/promises')
+      await writeFile(temp, bytes)
+      await rename(temp, dest)
+    } finally {
+      await rm(temp, { force: true }).catch(() => undefined)
+    }
+  }
+  return src
 }
 
 export async function storeMedia(root: string, path: string) {

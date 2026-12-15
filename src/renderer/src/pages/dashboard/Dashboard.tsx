@@ -274,6 +274,8 @@ export default function Dashboard(): JSX.Element {
   const activeVaultPath = useRef('')
   const diskSaveInFlight = useRef<Promise<boolean> | null>(null)
   const diskSaveFailed = useRef(false)
+  const dirtyNoteIdRef = useRef<string | null>(null)
+  const fullSaveRequiredRef = useRef(false)
   const drawingSaveRef = useRef<(() => void) | null>(null)
   const externalSaveRequests = useRef(new Map<string, symbol>())
   const latestVaultRef = useRef({ notes, folders: customFolders, tags: customTags, vaultName })
@@ -356,8 +358,22 @@ export default function Dashboard(): JSX.Element {
       window.clearTimeout(diskSaveTimer.current)
       diskSaveTimer.current = null
     }
-    const request = window.api.vault
-      .save({ ...latestVaultRef.current, vaultPath: sourcePath })
+    const singleNoteId = !fullSaveRequiredRef.current ? dirtyNoteIdRef.current : null
+    const singleNote = singleNoteId
+      ? latestVaultRef.current.notes.find((n) => n.id === singleNoteId)
+      : undefined
+    dirtyNoteIdRef.current = null
+    fullSaveRequiredRef.current = false
+    const savePromise =
+      singleNote && window.api.vault.saveNote
+        ? window.api.vault.saveNote({
+            vaultPath: sourcePath,
+            note: singleNote,
+            folders: latestVaultRef.current.folders,
+            vaultName: latestVaultRef.current.vaultName
+          })
+        : window.api.vault.save({ ...latestVaultRef.current, vaultPath: sourcePath })
+    const request = savePromise
       .then((result) => result.ok)
       .catch(() => false)
       .then((ok) => {
@@ -400,7 +416,16 @@ export default function Dashboard(): JSX.Element {
   )
 
   const saveNotes = useCallback(
-    (nextNotes: Note[], immediate = false): void => {
+    (nextNotes: Note[], immediate = false, singleNoteId?: string): void => {
+      if (singleNoteId && !fullSaveRequiredRef.current) {
+        if (dirtyNoteIdRef.current && dirtyNoteIdRef.current !== singleNoteId) {
+          fullSaveRequiredRef.current = true
+        } else {
+          dirtyNoteIdRef.current = singleNoteId
+        }
+      } else {
+        fullSaveRequiredRef.current = true
+      }
       latestVaultRef.current = { ...latestVaultRef.current, notes: nextNotes }
       setNotes(nextNotes)
       if (!window.api?.vault) {
@@ -1155,9 +1180,15 @@ export default function Dashboard(): JSX.Element {
     const target = currentNotes.find((note) => note.id === id)
     const editsExternalDocx =
       target?.externalPath?.toLowerCase().endsWith('.docx') && typeof changes.body === 'string'
-    saveNotes(currentNotes.map((note) => note.id === id
-      ? { ...note, ...changes, ...(editsExternalDocx ? { externalEdited: true } : {}) }
-      : note))
+    saveNotes(
+      currentNotes.map((note) =>
+        note.id === id
+          ? { ...note, ...changes, ...(editsExternalDocx ? { externalEdited: true } : {}) }
+          : note
+      ),
+      false,
+      id
+    )
     if (
       !editsExternalDocx &&
       target?.externalPath &&

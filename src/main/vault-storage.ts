@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { pipeline } from 'node:stream/promises'
-import { PresentationMedia, mediaPath, storeMedia, mediaExtensions } from './pptx-media'
+import { PresentationMedia, mediaPath, storeMedia, storeMediaBuffer, mediaExtensions } from './pptx-media'
 import { existsSync, realpathSync, createWriteStream } from 'fs'
 import {
   copyFile,
@@ -35,6 +35,7 @@ export interface VaultNoteRecord {
   title: string
   fileName?: string
   body: string
+  bodyLength?: number
   folder: string | null
   tags: string[]
   updatedAt: number
@@ -237,6 +238,39 @@ interface CachedVaultMeta {
 }
 
 const vaultMetaCache = new Map<string, CachedVaultMeta>()
+const searchIndex = new Map<
+  string,
+  { title: string; fileName: string; tags: string; bodyLower: string; trashed: boolean }
+>()
+
+function logPerf(op: string, startedAt: number): void {
+  if (process.env.NOTEVAULT_PROFILE !== '1') return
+  console.debug(`[perf] ${op}: ${(performance.now() - startedAt).toFixed(1)}ms`)
+}
+
+function indexNoteForSearch(note: VaultNoteRecord, bodyText = note.body): void {
+  searchIndex.set(note.id, {
+    title: note.title.toLowerCase(),
+    fileName: (note.fileName ?? '').toLowerCase(),
+    tags: note.tags.join(' ').toLowerCase(),
+    bodyLower: bodyText.toLowerCase(),
+    trashed: !!note.trashed
+  })
+}
+
+async function noteBodyFilePath(vaultPath: string, noteId: string): Promise<string> {
+  const safeId = noteId.replace(/[^a-zA-Z0-9._-]/g, '_') || 'note'
+  return vaultFilePath(vaultPath, join('.notevault', 'bodies', `${safeId}.txt`), true)
+}
+
+async function resolveNoteBody(vaultPath: string, note: VaultNoteRecord): Promise<string> {
+  if (note.body || !note.bodyLength) return note.body
+  try {
+    return await readFile(await noteBodyFilePath(vaultPath, note.id), 'utf-8')
+  } catch {
+    return note.body
+  }
+}
 
 function buildExportedMetaMap(
   notes: VaultNoteRecord[],
@@ -1118,6 +1152,7 @@ async function saveVaultToPath(
     )
     const nextStat = await stat(indexPath).catch(() => null)
     cacheStoredVaultMeta(vaultPath, payload, nextStat?.mtimeMs ?? 0, nextStat?.size ?? 0)
+    notes.forEach((n) => indexNoteForSearch(n, n.body))
     const nextFiles = new Set(exportedFiles.map((file) => pathKey(resolve(vaultPath, file))))
     for (const file of previousFiles) {
       if (!nextFiles.has(pathKey(file))) await rm(file, { force: true }).catch(() => undefined)
@@ -1208,9 +1243,12 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
   })
 
   ipcMain.handle('vault:load', async () => {
+    const started = performance.now()
     const config = await getVaultConfig()
     const stored = await readStoredVault(config.vaultPath)
     if (!stored) {
+      searchIndex.clear()
+      logPerf('vault:load(empty)', started)
       return {
         exists: false,
         vaultPath: config.vaultPath,
@@ -1220,13 +1258,192 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
         tags: []
       }
     }
+    searchIndex.clear()
+    const hydratedNotes = await Promise.all(
+      stored.notes.map(async (note) => {
+        const body = await resolveNoteBody(config.vaultPath, note)
+        indexNoteForSearch(note, body)
+        return body === note.body ? note : { ...note, body }
+      })
+    )
+    logPerf(`vault:load(${hydratedNotes.length})`, started)
     return {
       exists: true,
       vaultPath: config.vaultPath,
       vaultName: stored.vaultName || config.vaultName,
-      notes: stored.notes,
+      notes: hydratedNotes,
       folders: stored.folders,
       tags: Array.isArray(stored.tags) ? stored.tags : []
+    }
+  })
+
+  ipcMain.handle('vault:read-note', async (_event, noteId: string) => {
+    const started = performance.now()
+    try {
+      const config = await getVaultConfig()
+      const stored = await readStoredVault(config.vaultPath)
+      const note = stored?.notes.find((n) => n.id === noteId)
+      if (!note) return { ok: false, error: 'Note not found.' }
+      const body = await resolveNoteBody(config.vaultPath, note)
+      logPerf('vault:read-note', started)
+      return { ok: true, body }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Failed to read note'
+      }
+    }
+  })
+
+  const pendingNoteSaves = new Map<
+    string,
+    { vaultPath: string; note: VaultNoteRecord; folders: VaultFolderRecord[]; vaultName?: string }
+  >()
+
+  ipcMain.handle(
+    'vault:save-note',
+    (
+      event,
+      payload: {
+        vaultPath: string
+        note: VaultNoteRecord
+        folders: VaultFolderRecord[]
+        vaultName?: string
+      }
+    ) => {
+      if (payload?.note?.id) pendingNoteSaves.set(payload.note.id, payload)
+      return enqueueVaultWrite(async () => {
+        const started = performance.now()
+        const noteId = payload?.note?.id
+        const latest = noteId ? pendingNoteSaves.get(noteId) : payload
+        if (noteId) pendingNoteSaves.delete(noteId)
+        if (!latest) return { ok: true, vaultPath: payload?.vaultPath ?? '' }
+        try {
+          if (
+            event.sender !== getMainWindow()?.webContents ||
+            !isAbsolute(latest?.vaultPath ?? '') ||
+            !latest.note?.id
+          ) {
+            throw new Error('The save request does not identify the active vault.')
+          }
+          const config = await getVaultConfig()
+          if (pathKey(resolve(config.vaultPath)) !== pathKey(resolve(latest.vaultPath))) {
+            throw new Error('The active vault changed before this save. Reopen the original vault.')
+          }
+          const stored = await readStoredVault(config.vaultPath)
+          if (!stored) {
+            throw new Error('Vault index does not exist yet.')
+          }
+          const bodyPath = await noteBodyFilePath(config.vaultPath, latest.note.id)
+          await ensureDir(dirname(bodyPath), [])
+          await replaceFile(bodyPath, (temp) => writeFile(temp, latest.note.body, 'utf-8'))
+
+          const nextNotes = stored.notes.map((existingNote) =>
+            existingNote.id === latest.note.id
+              ? { ...latest.note, body: '', bodyLength: latest.note.body.length }
+              : existingNote
+          )
+          if (!nextNotes.some((n) => n.id === latest.note.id)) {
+            nextNotes.unshift({ ...latest.note, body: '', bodyLength: latest.note.body.length })
+          }
+          const hydratedForExport = nextNotes.map((n) =>
+            n.id === latest.note.id ? latest.note : n
+          )
+          const indexPath = await vaultFilePath(
+            config.vaultPath,
+            join('.notevault', 'vault.json'),
+            true
+          )
+          const prevFiles = await Promise.all(
+            (stored.exportedFiles ?? []).map((file) => vaultFilePath(config.vaultPath, file))
+          )
+          const prevMeta = buildExportedMetaMap(stored.notes, stored.exportedMeta)
+          const createdFiles: string[] = []
+          const createdFolders: string[] = []
+          const { exportedFiles, exportedMeta } = await syncNoteFilesToDisk(
+            config.vaultPath,
+            hydratedForExport,
+            latest.folders,
+            new Set(prevFiles.map(pathKey)),
+            prevMeta,
+            createdFiles,
+            createdFolders
+          )
+          const nextPayload: StoredVault = {
+            version: 1,
+            vaultName: latest.vaultName?.trim() || stored.vaultName || config.vaultName,
+            notes: nextNotes,
+            folders: latest.folders,
+            tags: stored.tags,
+            exportedFiles,
+            exportedMeta,
+            updatedAt: Date.now()
+          }
+          await replaceFile(indexPath, (temp) =>
+            writeFile(temp, JSON.stringify(nextPayload), 'utf-8')
+          )
+          const nextStat = await stat(indexPath).catch(() => null)
+          cacheStoredVaultMeta(
+            config.vaultPath,
+            nextPayload,
+            nextStat?.mtimeMs ?? 0,
+            nextStat?.size ?? 0
+          )
+          indexNoteForSearch(latest.note, latest.note.body)
+          logPerf('vault:save-note', started)
+          return { ok: true, vaultPath: config.vaultPath }
+        } catch (error) {
+          return {
+            ok: false,
+            vaultPath: latest?.vaultPath ?? '',
+            error: error instanceof Error ? error.message : 'Failed to save note'
+          }
+        }
+      })
+    }
+  )
+
+  ipcMain.handle('vault:search', async (_event, rawQuery: string) => {
+    const started = performance.now()
+    const terms = (rawQuery ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+    if (!terms.length) return []
+    const matches: Array<{ id: string; snippet?: string }> = []
+    for (const [id, entry] of searchIndex.entries()) {
+      if (entry.trashed) continue
+      const ok = terms.every(
+        (t) =>
+          entry.fileName.includes(t) ||
+          entry.title.includes(t) ||
+          entry.tags.includes(t) ||
+          entry.bodyLower.includes(t)
+      )
+      if (!ok) continue
+      const pos = entry.bodyLower.indexOf(terms[0])
+      const snippet =
+        pos >= 0
+          ? entry.bodyLower.slice(Math.max(0, pos - 30), pos + 80).replace(/\s+/g, ' ').trim()
+          : undefined
+      matches.push({ id, snippet })
+      if (matches.length >= 100) break
+    }
+    logPerf(`vault:search(${matches.length})`, started)
+    return matches
+  })
+
+  ipcMain.handle('vault:store-media-data', async (_event, dataUrl: string) => {
+    try {
+      const m = /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,(.+)$/i.exec(dataUrl ?? '')
+      if (!m) return { ok: false, error: 'Unsupported image data URL' }
+      const ext = m[1].toLowerCase() === 'svg+xml' ? 'svg' : m[1].toLowerCase()
+      const bytes = Buffer.from(m[2], 'base64')
+      const config = await getVaultConfig()
+      const src = await storeMediaBuffer(config.vaultPath, bytes, ext)
+      return { ok: true, src }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Failed to store media'
+      }
     }
   })
 

@@ -18,7 +18,7 @@ asarUnpack:
   - resources/**
 win:
   executableName: notevault-desktop
-  icon: resources/icon.png
+  icon: resources/icon.ico
 fileAssociations:
   - ext:
       - md
@@ -75,6 +75,8 @@ fileAssociations:
     role: Editor
     icon: build/icons/yaml.ico
 nsis:
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}

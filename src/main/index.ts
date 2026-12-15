@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, screen, protocol, nativeImage } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'path'
-import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import { optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import winIcon from '../../resources/icon.ico?asset'
 import { mediaResponse } from './pptx-media'
@@ -20,6 +20,10 @@ import { registerUpdates } from './updates'
 protocol.registerSchemesAsPrivileged([
   { scheme: 'nv-media', privileges: { standard: true, secure: true, stream: true } }
 ])
+
+// Keep the installed shortcut ID. The toolkit helper substitutes electron.exe in development.
+const appId = app.isPackaged ? 'com.electron.app' : 'com.notevault.desktop.dev'
+if (process.platform === 'win32') app.setAppUserModelId(appId)
 
 let pendingExternalFilePath: string | null = extractSupportedFileFromArgv(process.argv)
 let mainWindowRef: BrowserWindow | null = null
@@ -72,9 +76,12 @@ function createWindow(): void {
   if (process.platform === 'win32') {
     if (!windowIcon.isEmpty()) mainWindow.setIcon(windowIcon)
     mainWindow.setAppDetails({
-      appId: app.isPackaged ? 'com.electron.app' : 'com.notevault.desktop.dev',
+      appId,
       appIconPath: windowIconPath,
       appIconIndex: 0,
+      relaunchCommand: app.isPackaged
+        ? `"${process.execPath}"`
+        : `"${process.execPath}" "${app.getAppPath()}"`,
       relaunchDisplayName: 'NoteVault'
     })
   }
@@ -159,10 +166,7 @@ if (!hasSingleInstanceLock) {
   // initialization and is ready to create browser windows.
   // Some APIs can only be used after this event occurs.
   app.whenReady().then(() => {
-    // Match the AppUserModelID on the existing NSIS shortcuts in packaged builds.
-    electronApp.setAppUserModelId(
-      app.isPackaged ? 'com.electron.app' : 'com.notevault.desktop.dev'
-    )
+    if (process.platform === 'darwin' && is.dev) app.dock?.setIcon(icon)
 
     // Default open or close DevTools by F12 in development
     // and ignore CommandOrControl + R in production.

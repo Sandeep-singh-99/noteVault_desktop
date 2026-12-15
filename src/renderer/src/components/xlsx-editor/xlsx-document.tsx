@@ -21,31 +21,40 @@ import { XlsxDialogs, type XlsxDialogType } from './xlsx-dialogs'
 import { XlsxRibbon, type BorderPreset, type FormulaPreset, type FreezeMode } from './xlsx-ribbon'
 import { rowLowerBound, sheetRowWindow, type SheetRow } from './xlsx-row-window'
 import {
+  FORMULA_CATALOG,
+  autoFillCells,
   cellRef,
   colIndexToLetter,
   createSheet,
+  createTemplateSheet,
   duplicateSheetRow,
   evaluateCell,
   evaluateConditionalStyle,
+  exportRangeToMarkdown,
   exportSheetToCsv,
   formatCellDisplay,
   formatRangeRef,
   getMergeMaster,
   getSheetFreeze,
   importCsvToSheet,
+  importMarkdownTable,
   mergeRange,
   parseRangeRef,
   parseCellRef,
   parseWorkbook,
+  removeDuplicateRows,
   serializeWorkbook,
   spliceSheetCols,
   spliceSheetRows,
+  textToColumns,
   unmergeRange,
   validateCellInput,
   type BorderEdge,
   type BorderStyle,
   type CellBorders,
   type CellFormat,
+  type SheetChart,
+  type SheetTemplateKey,
   type XlsxCell,
   type XlsxSheet,
   type XlsxWorkbook
@@ -116,6 +125,10 @@ export function XlsxDocument({
   const [activeDialog, setActiveDialog] = useState<XlsxDialogType>(null)
   const [colFilters, setColFilters] = useState<Record<number, string>>({})
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
+  const [formatPainterStyle, setFormatPainterStyle] = useState<CellFormat | null>(null)
+  const [fillDragging, setFillDragging] = useState(false)
+  const [formulaFocused, setFormulaFocused] = useState(false)
+  const [dragSheetId, setDragSheetId] = useState<string | null>(null)
   const [history, setHistory] = useState<{ past: string[]; future: string[] }>({
     past: [],
     future: []
@@ -162,7 +175,13 @@ export function XlsxDocument({
         meta?.hidden ||
         (index > 0 &&
           !filters.every(([col, value]) =>
-            evaluateCell(cellRef(index, Number(col)), activeSheet, new Set(), workbook.definedNames)
+            evaluateCell(
+              cellRef(index, Number(col)),
+              activeSheet,
+              new Set(),
+              workbook.definedNames,
+              workbook.sheets
+            )
               .toLowerCase()
               .includes(value.toLowerCase())
           ))
@@ -182,11 +201,17 @@ export function XlsxDocument({
   }, [activeSheet, anchorCell.row, anchorCell.col])
 
   const selectionSummary = useMemo(() => {
-    if (!activeSheet) return { count: 0, sum: 0, avg: 0 }
+    if (!activeSheet) return { count: 0, sum: 0, avg: 0, min: 0, max: 0 }
     const nums: number[] = []
     for (let r = bounds.minR; r <= bounds.maxR; r++) {
       for (let c = bounds.minC; c <= bounds.maxC; c++) {
-        const val = evaluateCell(cellRef(r, c), activeSheet, new Set(), workbook.definedNames)
+        const val = evaluateCell(
+          cellRef(r, c),
+          activeSheet,
+          new Set(),
+          workbook.definedNames,
+          workbook.sheets
+        )
         const num = Number(val)
         if (val !== '' && Number.isFinite(num)) nums.push(num)
       }
@@ -195,9 +220,11 @@ export function XlsxDocument({
     return {
       count: nums.length,
       sum: Number(sum.toFixed(4)),
-      avg: nums.length ? Number((sum / nums.length).toFixed(4)) : 0
+      avg: nums.length ? Number((sum / nums.length).toFixed(4)) : 0,
+      min: nums.length ? Math.min(...nums) : 0,
+      max: nums.length ? Math.max(...nums) : 0
     }
-  }, [activeSheet, bounds.minR, bounds.maxR, bounds.minC, bounds.maxC, workbook.definedNames])
+  }, [activeSheet, bounds.minR, bounds.maxR, bounds.minC, bounds.maxC, workbook.definedNames, workbook.sheets])
 
   function commitWorkbook(next: XlsxWorkbook): void {
     if (readOnly) return
@@ -340,23 +367,24 @@ export function XlsxDocument({
   }
 
   function insertFormula(fnName: FormulaPreset): void {
-    if (fnName === 'IF') {
-      setCellValue(activeRef, `=IF(${activeRef}>0,"Yes","No")`)
-      setEditingRef(activeRef)
-      return
+    const presets: Partial<Record<FormulaPreset, string>> = {
+      IF: `=IF(${activeRef}>0,"Yes","No")`,
+      IFERROR: '=IFERROR(A1/B1,0)',
+      ROUND: '=ROUND(A1,2)',
+      ABS: '=ABS(A1)',
+      TODAY: '=TODAY()',
+      UPPER: '=UPPER(A1)',
+      LOWER: '=LOWER(A1)',
+      LEN: '=LEN(A1)',
+      CONCAT: '=CONCAT(A1,B1)',
+      TEXTJOIN: '=TEXTJOIN(", ",TRUE,A1:A5)',
+      SUMIF: '=SUMIF(A1:A5,">0",B1:B5)',
+      COUNTIF: '=COUNTIF(A1:A5,">0")',
+      VLOOKUP: '=VLOOKUP(A1,B1:C5,2,FALSE)',
+      XLOOKUP: '=XLOOKUP(A1,B1:B5,C1:C5,"Not found")'
     }
-    if (fnName === 'ROUND') {
-      setCellValue(activeRef, '=ROUND(A1,2)')
-      setEditingRef(activeRef)
-      return
-    }
-    if (fnName === 'ABS') {
-      setCellValue(activeRef, '=ABS(A1)')
-      setEditingRef(activeRef)
-      return
-    }
-    if (fnName === 'UPPER' || fnName === 'LOWER' || fnName === 'LEN' || fnName === 'CONCAT') {
-      setCellValue(activeRef, fnName === 'CONCAT' ? '=CONCAT(A1,B1)' : `=${fnName}(A1)`)
+    if (presets[fnName]) {
+      setCellValue(activeRef, presets[fnName])
       setEditingRef(activeRef)
       return
     }
@@ -623,6 +651,98 @@ export function XlsxDocument({
     reader.readAsDataURL(file)
   }
 
+  function autoFitCol(colIdx: number): void {
+    if (!activeSheet || effectiveReadOnly) return
+    let maxLen = 4
+    for (let r = 0; r < activeSheet.rows; r++) {
+      const val = evaluateCell(
+        cellRef(r, colIdx),
+        activeSheet,
+        new Set(),
+        workbook.definedNames,
+        workbook.sheets
+      )
+      if (val.length > maxLen) maxLen = val.length
+    }
+    const width = Math.max(64, Math.min(280, maxLen * 8 + 20))
+    updateActiveSheet((sheet) => ({
+      ...sheet,
+      columns: { ...(sheet.columns ?? {}), [colIdx]: { ...(sheet.columns?.[colIdx] ?? {}), width } }
+    }))
+  }
+
+  function handleRemoveDuplicates(): void {
+    if (!activeSheet || effectiveReadOnly) return
+    const { sheet, removed } = removeDuplicateRows(activeSheet, bounds)
+    if (removed === 0) {
+      toast.info('No duplicate rows found in selection')
+      return
+    }
+    updateActiveSheet(() => sheet)
+    toast.success(`Removed ${removed} duplicate row(s)`)
+  }
+
+  function handleTextToColumns(): void {
+    if (!activeSheet || effectiveReadOnly) return
+    updateActiveSheet((s) => textToColumns(s, anchorCell.col, bounds.minR, bounds.maxR, ','))
+    toast.success('Split comma-delimited text into columns')
+  }
+
+  async function handleCopyMarkdown(): Promise<void> {
+    if (!activeSheet) return
+    const md = exportRangeToMarkdown(activeSheet, bounds, workbook.definedNames, workbook.sheets)
+    await navigator.clipboard.writeText(md)
+    toast.success('Copied selection as Markdown table')
+  }
+
+  async function handlePasteMarkdown(): Promise<void> {
+    if (!activeSheet || effectiveReadOnly) return
+    try {
+      const text = await navigator.clipboard.readText()
+      if (!text.includes('|')) {
+        toast.error('Clipboard does not contain a Markdown table')
+        return
+      }
+      updateActiveSheet((s) => importMarkdownTable(s, anchorCell.row, anchorCell.col, text))
+      toast.success('Imported Markdown table')
+    } catch {
+      toast.error('Clipboard read not available')
+    }
+  }
+
+  function handleInsertTemplate(key: SheetTemplateKey): void {
+    if (readOnly) return
+    const next = createTemplateSheet(key)
+    commitWorkbook({ ...workbook, sheets: [...workbook.sheets, next] })
+    setActiveSheetId(next.id)
+    setAnchorCell({ row: 0, col: 0 })
+    setFocusCell({ row: 0, col: 0 })
+  }
+
+  function duplicateSheet(id: string): void {
+    if (readOnly) return
+    const src = workbook.sheets.find((s) => s.id === id)
+    if (!src) return
+    const copy: XlsxSheet = {
+      ...structuredClone(src),
+      id: crypto.randomUUID(),
+      name: `${src.name} (Copy)`
+    }
+    commitWorkbook({ ...workbook, sheets: [...workbook.sheets, copy] })
+    setActiveSheetId(copy.id)
+  }
+
+  function reorderSheet(fromId: string, toId: string): void {
+    if (readOnly || fromId === toId) return
+    const fromIdx = workbook.sheets.findIndex((s) => s.id === fromId)
+    const toIdx = workbook.sheets.findIndex((s) => s.id === toId)
+    if (fromIdx < 0 || toIdx < 0) return
+    const next = [...workbook.sheets]
+    const [moved] = next.splice(fromIdx, 1)
+    next.splice(toIdx, 0, moved)
+    commitWorkbook({ ...workbook, sheets: next })
+  }
+
   function startColResize(colIdx: number, startX: number): void {
     const initialW = activeSheet?.columns?.[colIdx]?.width ?? 104
     const onMove = (ev: MouseEvent) => {
@@ -762,6 +882,25 @@ export function XlsxDocument({
       moveSelection(0, event.shiftKey ? -1 : 1)
     } else if (event.key === 'Escape') {
       setEditingRef(null)
+    } else if (event.key === 'F2' && !effectiveReadOnly) {
+      event.preventDefault()
+      setEditingRef(cellRef(row, col))
+    } else if (event.key === 'F4' && editingRef) {
+      event.preventDefault()
+      const raw = activeCell?.v ?? ''
+      if (raw.startsWith('=')) {
+        const updated = raw.replace(/(\$?[A-Z]{1,3}\$?\d+)(?!.*\$?[A-Z]{1,3}\$?\d+)/i, (m) => {
+          const parsed = parseCellRef(m)
+          if (!parsed) return m
+          const colL = colIndexToLetter(parsed.col)
+          const rowN = parsed.row + 1
+          if (m.startsWith('$') && m.includes(`$${rowN}`)) return `${colL}$${rowN}`
+          if (!m.startsWith('$') && m.includes(`$${rowN}`)) return `$${colL}${rowN}`
+          if (m.startsWith('$') && !m.includes(`$${rowN}`)) return `${colL}${rowN}`
+          return `$${colL}$${rowN}`
+        })
+        setCellValue(editingRef, updated)
+      }
     } else if (
       editingRef === null &&
       (event.key === 'ArrowUp' ||
@@ -770,10 +909,11 @@ export function XlsxDocument({
         event.key === 'ArrowRight')
     ) {
       event.preventDefault()
-      if (event.key === 'ArrowUp') moveSelection(-1, 0)
-      if (event.key === 'ArrowDown') moveSelection(1, 0)
-      if (event.key === 'ArrowLeft') moveSelection(0, -1)
-      if (event.key === 'ArrowRight') moveSelection(0, 1)
+      const step = event.ctrlKey || event.metaKey ? 10 : 1
+      if (event.key === 'ArrowUp') moveSelection(-step, 0)
+      if (event.key === 'ArrowDown') moveSelection(step, 0)
+      if (event.key === 'ArrowLeft') moveSelection(0, -step)
+      if (event.key === 'ArrowRight') moveSelection(0, step)
     } else if ((event.ctrlKey || event.metaKey) && editingRef === null) {
       const k = event.key.toLowerCase()
       if (k === 'z') {
@@ -788,6 +928,26 @@ export function XlsxDocument({
       } else if (k === 'v') {
         event.preventDefault()
         void pasteAtSelection()
+      } else if (k === 'd' && !effectiveReadOnly) {
+        event.preventDefault()
+        const target =
+          bounds.minR === bounds.maxR
+            ? { ...bounds, maxR: Math.min(activeSheet.rows - 1, bounds.minR + 1) }
+            : bounds
+        updateActiveSheet((s) => autoFillCells(s, { ...bounds, maxR: bounds.minR }, target))
+      } else if (k === 'r' && !effectiveReadOnly) {
+        event.preventDefault()
+        const target =
+          bounds.minC === bounds.maxC
+            ? { ...bounds, maxC: Math.min(activeSheet.cols - 1, bounds.minC + 1) }
+            : bounds
+        updateActiveSheet((s) => autoFillCells(s, { ...bounds, maxC: bounds.minC }, target))
+      } else if (k === 'h' && !effectiveReadOnly) {
+        event.preventDefault()
+        setActiveDialog('find-replace')
+      } else if (k === 'p') {
+        event.preventDefault()
+        window.print()
       }
     } else if (editingRef === null && event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
       setEditingRef(cellRef(row, col))
@@ -831,6 +991,10 @@ export function XlsxDocument({
     <article
       className="vault-xlsx-document"
       onMouseUp={() => {
+        if (fillDragging && activeSheet && !effectiveReadOnly) {
+          updateActiveSheet((s) => autoFillCells(s, { minR: anchorCell.row, maxR: anchorCell.row, minC: anchorCell.col, maxC: anchorCell.col }, bounds))
+          setFillDragging(false)
+        }
         if (selecting) setSelecting(false)
       }}
     >
@@ -896,11 +1060,15 @@ export function XlsxDocument({
         isAutoFiltered={!!activeSheet.autoFilter}
         isProtected={!!activeSheet.protection?.protected}
         isMerged={isMergedSelection}
+        isFormatPainterActive={formatPainterStyle !== null}
         zoomScale={zoomScale}
         findQuery={findQuery}
         activeFormat={activeCell?.f ?? {}}
         onUndo={handleUndo}
         onRedo={handleRedo}
+        onToggleFormatPainter={() =>
+          setFormatPainterStyle((prev) => (prev ? null : { ...(activeCell?.f ?? {}) }))
+        }
         onFormatChange={updateSelectionFormat}
         onApplyBorder={applyBorderPreset}
         onClearFormat={clearSelectionFormat}
@@ -932,9 +1100,15 @@ export function XlsxDocument({
         onExportXlsx={(streaming) => void handleExportXlsx(streaming)}
         onImportCsv={() => void handleImportCsv()}
         onExportCsv={() => void handleExportCsv()}
+        onRemoveDuplicates={handleRemoveDuplicates}
+        onTextToColumns={handleTextToColumns}
+        onCopyMarkdown={() => void handleCopyMarkdown()}
+        onPasteMarkdown={() => void handlePasteMarkdown()}
+        onInsertTemplate={handleInsertTemplate}
+        onPrintSheet={() => window.print()}
       />
 
-      <div className="vault-xlsx-formula-bar">
+      <div className="vault-xlsx-formula-bar relative">
         <span className="vault-xlsx-cell-badge">{selectionLabel}</span>
         <span className="vault-xlsx-fx" aria-hidden="true">
           fx
@@ -942,11 +1116,40 @@ export function XlsxDocument({
         <input
           type="text"
           aria-label={`Formula or value for ${activeRef}`}
-          placeholder="Enter value or formula (e.g. =SUM(A1:A4), =IF(B2>100,1,0))"
+          placeholder="Enter value or formula (e.g. =SUM(A1:A4), =XLOOKUP(A1,B1:B5,C1:C5))"
           value={activeCell?.v ?? ''}
           readOnly={effectiveReadOnly}
+          onFocus={() => setFormulaFocused(true)}
+          onBlur={() => setTimeout(() => setFormulaFocused(false), 150)}
           onChange={(e) => setCellValue(activeRef, e.target.value)}
         />
+        {formulaFocused &&
+          (activeCell?.v ?? '').startsWith('=') &&
+          (() => {
+            const q = (activeCell?.v ?? '').slice(1).split(/[+\-*/(,]/).pop()?.trim().toUpperCase() ?? ''
+            const matches = q
+              ? FORMULA_CATALOG.filter((f) => f.name.startsWith(q)).slice(0, 6)
+              : []
+            if (matches.length === 0) return null
+            return (
+              <div className="absolute left-20 top-full z-30 mt-0.5 w-72 rounded border border-border bg-popover p-1 shadow-md">
+                {matches.map((m) => (
+                  <button
+                    key={m.name}
+                    type="button"
+                    className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs hover:bg-accent"
+                    onMouseDown={(e) => {
+                      e.preventDefault()
+                      setCellValue(activeRef, `=${m.name}(`)
+                    }}
+                  >
+                    <span className="font-semibold">{m.name}</span>
+                    <span className="text-[10px] text-muted-foreground">{m.sig}</span>
+                  </button>
+                ))}
+              </div>
+            )
+          })()}
       </div>
 
       <div
@@ -1000,6 +1203,11 @@ export function XlsxDocument({
                       {!effectiveReadOnly && (
                         <span
                           className="vault-xlsx-col-resizer"
+                          title="Drag to resize · Double-click to auto-fit"
+                          onDoubleClick={(e) => {
+                            e.stopPropagation()
+                            autoFitCol(colIdx)
+                          }}
                           onMouseDown={(e) => {
                             e.stopPropagation()
                             startColResize(colIdx, e.clientX)
@@ -1092,7 +1300,8 @@ export function XlsxDocument({
                       ref,
                       activeSheet,
                       new Set(),
-                      workbook.definedNames
+                      workbook.definedNames,
+                      workbook.sheets
                     )
                     const display = isEditing
                       ? (cell?.v ?? '')
@@ -1173,6 +1382,10 @@ export function XlsxDocument({
                         data-frozen-col={colIdx < freeze.xSplit || undefined}
                         style={tdStyle}
                         onMouseDown={(e) => {
+                          if (formatPainterStyle && !effectiveReadOnly) {
+                            updateCell(ref, (prev) => ({ ...(prev ?? { v: '' }), f: formatPainterStyle }))
+                            setFormatPainterStyle(null)
+                          }
                           if (e.shiftKey) {
                             setFocusCell({ row: rowIdx, col: colIdx })
                           } else {
@@ -1183,7 +1396,7 @@ export function XlsxDocument({
                           if (editingRef && editingRef !== ref) setEditingRef(null)
                         }}
                         onMouseEnter={() => {
-                          if (selecting) setFocusCell({ row: rowIdx, col: colIdx })
+                          if (selecting || fillDragging) setFocusCell({ row: rowIdx, col: colIdx })
                         }}
                         onDoubleClick={() => {
                           if (!effectiveReadOnly) setEditingRef(ref)
@@ -1280,6 +1493,16 @@ export function XlsxDocument({
                             className="mt-0.5 block w-full border-t border-border bg-muted/40 px-1 text-[10px] outline-none"
                           />
                         )}
+                        {isAnchor && !effectiveReadOnly && (
+                          <span
+                            title="Drag to auto-fill series or formulas"
+                            onMouseDown={(e) => {
+                              e.stopPropagation()
+                              setFillDragging(true)
+                            }}
+                            className="absolute -bottom-1 -right-1 z-10 h-2.5 w-2.5 cursor-crosshair rounded-[1px] border border-background bg-primary"
+                          />
+                        )}
                       </td>
                     )
                   })}
@@ -1309,6 +1532,23 @@ export function XlsxDocument({
             />
           )
         })}
+
+        {/* Floating Sheet Charts */}
+        {(activeSheet.charts ?? []).map((chart) => (
+          <SheetChartCard
+            key={chart.id}
+            chart={chart}
+            sheet={activeSheet}
+            workbook={workbook}
+            readOnly={effectiveReadOnly}
+            onDelete={() =>
+              updateActiveSheet((s) => ({
+                ...s,
+                charts: (s.charts ?? []).filter((c) => c.id !== chart.id)
+              }))
+            }
+          />
+        ))}
       </div>
 
       <div className="vault-xlsx-footer-bar">
@@ -1321,6 +1561,13 @@ export function XlsxDocument({
                 key={sheet.id}
                 className="vault-xlsx-sheet-tab"
                 data-active={isCurrent || undefined}
+                draggable={!readOnly}
+                onDragStart={() => setDragSheetId(sheet.id)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => {
+                  if (dragSheetId) reorderSheet(dragSheetId, sheet.id)
+                  setDragSheetId(null)
+                }}
                 style={tabColor ? { borderBottom: `3px solid ${tabColor}` } : undefined}
               >
                 {renamingSheetId === sheet.id ? (
@@ -1367,15 +1614,26 @@ export function XlsxDocument({
             )
           })}
           {!readOnly && (
-            <button
-              type="button"
-              className="vault-xlsx-sheet-add"
-              title="Add sheet"
-              aria-label="Add sheet"
-              onClick={addSheet}
-            >
-              <Plus size={14} />
-            </button>
+            <>
+              <button
+                type="button"
+                className="vault-xlsx-sheet-add"
+                title="Add sheet"
+                aria-label="Add sheet"
+                onClick={addSheet}
+              >
+                <Plus size={14} />
+              </button>
+              <button
+                type="button"
+                className="vault-xlsx-sheet-add px-1.5 text-[11px]"
+                title="Duplicate active sheet"
+                aria-label="Duplicate active sheet"
+                onClick={() => duplicateSheet(activeSheet.id)}
+              >
+                Dup
+              </button>
+            </>
           )}
           {!readOnly && hiddenSheets.length > 0 && (
             <DropdownMenu>
@@ -1412,6 +1670,8 @@ export function XlsxDocument({
           {selectionSummary.count > 0 && (
             <>
               <span>Count: {selectionSummary.count}</span>
+              <span>Min: {selectionSummary.min}</span>
+              <span>Max: {selectionSummary.max}</span>
               <span>Avg: {selectionSummary.avg}</span>
               <span>Sum: {selectionSummary.sum}</span>
             </>
@@ -1432,5 +1692,126 @@ export function XlsxDocument({
         onUpdateCell={updateCell}
       />
     </article>
+  )
+}
+
+function SheetChartCard({
+  chart,
+  sheet,
+  workbook,
+  readOnly,
+  onDelete
+}: {
+  chart: SheetChart
+  sheet: XlsxSheet
+  workbook: XlsxWorkbook
+  readOnly: boolean
+  onDelete: () => void
+}): JSX.Element {
+  const b = parseRangeRef(chart.range)
+  const items: Array<{ label: string; value: number }> = []
+  if (b) {
+    for (let r = b.minR; r <= b.maxR; r++) {
+      const label =
+        b.maxC > b.minC
+          ? evaluateCell(cellRef(r, b.minC), sheet, new Set(), workbook.definedNames, workbook.sheets)
+          : String(r + 1)
+      const valCol = b.maxC > b.minC ? b.minC + 1 : b.minC
+      const raw = evaluateCell(cellRef(r, valCol), sheet, new Set(), workbook.definedNames, workbook.sheets)
+      const num = Number(raw)
+      if (raw !== '' && Number.isFinite(num)) items.push({ label: label || `#${r + 1}`, value: num })
+    }
+  }
+  const maxVal = Math.max(1, ...items.map((i) => Math.abs(i.value)))
+  const totalVal = items.reduce((s, i) => s + Math.max(0, i.value), 0) || 1
+  const colors = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4']
+
+  return (
+    <div
+      className="absolute z-10 rounded-md border border-border bg-card p-2.5 shadow-md"
+      style={{
+        left: `${44 + chart.col * 104}px`,
+        top: `${28 + chart.row * 28}px`,
+        width: `${chart.width ?? 280}px`
+      }}
+    >
+      <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
+        <span className="truncate">{chart.title}</span>
+        {!readOnly && (
+          <button type="button" onClick={onDelete} aria-label="Delete chart" className="opacity-60 hover:opacity-100">
+            <X size={12} />
+          </button>
+        )}
+      </div>
+      {items.length === 0 ? (
+        <div className="py-6 text-center text-[11px] text-muted-foreground">No numeric data in {chart.range}</div>
+      ) : chart.type === 'pie' ? (
+        <div className="flex items-center gap-3">
+          <svg width="96" height="96" viewBox="0 0 32 32">
+            {items.reduce<{ acc: number; nodes: JSX.Element[] }>(
+              (state, item, idx) => {
+                const pct = Math.max(0, item.value) / totalVal
+                const start = state.acc * 2 * Math.PI
+                const end = (state.acc + pct) * 2 * Math.PI
+                const x1 = 16 + 14 * Math.cos(start)
+                const y1 = 16 + 14 * Math.sin(start)
+                const x2 = 16 + 14 * Math.cos(end)
+                const y2 = 16 + 14 * Math.sin(end)
+                const large = pct > 0.5 ? 1 : 0
+                state.nodes.push(
+                  <path
+                    key={idx}
+                    d={`M16,16 L${x1},${y1} A14,14 0 ${large},1 ${x2},${y2} Z`}
+                    fill={colors[idx % colors.length]}
+                  />
+                )
+                state.acc += pct
+                return state
+              },
+              { acc: 0, nodes: [] }
+            ).nodes}
+          </svg>
+          <div className="space-y-0.5 text-[10px]">
+            {items.slice(0, 5).map((item, idx) => (
+              <div key={idx} className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-full" style={{ background: colors[idx % colors.length] }} />
+                <span className="truncate max-w-[120px]">{item.label}: {item.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <svg width="100%" height="120" viewBox="0 0 240 110">
+          {chart.type === 'bar' ? (
+            items.map((item, idx) => {
+              const barW = Math.max(8, 220 / items.length - 6)
+              const x = 10 + idx * (220 / items.length)
+              const h = (Math.abs(item.value) / maxVal) * 82
+              return (
+                <g key={idx}>
+                  <rect x={x} y={92 - h} width={barW} height={h} rx="2" fill={colors[idx % colors.length]} />
+                  <text x={x + barW / 2} y="105" textAnchor="middle" fontSize="8" fill="currentColor" opacity="0.7">
+                    {item.label.slice(0, 6)}
+                  </text>
+                </g>
+              )
+            })
+          ) : (
+            <polyline
+              fill="none"
+              stroke="#6366f1"
+              strokeWidth="2"
+              points={items
+                .map((item, idx) => {
+                  const x = items.length === 1 ? 120 : 12 + (idx * 216) / (items.length - 1)
+                  const y = 92 - (Math.abs(item.value) / maxVal) * 80
+                  return `${x},${y}`
+                })
+                .join(' ')}
+            />
+          )}
+        </svg>
+      )}
+    </div>
   )
 }

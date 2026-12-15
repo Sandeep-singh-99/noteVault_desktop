@@ -13,17 +13,20 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import type {
-  ConditionalFormatting,
-  DataValidation,
-  DefinedName,
-  RichTextRun,
-  SheetTable,
-  WorkbookProperties,
-  WorkbookView,
-  XlsxCell,
-  XlsxSheet,
-  XlsxWorkbook
+import {
+  buildPivotSummary,
+  parseRangeRef,
+  type ConditionalFormatting,
+  type DataValidation,
+  type DefinedName,
+  type RichTextRun,
+  type SheetChart,
+  type SheetTable,
+  type WorkbookProperties,
+  type WorkbookView,
+  type XlsxCell,
+  type XlsxSheet,
+  type XlsxWorkbook
 } from './xlsx-workbook'
 
 export type XlsxDialogType =
@@ -39,6 +42,9 @@ export type XlsxDialogType =
   | 'comment'
   | 'hyperlink'
   | 'rich-text'
+  | 'find-replace'
+  | 'chart'
+  | 'pivot'
 
 interface XlsxDialogsProps {
   dialog: XlsxDialogType
@@ -225,6 +231,36 @@ export function XlsxDialogs({
                 v: richText.map((r) => r.text).join(''),
                 richText
               }))
+              onClose()
+            }}
+            onClose={onClose}
+          />
+        )}
+        {dialog === 'find-replace' && (
+          <FindReplaceDialog
+            sheet={activeSheet}
+            onReplace={(updater) => onUpdateSheet(updater)}
+            onClose={onClose}
+          />
+        )}
+        {dialog === 'chart' && (
+          <ChartDialog
+            selectionLabel={selectionLabel}
+            charts={activeSheet.charts ?? []}
+            onSave={(charts) => {
+              onUpdateSheet((s) => ({ ...s, charts }))
+              onClose()
+            }}
+            onClose={onClose}
+          />
+        )}
+        {dialog === 'pivot' && (
+          <PivotDialog
+            workbook={workbook}
+            sheet={activeSheet}
+            selectionLabel={selectionLabel}
+            onCreateSheet={(pivotSheet) => {
+              onUpdateWorkbook((wb) => ({ ...wb, sheets: [...wb.sheets, pivotSheet] }))
               onClose()
             }}
             onClose={onClose}
@@ -1267,6 +1303,225 @@ function RichTextDialog({
         </Button>
         <Button size="sm" onClick={() => onSave(runs)}>
           Apply Rich Text
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+function FindReplaceDialog({
+  sheet,
+  onReplace,
+  onClose
+}: {
+  sheet: XlsxSheet
+  onReplace: (updater: (s: XlsxSheet) => XlsxSheet) => void
+  onClose: () => void
+}): JSX.Element {
+  const [findText, setFindText] = useState('')
+  const [replaceText, setReplaceText] = useState('')
+  const [matchCase, setMatchCase] = useState(false)
+  const [status, setStatus] = useState('')
+
+  function runReplace(all: boolean): void {
+    if (!findText) return
+    let count = 0
+    onReplace((s) => {
+      const nextCells = { ...s.cells }
+      for (const [ref, cell] of Object.entries(nextCells)) {
+        const raw = cell.v ?? ''
+        const hit = matchCase
+          ? raw.includes(findText)
+          : raw.toLowerCase().includes(findText.toLowerCase())
+        if (!hit) continue
+        const updated = matchCase
+          ? raw.split(findText).join(replaceText)
+          : raw.replace(new RegExp(findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), replaceText)
+        nextCells[ref] = { ...cell, v: updated }
+        count++
+        if (!all) break
+      }
+      return { ...s, cells: nextCells }
+    })
+    setStatus(count > 0 ? `Replaced ${count} cell(s)` : 'No matches found')
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Find & Replace</DialogTitle>
+        <DialogDescription>Search and replace values or formulas in {sheet.name}.</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-3 py-2 text-xs">
+        <div className="space-y-1">
+          <Label>Find</Label>
+          <Input value={findText} onChange={(e) => setFindText(e.target.value)} placeholder="Search text…" />
+        </div>
+        <div className="space-y-1">
+          <Label>Replace with</Label>
+          <Input value={replaceText} onChange={(e) => setReplaceText(e.target.value)} placeholder="Replacement…" />
+        </div>
+        <label className="flex items-center gap-2">
+          <Checkbox checked={matchCase} onCheckedChange={(v) => setMatchCase(Boolean(v))} />
+          <span>Match case</span>
+        </label>
+        {status && <p className="text-muted-foreground">{status}</p>}
+      </div>
+      <DialogFooter>
+        <Button variant="outline" size="sm" onClick={onClose}>Close</Button>
+        <Button variant="outline" size="sm" onClick={() => runReplace(false)}>Replace Next</Button>
+        <Button size="sm" onClick={() => runReplace(true)}>Replace All</Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+function ChartDialog({
+  selectionLabel,
+  charts,
+  onSave,
+  onClose
+}: {
+  selectionLabel: string
+  charts: SheetChart[]
+  onSave: (charts: SheetChart[]) => void
+  onClose: () => void
+}): JSX.Element {
+  const [type, setType] = useState<'bar' | 'line' | 'pie'>('bar')
+  const [title, setTitle] = useState('Chart')
+  const [range, setRange] = useState(selectionLabel.includes(':') ? selectionLabel : 'A1:B4')
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Charts</DialogTitle>
+        <DialogDescription>Create a chart from a label + value range (e.g. A1:B4).</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-3 py-2 text-xs">
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <Label>Chart Type</Label>
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value as 'bar' | 'line' | 'pie')}
+              className="h-8 w-full rounded border border-border bg-transparent px-2"
+            >
+              <option value="bar">Bar Chart</option>
+              <option value="line">Line Chart</option>
+              <option value="pie">Pie Chart</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label>Data Range</Label>
+            <Input value={range} onChange={(e) => setRange(e.target.value)} />
+          </div>
+        </div>
+        <div className="space-y-1">
+          <Label>Title</Label>
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+        </div>
+        {charts.length > 0 && (
+          <div className="space-y-1 border-t pt-2">
+            <Label className="text-muted-foreground">Existing Charts</Label>
+            {charts.map((c) => (
+              <div key={c.id} className="flex items-center justify-between rounded border px-2 py-1">
+                <span>{c.title} ({c.type} · {c.range})</span>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  onClick={() => onSave(charts.filter((x) => x.id !== c.id))}
+                >
+                  <Trash2 size={12} />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <DialogFooter>
+        <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+        <Button
+          size="sm"
+          onClick={() =>
+            onSave([
+              ...charts,
+              { id: crypto.randomUUID(), type, title: title.trim() || 'Chart', range: range.trim(), row: 1, col: 5 }
+            ])
+          }
+        >
+          Insert Chart
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+function PivotDialog({
+  workbook,
+  sheet,
+  selectionLabel,
+  onCreateSheet,
+  onClose
+}: {
+  workbook: XlsxWorkbook
+  sheet: XlsxSheet
+  selectionLabel: string
+  onCreateSheet: (pivotSheet: XlsxSheet) => void
+  onClose: () => void
+}): JSX.Element {
+  const [range, setRange] = useState(selectionLabel.includes(':') ? selectionLabel : 'A1:D4')
+  const [groupCol, setGroupCol] = useState(0)
+  const [valCol, setValCol] = useState(1)
+  const [agg, setAgg] = useState<'SUM' | 'COUNT' | 'AVERAGE'>('SUM')
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Pivot Summary Sheet</DialogTitle>
+        <DialogDescription>Group rows by a column and aggregate values into a new sheet.</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-3 py-2 text-xs">
+        <div className="space-y-1">
+          <Label>Source Range (with headers)</Label>
+          <Input value={range} onChange={(e) => setRange(e.target.value)} />
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <div className="space-y-1">
+            <Label>Group Col (0-based)</Label>
+            <Input type="number" min={0} value={groupCol} onChange={(e) => setGroupCol(Number(e.target.value))} />
+          </div>
+          <div className="space-y-1">
+            <Label>Value Col (0-based)</Label>
+            <Input type="number" min={0} value={valCol} onChange={(e) => setValCol(Number(e.target.value))} />
+          </div>
+          <div className="space-y-1">
+            <Label>Aggregation</Label>
+            <select
+              value={agg}
+              onChange={(e) => setAgg(e.target.value as 'SUM' | 'COUNT' | 'AVERAGE')}
+              className="h-8 w-full rounded border border-border bg-transparent px-2"
+            >
+              <option value="SUM">SUM</option>
+              <option value="COUNT">COUNT</option>
+              <option value="AVERAGE">AVERAGE</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+        <Button
+          size="sm"
+          onClick={() => {
+            const b = parseRangeRef(range)
+            if (!b) return
+            onCreateSheet(
+              buildPivotSummary(sheet, b, groupCol, valCol, agg, workbook.definedNames, workbook.sheets)
+            )
+          }}
+        >
+          Create Pivot Sheet
         </Button>
       </DialogFooter>
     </>

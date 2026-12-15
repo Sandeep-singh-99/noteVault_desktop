@@ -5,6 +5,7 @@ import {
   AlignRight,
   ArrowDownZA,
   ArrowUpAZ,
+  BarChart3,
   Bold,
   Check,
   ChevronDown,
@@ -26,12 +27,14 @@ import {
   Lock,
   MessageSquarePlus,
   MinusSquare,
+  Paintbrush,
   PanelLeft,
   PanelTop,
   Percent,
   PlusSquare,
   Printer,
   Redo2,
+  Replace,
   Rows3,
   Search,
   Settings2,
@@ -65,7 +68,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { HintTooltip } from '@/components/ui/tooltip'
 import type { XlsxDialogType } from './xlsx-dialogs'
-import type { BorderStyle, CellAlign, CellFormat, CellNumFmt } from './xlsx-workbook'
+import type {
+  BorderStyle,
+  CellAlign,
+  CellFormat,
+  CellNumFmt,
+  SheetTemplateKey
+} from './xlsx-workbook'
 
 export type FormulaPreset =
   | 'SUM'
@@ -73,12 +82,19 @@ export type FormulaPreset =
   | 'MIN'
   | 'MAX'
   | 'COUNT'
+  | 'SUMIF'
+  | 'COUNTIF'
+  | 'VLOOKUP'
+  | 'XLOOKUP'
   | 'IF'
+  | 'IFERROR'
   | 'ROUND'
   | 'UPPER'
   | 'LOWER'
   | 'LEN'
   | 'CONCAT'
+  | 'TEXTJOIN'
+  | 'TODAY'
   | 'ABS'
 
 export type FreezeMode = 'top-row' | 'first-col' | 'selection' | 'unfreeze'
@@ -93,11 +109,13 @@ interface XlsxRibbonProps {
   isAutoFiltered: boolean
   isProtected: boolean
   isMerged: boolean
+  isFormatPainterActive: boolean
   zoomScale: number
   findQuery: string
   activeFormat: CellFormat
   onUndo: () => void
   onRedo: () => void
+  onToggleFormatPainter: () => void
   onFormatChange: (patch: Partial<CellFormat>) => void
   onApplyBorder: (preset: BorderPreset, style?: BorderStyle) => void
   onClearFormat: () => void
@@ -124,6 +142,12 @@ interface XlsxRibbonProps {
   onExportXlsx: (streaming?: boolean) => void
   onImportCsv: () => void
   onExportCsv: () => void
+  onRemoveDuplicates: () => void
+  onTextToColumns: () => void
+  onCopyMarkdown: () => void
+  onPasteMarkdown: () => void
+  onInsertTemplate: (key: SheetTemplateKey) => void
+  onPrintSheet: () => void
 }
 
 export function XlsxRibbon({
@@ -135,11 +159,13 @@ export function XlsxRibbon({
   isAutoFiltered,
   isProtected,
   isMerged,
+  isFormatPainterActive,
   zoomScale,
   findQuery,
   activeFormat,
   onUndo,
   onRedo,
+  onToggleFormatPainter,
   onFormatChange,
   onApplyBorder,
   onClearFormat,
@@ -165,7 +191,13 @@ export function XlsxRibbon({
   onImportXlsx,
   onExportXlsx,
   onImportCsv,
-  onExportCsv
+  onExportCsv,
+  onRemoveDuplicates,
+  onTextToColumns,
+  onCopyMarkdown,
+  onPasteMarkdown,
+  onInsertTemplate,
+  onPrintSheet
 }: XlsxRibbonProps): JSX.Element {
   return (
     <div className="vault-xlsx-ribbon" role="toolbar" aria-label="Spreadsheet formatting">
@@ -231,7 +263,51 @@ export function XlsxRibbon({
                 <span>Export Active Sheet</span>
                 <DropdownMenuShortcut>.csv</DropdownMenuShortcut>
               </DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer" onClick={onCopyMarkdown}>
+                <Table2 size={14} className="text-muted-foreground" />
+                <span>Copy Selection as Markdown</span>
+              </DropdownMenuItem>
+              {!readOnly && (
+                <DropdownMenuItem className="cursor-pointer" onClick={onPasteMarkdown}>
+                  <Table2 size={14} className="text-muted-foreground" />
+                  <span>Paste Markdown Table</span>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem className="cursor-pointer" onClick={onPrintSheet}>
+                <Printer size={14} className="text-muted-foreground" />
+                <span>Print / Save PDF…</span>
+                <DropdownMenuShortcut>Ctrl+P</DropdownMenuShortcut>
+              </DropdownMenuItem>
             </DropdownMenuGroup>
+            {!readOnly && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="cursor-pointer">
+                    <FileSpreadsheet size={14} className="text-muted-foreground" />
+                    <span>New Sheet from Template</span>
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-48 p-1.5">
+                    {(
+                      [
+                        ['budget', 'Budget Tracker'],
+                        ['habit', 'Habit Tracker'],
+                        ['invoice', 'Invoice'],
+                        ['timeline', 'Project Timeline']
+                      ] as const
+                    ).map(([key, label]) => (
+                      <DropdownMenuItem
+                        key={key}
+                        className="cursor-pointer"
+                        onClick={() => onInsertTemplate(key)}
+                      >
+                        <span>{label}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </>
+            )}
             {!readOnly && (
               <>
                 <DropdownMenuSeparator />
@@ -288,6 +364,18 @@ export function XlsxRibbon({
                 onClick={onRedo}
               >
                 <Redo2 size={14} />
+              </Button>
+            </HintTooltip>
+            <HintTooltip label="Format Painter (copy cell style)">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Format Painter"
+                aria-pressed={isFormatPainterActive}
+                onClick={onToggleFormatPainter}
+              >
+                <Paintbrush size={14} />
               </Button>
             </HintTooltip>
           </div>
@@ -648,9 +736,9 @@ export function XlsxRibbon({
               <DropdownMenuContent align="start" className="w-56 p-1.5">
                 <DropdownMenuGroup>
                   <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wider">
-                    Aggregation
+                    Aggregation & Lookup
                   </DropdownMenuLabel>
-                  {(['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT'] as const).map((fn) => (
+                  {(['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'SUMIF', 'COUNTIF', 'VLOOKUP', 'XLOOKUP'] as const).map((fn) => (
                     <DropdownMenuItem
                       key={fn}
                       className="cursor-pointer"
@@ -665,9 +753,9 @@ export function XlsxRibbon({
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wider">
-                    Logic & Math
+                    Logic, Date & Math
                   </DropdownMenuLabel>
-                  {(['IF', 'ROUND', 'ABS'] as const).map((fn) => (
+                  {(['IF', 'IFERROR', 'ROUND', 'ABS', 'TODAY'] as const).map((fn) => (
                     <DropdownMenuItem
                       key={fn}
                       className="cursor-pointer"
@@ -683,7 +771,7 @@ export function XlsxRibbon({
                   <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wider">
                     Text
                   </DropdownMenuLabel>
-                  {(['UPPER', 'LOWER', 'LEN', 'CONCAT'] as const).map((fn) => (
+                  {(['UPPER', 'LOWER', 'LEN', 'CONCAT', 'TEXTJOIN'] as const).map((fn) => (
                     <DropdownMenuItem
                       key={fn}
                       className="cursor-pointer"
@@ -851,6 +939,22 @@ export function XlsxRibbon({
                   <DropdownMenuItem className="cursor-pointer" onClick={() => onOpenDialog('table')}>
                     <Table2 size={14} className="text-muted-foreground" />
                     <span>Excel Table</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="cursor-pointer" onClick={() => onOpenDialog('chart')}>
+                    <BarChart3 size={14} className="text-muted-foreground" />
+                    <span>Insert Chart (Bar / Line / Pie)</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="cursor-pointer" onClick={() => onOpenDialog('pivot')}>
+                    <Grid3x3 size={14} className="text-muted-foreground" />
+                    <span>Pivot Summary Sheet</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="cursor-pointer" onClick={onRemoveDuplicates}>
+                    <Eraser size={14} className="text-muted-foreground" />
+                    <span>Remove Duplicates (Selection)</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="cursor-pointer" onClick={onTextToColumns}>
+                    <Columns3 size={14} className="text-muted-foreground" />
+                    <span>Text to Columns (Comma)</span>
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     className="cursor-pointer"
@@ -1043,6 +1147,19 @@ export function XlsxRibbon({
             onChange={(e) => onFindChange(e.target.value)}
           />
         </div>
+        {!readOnly && (
+          <HintTooltip label="Find & Replace (Ctrl+H)">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Find and Replace"
+              onClick={() => onOpenDialog('find-replace')}
+            >
+              <Replace size={14} />
+            </Button>
+          </HintTooltip>
+        )}
       </div>
     </div>
   )

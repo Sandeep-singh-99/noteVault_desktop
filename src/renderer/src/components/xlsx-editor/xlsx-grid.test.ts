@@ -3,7 +3,17 @@ import { registerHooks } from 'node:module'
 import { test } from 'node:test'
 import type { XlsxSheet } from './xlsx-workbook'
 
-const { evaluateCell } = (await import(
+const {
+  autoFillCells,
+  buildPivotSummary,
+  createTemplateSheet,
+  evaluateCell,
+  exportRangeToMarkdown,
+  importMarkdownTable,
+  removeDuplicateRows,
+  shiftFormulaRefs,
+  textToColumns
+} = (await import(
   new URL('./xlsx-workbook.ts', import.meta.url).href
 )) as typeof import('./xlsx-workbook')
 
@@ -48,4 +58,102 @@ test('large sheets keep only visible, frozen, merged, and editing rows mounted',
   ])
   assert.equal(ranges[2].start, 4979)
   assert.ok(ranges.reduce((sum, range) => sum + range.end - range.start, 0) < 100)
+})
+
+test('cross-sheet, nested, lookup, conditional, text, and date formulas evaluate', () => {
+  const sheet2: XlsxSheet = {
+    id: 's2',
+    name: 'Rates',
+    rows: 5,
+    cols: 3,
+    cells: {
+      A1: { v: 'USD' },
+      B1: { v: '1' },
+      A2: { v: 'EUR' },
+      B2: { v: '1.1' }
+    }
+  }
+  const sheet1: XlsxSheet = {
+    id: 's1',
+    name: 'Main',
+    rows: 12,
+    cols: 5,
+    cells: {
+      A1: { v: 'EUR' },
+      B1: { v: '=VLOOKUP(A1,Rates!A1:B2,2,FALSE)' },
+      B2: { v: '=XLOOKUP("USD",Rates!A1:A2,Rates!B1:B2,"?")' },
+      B3: { v: '=INDEX(Rates!B1:B2,MATCH("EUR",Rates!A1:A2,0),1)' },
+      C1: { v: '10' },
+      C2: { v: '25' },
+      C3: { v: '30' },
+      D1: { v: '=SUMIF(C1:C3,">15")' },
+      D2: { v: '=COUNTIF(C1:C3,">=25")' },
+      D3: { v: '=IFERROR(1/0,99)' },
+      D4: { v: '=ROUND(AVERAGE(C1:C3),1)' },
+      E1: { v: '=TEXTJOIN("-",TRUE,TRIM("  hi "),LEFT("world",3))' },
+      E2: { v: '=DATEDIF(DATE(2026,1,1),DATE(2026,1,11),"D")' },
+      E3: { v: '=AND(1=1,OR(2>5,3<4))' }
+    }
+  }
+  const all = [sheet1, sheet2]
+  assert.equal(evaluateCell('B1', sheet1, new Set(), undefined, all), '1.1')
+  assert.equal(evaluateCell('B2', sheet1, new Set(), undefined, all), '1')
+  assert.equal(evaluateCell('B3', sheet1, new Set(), undefined, all), '1.1')
+  assert.equal(evaluateCell('D1', sheet1, new Set(), undefined, all), '55')
+  assert.equal(evaluateCell('D2', sheet1, new Set(), undefined, all), '2')
+  assert.equal(evaluateCell('D3', sheet1, new Set(), undefined, all), '99')
+  assert.equal(evaluateCell('D4', sheet1, new Set(), undefined, all), '21.7')
+  assert.equal(evaluateCell('E1', sheet1, new Set(), undefined, all), 'hi-wor')
+  assert.equal(evaluateCell('E2', sheet1, new Set(), undefined, all), '10')
+  assert.equal(evaluateCell('E3', sheet1, new Set(), undefined, all), 'TRUE')
+})
+
+test('autoFill, deduplication, textToColumns, markdown, pivot, and templates work', () => {
+  assert.equal(shiftFormulaRefs('=A1+$B$1', 2, 1), '=B3+$B$1')
+  const base: XlsxSheet = {
+    id: 's1',
+    name: 'Data',
+    rows: 6,
+    cols: 4,
+    cells: {
+      A1: { v: 'Dept' },
+      B1: { v: 'Spend' },
+      A2: { v: 'Eng' },
+      B2: { v: '100' },
+      A3: { v: 'Eng' },
+      B3: { v: '100' },
+      A4: { v: 'Sales' },
+      B4: { v: '50' },
+      C1: { v: 'a,b,c' }
+    }
+  }
+  const filled = autoFillCells(
+    { ...base, cells: { A1: { v: '2' }, A2: { v: '4' } } },
+    { minR: 0, maxR: 1, minC: 0, maxC: 0 },
+    { minR: 0, maxR: 3, minC: 0, maxC: 0 }
+  )
+  assert.equal(filled.cells.A3?.v, '6')
+  assert.equal(filled.cells.A4?.v, '8')
+
+  const { sheet: deduped, removed } = removeDuplicateRows(base, { minR: 1, maxR: 3, minC: 0, maxC: 1 })
+  assert.equal(removed, 1)
+  assert.equal(deduped.cells.A3?.v, 'Sales')
+
+  const split = textToColumns(base, 2, 0, 0, ',')
+  assert.equal(split.cells.C1?.v, 'a')
+  assert.equal(split.cells.D1?.v, 'b')
+  assert.equal(split.cells.E1?.v, 'c')
+
+  const md = exportRangeToMarkdown(deduped, { minR: 0, maxR: 2, minC: 0, maxC: 1 })
+  assert.ok(md.includes('| Dept | Spend |'))
+  const imported = importMarkdownTable(base, 4, 0, md)
+  assert.equal(imported.cells.A5?.v, 'Dept')
+  assert.equal(imported.cells.B6?.v, '100')
+
+  const pivot = buildPivotSummary(base, { minR: 0, maxR: 3, minC: 0, maxC: 1 }, 0, 1, 'SUM')
+  assert.equal(pivot.cells.A2?.v, 'Eng')
+  assert.equal(pivot.cells.B2?.v, '200')
+
+  const tmpl = createTemplateSheet('budget')
+  assert.equal(tmpl.name, 'Budget')
 })

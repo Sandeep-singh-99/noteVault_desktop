@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useLayoutEffect, useEffect, useRef, useState, type JSX } from 'react'
 import { Film, Music, Plus, Trash2, Video, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -88,7 +88,12 @@ export function PptxChartSvg({ chart }: { chart: SlideChart }): JSX.Element {
     let angle = 0
 
     return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="vault-pptx-chart-svg" role="img" aria-label={chart.title || 'Chart'}>
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="vault-pptx-chart-svg"
+        role="img"
+        aria-label={chart.title || 'Chart'}
+      >
         {chart.title?.trim() && (
           <text x={w / 2} y={16} textAnchor="middle" className="vault-pptx-chart-title">
             {chart.title}
@@ -104,7 +109,13 @@ export function PptxChartSvg({ chart }: { chart: SlideChart }): JSX.Element {
             <g key={i}>
               <path d={d} fill={chartColor(i)} stroke="var(--slide-bg)" strokeWidth="1.5" />
               {chart.showValue && sweep > 18 && (
-                <text x={lx} y={ly} textAnchor="middle" dominantBaseline="central" className="vault-pptx-chart-val-light">
+                <text
+                  x={lx}
+                  y={ly}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  className="vault-pptx-chart-val-light"
+                >
                   {val}
                 </text>
               )}
@@ -133,7 +144,12 @@ export function PptxChartSvg({ chart }: { chart: SlideChart }): JSX.Element {
     const r = Math.min(plotW, plotH) / 2 - 18
     const count = Math.max(3, categories.length)
     return (
-      <svg viewBox={`0 0 ${w} ${h}`} className="vault-pptx-chart-svg" role="img" aria-label={chart.title || 'Radar chart'}>
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="vault-pptx-chart-svg"
+        role="img"
+        aria-label={chart.title || 'Radar chart'}
+      >
         {chart.title?.trim() && (
           <text x={w / 2} y={16} textAnchor="middle" className="vault-pptx-chart-title">
             {chart.title}
@@ -153,7 +169,14 @@ export function PptxChartSvg({ chart }: { chart: SlideChart }): JSX.Element {
         {categories.map((cat, i) => {
           const [lx, ly] = polarPoint(cx, cy, r + 13, (i * 360) / count)
           return (
-            <text key={i} x={lx} y={ly} textAnchor="middle" dominantBaseline="central" className="vault-pptx-chart-axis">
+            <text
+              key={i}
+              x={lx}
+              y={ly}
+              textAnchor="middle"
+              dominantBaseline="central"
+              className="vault-pptx-chart-axis"
+            >
               {cat}
             </text>
           )
@@ -184,7 +207,12 @@ export function PptxChartSvg({ chart }: { chart: SlideChart }): JSX.Element {
   const stepX = plotW / Math.max(1, categories.length)
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="vault-pptx-chart-svg" role="img" aria-label={chart.title || 'Chart'}>
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      className="vault-pptx-chart-svg"
+      role="img"
+      aria-label={chart.title || 'Chart'}
+    >
       {chart.title?.trim() && (
         <text x={w / 2} y={16} textAnchor="middle" className="vault-pptx-chart-title">
           {chart.title}
@@ -194,7 +222,14 @@ export function PptxChartSvg({ chart }: { chart: SlideChart }): JSX.Element {
         const y = padT + plotH * (1 - t)
         return (
           <g key={t}>
-            <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="var(--slide-border)" strokeDasharray="3 3" />
+            <line
+              x1={padL}
+              y1={y}
+              x2={w - padR}
+              y2={y}
+              stroke="var(--slide-border)"
+              strokeDasharray="3 3"
+            />
             <text x={padL - 6} y={y + 3} textAnchor="end" className="vault-pptx-chart-axis">
               {Math.round(maxVal * t)}
             </text>
@@ -224,9 +259,21 @@ export function PptxChartSvg({ chart }: { chart: SlideChart }): JSX.Element {
               const y = padT + plotH - barH
               return (
                 <g key={`${cIdx}-${sIdx}`}>
-                  <rect x={x} y={y} width={barW} height={barH} rx="2" fill={chartColor(sIdx, s.color)} />
+                  <rect
+                    x={x}
+                    y={y}
+                    width={barW}
+                    height={barH}
+                    rx="2"
+                    fill={chartColor(sIdx, s.color)}
+                  />
                   {chart.showValue && (
-                    <text x={x + barW / 2} y={y - 4} textAnchor="middle" className="vault-pptx-chart-axis">
+                    <text
+                      x={x + barW / 2}
+                      y={y - 4}
+                      textAnchor="middle"
+                      className="vault-pptx-chart-axis"
+                    >
                       {val}
                     </text>
                   )}
@@ -247,7 +294,9 @@ export function PptxChartSvg({ chart }: { chart: SlideChart }): JSX.Element {
             const areaPts = `${pts[0]?.[0] ?? padL},${padT + plotH} ${poly} ${pts[pts.length - 1]?.[0] ?? padL},${padT + plotH}`
             return (
               <g key={sIdx}>
-                {chart.type === 'area' && <polygon points={areaPts} fill={color} fillOpacity={0.22} />}
+                {chart.type === 'area' && (
+                  <polygon points={areaPts} fill={color} fillOpacity={0.22} />
+                )}
                 <polyline fill="none" stroke={color} strokeWidth="2.5" points={poly} />
                 {pts.map(([x, y], cIdx) => (
                   <g key={cIdx}>
@@ -459,40 +508,55 @@ export function PptxMediaView({
   readOnly?: boolean
   onChange: (next: SlideMedia | undefined) => void
 }): JSX.Element {
-  const fileInput = useRef<HTMLInputElement>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [failedSrc, setFailedSrc] = useState<string>()
+  const currentChange = useRef<typeof onChange | null>(null)
+  useLayoutEffect(() => {
+    currentChange.current = readOnly || media ? null : onChange
+    return () => {
+      currentChange.current = null
+    }
+  }, [onChange, readOnly, media])
   const [urlDraft, setUrlDraft] = useState('')
 
-  function handleFile(file: File | undefined): void {
-    if (!file || readOnly) return
-    const type = file.type.startsWith('audio/') ? 'audio' : 'video'
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onChange({ type, src: reader.result, name: file.name })
-      }
+  async function pickMedia(): Promise<void> {
+    if (readOnly || loading) return
+    setLoading(true)
+    setError('')
+    try {
+      if (!window.api?.vault?.pickSlideMedia)
+        throw Error('Open the updated desktop app to insert local media.')
+      const clip = await window.api.vault.pickSlideMedia()
+      if (clip) currentChange.current?.(clip)
+    } catch (e) {
+      if (currentChange.current)
+        setError(e instanceof Error ? e.message : 'Could not insert media.')
+    } finally {
+      if (currentChange.current) setLoading(false)
     }
-    reader.readAsDataURL(file)
   }
 
   if (!media) {
     return (
       <div className="vault-pptx-media-empty">
         <Film size={28} aria-hidden="true" />
-        <p>Embed video, audio, or a YouTube link (exported via PptxGenJS)</p>
+        <p>{loading ? 'Copying media to the vault…' : 'Add a video, an audio clip, or a link'}</p>
+        {error && <p role="alert">{error}</p>}
         {!readOnly && (
           <div className="vault-pptx-media-actions">
-            <input
-              ref={fileInput}
-              type="file"
-              accept="video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg,audio/mp4"
-              className="sr-only"
-              onChange={(e) => handleFile(e.target.files?.[0])}
-            />
-            <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={loading}
+              onClick={() => void pickMedia()}
+            >
               <Video size={13} className="mr-1.5" /> Pick Video / Audio
             </Button>
             <input
               type="url"
+              disabled={loading}
               aria-label="YouTube or media URL"
               placeholder="Paste YouTube or media URL…"
               value={urlDraft}
@@ -507,7 +571,7 @@ export function PptxMediaView({
             <Button
               type="button"
               size="sm"
-              disabled={!urlDraft.trim()}
+              disabled={loading || !urlDraft.trim()}
               onClick={() => {
                 if (!urlDraft.trim()) return
                 onChange({
@@ -537,11 +601,14 @@ export function PptxMediaView({
           <X size={13} />
         </button>
       )}
+      {failedSrc === media.src && (
+        <span role="alert">This clip is unavailable or its format cannot be played.</span>
+      )}
       {media.type === 'audio' ? (
         <div className="vault-pptx-audio-card">
           <Music size={28} aria-hidden="true" />
           <span>{media.name || 'Audio Clip'}</span>
-          <audio controls src={media.src} />
+          <audio controls preload="none" src={media.src} onError={() => setFailedSrc(media.src)} />
         </div>
       ) : media.type === 'online' ? (
         <iframe
@@ -552,7 +619,13 @@ export function PptxMediaView({
           className="vault-pptx-media-frame"
         />
       ) : (
-        <video controls src={media.src} className="vault-pptx-media-frame" />
+        <video
+          controls
+          preload="none"
+          src={media.src}
+          onError={() => setFailedSrc(media.src)}
+          className="vault-pptx-media-frame"
+        />
       )}
     </div>
   )
@@ -571,9 +644,20 @@ function ShapeGraphic({ shape }: { shape: SlideShape }): JSX.Element {
   const paths: Record<Exclude<SlideShapeKind, 'line'>, JSX.Element> = {
     rect: <rect x="2" y="2" width="96" height="96" fill={fill} stroke={stroke} strokeWidth="3" />,
     roundRect: (
-      <rect x="2" y="2" width="96" height="96" rx="14" fill={fill} stroke={stroke} strokeWidth="3" />
+      <rect
+        x="2"
+        y="2"
+        width="96"
+        height="96"
+        rx="14"
+        fill={fill}
+        stroke={stroke}
+        strokeWidth="3"
+      />
     ),
-    ellipse: <ellipse cx="50" cy="50" rx="48" ry="48" fill={fill} stroke={stroke} strokeWidth="3" />,
+    ellipse: (
+      <ellipse cx="50" cy="50" rx="48" ry="48" fill={fill} stroke={stroke} strokeWidth="3" />
+    ),
     triangle: <polygon points="50,4 96,95 4,95" fill={fill} stroke={stroke} strokeWidth="3" />,
     diamond: <polygon points="50,3 97,50 50,97 3,50" fill={fill} stroke={stroke} strokeWidth="3" />,
     rightArrow: (

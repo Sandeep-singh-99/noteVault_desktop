@@ -21,7 +21,8 @@ const api = {
     check: () => ipcRenderer.invoke('updates:check'),
     restart: () => ipcRenderer.invoke('updates:restart'),
     onChange: (listener: (state: AppUpdateState) => void) => {
-      const handler = (_event: Electron.IpcRendererEvent, state: AppUpdateState): void => listener(state)
+      const handler = (_event: Electron.IpcRendererEvent, state: AppUpdateState): void =>
+        listener(state)
       ipcRenderer.on('updates:changed', handler)
       return () => ipcRenderer.removeListener('updates:changed', handler)
     }
@@ -30,6 +31,9 @@ const api = {
     getConfig: () => ipcRenderer.invoke('vault:get-config'),
     pickFolder: () => ipcRenderer.invoke('vault:pick-folder'),
     openFolder: (targetPath?: string) => ipcRenderer.invoke('vault:open-folder', targetPath),
+    importSlides: (bytes: Uint8Array) => ipcRenderer.invoke('pptx:import', bytes),
+    pickSlideMedia: () => ipcRenderer.invoke('pptx:pick-media'),
+    exportSlides: (body: string, name: string) => ipcRenderer.invoke('pptx:export', body, name),
     openNoteFile: (noteId: string) => ipcRenderer.invoke('vault:open-note-file', noteId),
     load: () => ipcRenderer.invoke('vault:load'),
     save: (payload: {

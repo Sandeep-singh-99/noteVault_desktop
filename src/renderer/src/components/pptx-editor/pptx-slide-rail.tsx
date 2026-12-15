@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
+import { SlideLayer } from './slide-layer'
+import { surface } from './slide-style'
+import type { SlideMaster } from './pptx-deck'
 import { ArrowDown, ArrowUp, Copy, EyeOff, Trash2 } from 'lucide-react'
 import {
   defaultChartData,
@@ -8,7 +11,7 @@ import {
   type PptxSlide,
   type SlideTheme
 } from './pptx-deck'
-import { PptxChartSvg, PptxMediaView, PptxShapesLayer } from './pptx-elements'
+import { PptxChartSvg, PptxShapesLayer } from './pptx-elements'
 
 function thumbStyle(theme: SlideTheme, bgOverride?: string): CSSProperties {
   const palette = slideThemes[theme]
@@ -22,17 +25,19 @@ function thumbStyle(theme: SlideTheme, bgOverride?: string): CSSProperties {
   } as CSSProperties
 }
 
-function SlideThumbCanvas({
+export function SlideThumbCanvas({
   slide,
   index,
   theme,
   showNumbers,
+  master,
   footerText
 }: {
   slide: PptxSlide
   index: number
   theme: SlideTheme
   showNumbers?: boolean
+  master?: SlideMaster
   footerText?: string
 }): JSX.Element {
   const hostRef = useRef<HTMLSpanElement>(null)
@@ -67,18 +72,25 @@ function SlideThumbCanvas({
   }
 
   return (
-    <span ref={hostRef} className="vault-pptx-thumb-stage-host" aria-hidden="true">
+    <span
+      ref={hostRef}
+      style={{ aspectRatio: String((master?.width || 13.333333) / (master?.height || 7.5)) }}
+      className="vault-pptx-thumb-stage-host"
+      aria-hidden="true"
+    >
       <span
         className={`vault-pptx-thumb-canvas ${bodySizeClass}`}
         style={{
           ...thumbStyle(slide.theme ?? theme, slide.bgColor),
           fontFamily: slide.fontFamily || undefined,
           textAlign: slide.align ?? 'left',
+          ...surface(slide, master),
+          height: (960 * (master?.height || 7.5)) / (master?.width || 13.333333),
           transform: `scale(${scale})`
         }}
         data-layout={slide.layout}
       >
-        {slide.layout === 'title' || slide.layout === 'section' ? (
+        {slide.freeform ? null : slide.layout === 'title' || slide.layout === 'section' ? (
           <span
             className="vault-pptx-title-layout"
             style={{
@@ -91,10 +103,7 @@ function SlideThumbCanvas({
             }}
           >
             <span className="vault-pptx-accent-bar" />
-            <span
-              className="vault-pptx-input-hero"
-              style={{ textAlign: slide.align ?? 'left' }}
-            >
+            <span className="vault-pptx-input-hero" style={{ textAlign: slide.align ?? 'left' }}>
               {slide.title.trim() || 'Untitled Slide'}
             </span>
             {slide.subtitle?.trim() && (
@@ -108,10 +117,7 @@ function SlideThumbCanvas({
           </span>
         ) : (
           <span className="vault-pptx-content-layout">
-            <span
-              className="vault-pptx-input-heading"
-              style={{ textAlign: slide.align ?? 'left' }}
-            >
+            <span className="vault-pptx-input-heading" style={{ textAlign: slide.align ?? 'left' }}>
               {slide.title.trim() || 'Untitled Slide'}
             </span>
             <span className="vault-pptx-divider" />
@@ -175,7 +181,7 @@ function SlideThumbCanvas({
                 <PptxChartSvg chart={slide.chart ?? defaultChartData()} />
               </span>
             ) : slide.layout === 'media' ? (
-              <PptxMediaView media={slide.media} readOnly onChange={() => {}} />
+              <span className="vault-pptx-media-empty">{slide.media?.name || 'Media'}</span>
             ) : slide.layout === 'shapes' ? null : (
               <span className="vault-pptx-present-body" style={bodyTextStyle}>
                 {slide.body}
@@ -183,6 +189,7 @@ function SlideThumbCanvas({
             )}
           </span>
         )}
+        <SlideLayer slide={slide} master={master} />
         <PptxShapesLayer shapes={slide.shapes} readOnly />
         {footerText?.trim() && <span className="vault-pptx-slide-footer">{footerText.trim()}</span>}
         {showNumbers && <span className="vault-pptx-slide-number">{index + 1}</span>}
@@ -198,6 +205,7 @@ interface PptxSlideRailProps {
   gridView: boolean
   readOnly?: boolean
   showNumbers?: boolean
+  master?: SlideMaster
   footerText?: string
   onSelectSlide: (slideId: string) => void
   onMoveSlide: (index: number, delta: -1 | 1) => void
@@ -213,6 +221,7 @@ export function PptxSlideRail({
   gridView,
   readOnly,
   showNumbers,
+  master,
   footerText,
   onSelectSlide,
   onMoveSlide,
@@ -316,6 +325,9 @@ export function PptxSlideRail({
             <button
               type="button"
               className="vault-pptx-thumb"
+              style={{
+                aspectRatio: String((master?.width || 13.333333) / (master?.height || 7.5))
+              }}
               aria-label={`Slide ${index + 1}: ${slide.title.trim() || 'Untitled Slide'}`}
               aria-current={isActive ? 'true' : undefined}
               onClick={() => onSelectSlide(slide.id)}
@@ -325,6 +337,7 @@ export function PptxSlideRail({
                 index={index}
                 theme={theme}
                 showNumbers={showNumbers}
+                master={master}
                 footerText={footerText}
               />
             </button>

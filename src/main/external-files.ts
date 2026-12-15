@@ -4,6 +4,7 @@ import { statSync } from 'node:fs'
 import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { importPresentation } from './pptx-import'
 import { replaceFile } from './atomic-file'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
 import { findVaultNoteIdByDiskPath } from './vault-storage'
@@ -73,15 +74,19 @@ export async function readExternalFilePayload(filePath: string): Promise<Externa
 
   try {
     if (!isSupportedExternalFile(resolved)) throw new Error('This file type is unsupported.')
-    if (ext === '.pptx') {
-      if (matchedNoteId) return { ok: true, filePath: resolved, fileName, body: '', matchedNoteId }
-      throw new Error(
-        'NoteVault cannot edit external PowerPoint files. Open this file in PowerPoint.'
-      )
-    }
+    if (ext === '.pptx' && matchedNoteId)
+      return { ok: true, filePath: resolved, fileName, body: '', matchedNoteId }
     const approvedPath = await realpath(resolved)
     if (extname(approvedPath).toLowerCase() !== ext)
       throw new Error('The file link changes the file type.')
+    if (ext === '.pptx') {
+      return {
+        ok: true,
+        filePath: resolved,
+        fileName,
+        body: await importPresentation(await readFile(approvedPath))
+      }
+    }
     let body: string
     let revision: string | undefined
     if (ext === '.docx') {
@@ -145,11 +150,13 @@ export function pendingExternalWrites(): Promise<ExternalSaveResult>[] {
 
 export async function finishExternalWrites(): Promise<void> {
   for (;;) {
-    if (replacingDocx.size) throw new Error('Finish replacing the original Word document before restarting.')
+    if (replacingDocx.size)
+      throw new Error('Finish replacing the original Word document before restarting.')
     const pending = pendingExternalWrites()
     if (!pending.length) return
     const results = await Promise.all(pending)
-    if (results.some(({ ok }) => !ok)) throw new Error('An external file could not be saved. Resolve it before restarting.')
+    if (results.some(({ ok }) => !ok))
+      throw new Error('An external file could not be saved. Resolve it before restarting.')
   }
 }
 
@@ -179,6 +186,9 @@ export function registerExternalFileIpc(
   getMainWindow: () => BrowserWindow | null,
   consumePendingPath: () => string | null
 ): void {
+  ipcMain.handle('pptx:import', (_event, bytes: Uint8Array) =>
+    importPresentation(Buffer.from(bytes))
+  )
   ipcMain.handle('external-file:consume-pending', async () => {
     const pending = consumePendingPath()
     if (!pending) return null

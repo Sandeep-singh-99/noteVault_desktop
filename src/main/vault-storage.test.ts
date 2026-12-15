@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import PptxGenJS from 'pptxgenjs'
+import JSZip from 'jszip'
 
 test('vault and external file operations preserve existing data', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'notevault-test-'))
@@ -37,7 +38,10 @@ test('vault and external file operations preserve existing data', async (t) => {
   })
   t.after(() => hook.deregister())
   const { handlers, dialog } = (await import(mockElectron)) as {
-    handlers: Map<string, (event: object, payload?: object) => Promise<Record<string, unknown>>>
+    handlers: Map<
+      string,
+      (event: object, payload?: object | string, name?: string) => Promise<Record<string, unknown>>
+    >
     dialog: { showMessageBox: () => Promise<{ response: number }> }
   }
   const vault = (await import(
@@ -147,7 +151,24 @@ test('vault and external file operations preserve existing data', async (t) => {
       deck.addSlide().addText('Second slide', { x: 1, y: 1 })
       await deck.writeFile({ fileName: deckPath })
       const originalBytes = await readFile(deckPath)
-      assert.equal((await external.readExternalFilePayload(deckPath)).ok, false)
+      const imported = await external.readExternalFilePayload(deckPath)
+      assert.equal(imported.ok, true)
+      const slides = JSON.parse(imported.body).slides
+      assert.equal(slides.length, 2)
+      assert.equal(slides[0].objects[0].text, 'First slide')
+      assert.equal(slides[1].objects[0].text, 'Second slide')
+      const copy = JSON.parse(imported.body)
+      copy.slides[0].objects[0].text = 'Edited copy'
+      copy.slides[0].motion = 'wipe'
+      copy.slides[0].advance = 5
+      copy.slides[0].gradient = '#4488ff'
+      const output = await vault.buildPptxBuffer(JSON.stringify(copy), 'Edited')
+      const reimport = JSON.parse((await invoke('pptx:import', output)) as unknown as string)
+      assert.equal(reimport.slides[0].objects[0].text, 'Edited copy')
+      assert.equal(reimport.slides[0].motion, 'wipe')
+      assert.equal(reimport.slides[0].advance, 5)
+      assert.equal(reimport.slides[0].gradient.toLowerCase(), '#4488ff')
+      assert.equal(reimport.slides[1].objects[0].text, 'Second slide')
       assert.equal((await invoke('external-file:save', { filePath: deckPath, body: '' })).ok, false)
       assert.deepEqual(await readFile(deckPath), originalBytes)
 
@@ -243,6 +264,84 @@ test('vault and external file operations preserve existing data', async (t) => {
         true
       )
       assert.match((await external.readExternalFilePayload(path)).body, /Edited in the vault/)
+    }
+  )
+  await t.test(
+    'PowerPoint uses small media references, supports seeking and embeds clips after a vault move',
+    async () => {
+      const media = (await import(
+        new URL('./pptx-media.ts', import.meta.url).href
+      )) as typeof import('./pptx-media')
+      const { vaultPath } = await vault.getVaultConfig()
+      const bytes = Buffer.alloc(512 * 1024, 7)
+      bytes[123] = 42
+      const input = join(root, 'demo.mp4')
+      const audio = join(root, 'demo.mp3')
+      await writeFile(input, bytes)
+      await writeFile(audio, 'sound')
+      Object.assign(dialog, {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [input] })
+      })
+      const clip = await invoke('pptx:pick-media')
+      assert.equal(clip.type, 'video')
+      assert.equal(JSON.stringify(clip).length < 200, true)
+      const src = String(clip.src)
+      assert.equal((await media.storeMedia(vaultPath, input)).src, src)
+      const soundtrack = await media.storeMedia(vaultPath, audio)
+      assert.equal(soundtrack.type, 'audio')
+      await rm(input)
+      const res = await media.mediaResponse(
+        vaultPath,
+        new Request(src, { headers: { Range: 'bytes=120-125' } })
+      )
+      assert.equal(res.status, 206)
+      assert.equal(res.headers.get('content-range'), 'bytes 120-125/' + bytes.length)
+      assert.deepEqual(Buffer.from(await res.arrayBuffer()), bytes.subarray(120, 126))
+      assert.equal(
+        (
+          await media.mediaResponse(
+            vaultPath,
+            new Request(src, { headers: { Range: 'bytes=700000-' } })
+          )
+        ).status,
+        416
+      )
+      await assert.rejects(media.mediaPath(vaultPath, 'nv-media://vault/../vault.json'))
+      const body = JSON.stringify({
+        slides: [
+          { layout: 'media', media: clip },
+          { layout: 'media', media: soundtrack },
+          { layout: 'content', objects: [{ kind: 'media', media: clip, x: 1, y: 1, w: 50, h: 50 }] }
+        ]
+      })
+      const records = [
+        ...notes,
+        { ...notes[0], id: 'deck', title: 'Demo', fileName: 'Demo.pptx', body }
+      ]
+      const result = await invoke('vault:save', { vaultPath, notes: records, folders: [] })
+      assert.equal(result.ok, true, String(result.error))
+      const dest = join(root, 'moved-media')
+      const moved = await invoke('vault:change-location', {
+        currentPath: vaultPath,
+        nextPath: dest,
+        vaultName: 'New',
+        notes: records,
+        folders: []
+      })
+      assert.equal(moved.ok, true, String(moved.error))
+      assert.deepEqual(await readFile(await media.mediaPath(dest, src)), bytes)
+      const archive = await JSZip.loadAsync(await readFile(join(dest, 'Demo.pptx')))
+      const videos = archive.file(/\.mp4$/)
+      assert.equal(videos.length, 2)
+      for (const video of videos) assert.deepEqual(await video.async('nodebuffer'), bytes)
+      assert.equal(await archive.file(/\.mp3$/)[0].async('string'), 'sound')
+      const exported = join(root, 'copy.pptx')
+      Object.assign(dialog, {
+        showSaveDialog: async () => ({ canceled: false, filePath: exported })
+      })
+      await handlers.get('pptx:export')!({ sender: window.webContents }, body, 'Demo copy')
+      const copy = await JSZip.loadAsync(await readFile(exported))
+      assert.deepEqual(await copy.file(/\.mp4$/)[0].async('nodebuffer'), bytes)
     }
   )
 })

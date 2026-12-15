@@ -1,8 +1,23 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
-import { existsSync, realpathSync } from 'fs'
-import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, stat, writeFile } from 'fs/promises'
-import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'path'
+import { pipeline } from 'node:stream/promises'
+import { PresentationMedia, mediaPath, storeMedia, mediaExtensions } from './pptx-media'
+import { existsSync, realpathSync, createWriteStream } from 'fs'
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  rmdir,
+  stat,
+  writeFile
+} from 'fs/promises'
+import { dirname, isAbsolute, join, normalize, resolve } from 'path'
+import type { CanvasItem, SlideMaster } from '../renderer/src/components/pptx-editor/pptx-deck'
+import JSZip from 'jszip'
 import PptxGenJS from 'pptxgenjs'
+import { vaultFilePath } from './vault-path'
 import { replaceFile } from './atomic-file'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
 import { executeSqlQuery } from './sql-service'
@@ -195,34 +210,6 @@ function canonicalPath(p: string): string {
   }
 }
 
-async function vaultFilePath(root: string, file: string, internal = false): Promise<string> {
-  const fullPath = resolve(root, file)
-  const relativePath = relative(root, fullPath)
-  const parts = relativePath.split(sep)
-  if (
-    isAbsolute(file) ||
-    isAbsolute(relativePath) ||
-    !parts[0] ||
-    parts[0] === '..' ||
-    (process.platform === 'win32' && relativePath.includes(':')) ||
-    (!internal && parts[0].toLowerCase() === '.notevault')
-  ) {
-    throw new Error('A vault file path is outside its allowed location.')
-  }
-  let current = root
-  for (const part of parts) {
-    current = join(current, part)
-    try {
-      if ((await lstat(current)).isSymbolicLink())
-        throw new Error('Vault files cannot use symbolic links.')
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') break
-      throw error
-    }
-  }
-  return fullPath
-}
-
 export async function findVaultNoteIdByDiskPath(diskPath: string): Promise<string | null> {
   const config = await getVaultConfig()
   const stored = await readStoredVault(config.vaultPath)
@@ -300,16 +287,30 @@ function addSlideHeader(
   })
 }
 
-export async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<Buffer> {
+async function preparePptx(
+  rawBody: string,
+  fallbackTitle: string,
+  root: string
+): Promise<Buffer | JSZip> {
+  const media = new PresentationMedia()
   const pres = new PptxGenJS()
-  pres.layout = 'LAYOUT_16x9'
+  pres.layout = 'LAYOUT_WIDE'
   pres.title = fallbackTitle
 
   let deck: {
+    master?: SlideMaster
+    transition?: string
     theme?: string
     showSlideNumbers?: boolean
     footerText?: string
     slides?: Array<{
+      motion?: string
+      advance?: number
+      speed?: number
+      gradient?: string
+      freeform?: boolean
+      objects?: CanvasItem[]
+      backdrop?: string
       layout?: string
       title?: string
       subtitle?: string
@@ -371,6 +372,11 @@ export async function buildPptxBuffer(rawBody: string, fallbackTitle: string): P
     }
   }
 
+  const master = deck.master || {}
+  const width = master.width || 13.333333
+  const height = master.height || 7.5
+  pres.defineLayout({ name: 'NV', width, height })
+  pres.layout = 'NV'
   const defaultPalette = pptxThemes[deck.theme ?? 'light'] ?? pptxThemes.light
   const showSlideNumbers = deck.showSlideNumbers ?? true
   const slides =
@@ -380,15 +386,23 @@ export async function buildPptxBuffer(rawBody: string, fallbackTitle: string): P
 
   for (let idx = 0; idx < slides.length; idx++) {
     const item = slides[idx]
-    const palette = (item.theme && pptxThemes[item.theme]) || defaultPalette
+    const base = (item.theme && pptxThemes[item.theme]) || defaultPalette
+    const palette = {
+      ...base,
+      bg: cleanHex(master.paper, base.bg),
+      fg: cleanHex(master.ink, base.fg),
+      accent: cleanHex(master.accent, base.accent)
+    }
     const slide = pres.addSlide()
     const bgHex = cleanHex(item.bgColor, palette.bg)
     const bodyColor = cleanHex(item.textColor, palette.fg)
-    slide.background = { color: bgHex }
+    slide.background = item.backdrop?.startsWith('data:image/')
+      ? { data: item.backdrop }
+      : { color: bgHex }
     if (item.hidden) slide.hidden = true
     const titleText = (item.title ?? '').trim() || 'Untitled Slide'
     const align = item.align ?? 'left'
-    const fontFace = item.fontFamily || 'Segoe UI'
+    const fontFace = item.fontFamily || master.font || 'Segoe UI'
     const bodyFontSize =
       item.fontSizePt ?? (item.fontSize === 'sm' ? 15 : item.fontSize === 'lg' ? 23 : 19)
     const bodyStyleOpts = {
@@ -399,303 +413,365 @@ export async function buildPptxBuffer(rawBody: string, fallbackTitle: string): P
       underline: item.underline ? ({ style: 'sng' } as const) : undefined
     }
 
-    if (item.layout === 'title' || item.layout === 'section') {
-      const barX = align === 'center' ? 6.1 : align === 'right' ? 11.4 : 0.8
-      slide.addShape(pres.ShapeType.rect, {
-        x: barX,
-        y: 2.05,
-        w: 1.1,
-        h: 0.08,
-        fill: { color: palette.accent }
-      })
-      slide.addText(titleText, {
-        x: 0.8,
-        y: 2.25,
-        w: 11.7,
-        h: 1.2,
-        fontSize: item.layout === 'section' ? 36 : 40,
-        bold: true,
-        align,
-        color: palette.fg,
-        fontFace
-      })
-      if (item.subtitle?.trim()) {
-        slide.addText(item.subtitle.trim(), {
+    if (!item.freeform) {
+      if (item.layout === 'title' || item.layout === 'section') {
+        const barX = align === 'center' ? 6.1 : align === 'right' ? 11.4 : 0.8
+        slide.addShape(pres.ShapeType.rect, {
+          x: barX,
+          y: 2.05,
+          w: 1.1,
+          h: 0.08,
+          fill: { color: palette.accent }
+        })
+        slide.addText(titleText, {
           x: 0.8,
-          y: 3.55,
+          y: 2.25,
           w: 11.7,
-          h: 0.8,
-          fontSize: 20,
+          h: 1.2,
+          fontSize: item.layout === 'section' ? 36 : 40,
+          bold: true,
           align,
-          color: palette.muted,
+          color: palette.fg,
           fontFace
         })
-      }
-    } else if (item.layout === 'two-column') {
-      slide.addText(titleText, {
-        x: 0.7,
-        y: 0.45,
-        w: 11.9,
-        h: 0.75,
-        fontSize: 28,
-        bold: true,
-        align,
-        color: palette.fg,
-        fontFace: 'Segoe UI'
-      })
-      slide.addShape(pres.ShapeType.rect, {
-        x: 0.7,
-        y: 1.25,
-        w: 11.9,
-        h: 0.03,
-        fill: { color: palette.accent }
-      })
-      let bodyY = 1.5
-      if (item.leftHeading?.trim() || item.rightHeading?.trim()) {
-        slide.addText(item.leftHeading?.trim() ?? '', {
-          x: 0.7,
-          y: 1.45,
-          w: 5.7,
-          h: 0.45,
-          fontSize: 18,
-          bold: true,
-          color: palette.accent,
-          fontFace: 'Segoe UI'
-        })
-        slide.addText(item.rightHeading?.trim() ?? '', {
-          x: 6.9,
-          y: 1.45,
-          w: 5.7,
-          h: 0.45,
-          fontSize: 18,
-          bold: true,
-          color: palette.accent,
-          fontFace: 'Segoe UI'
-        })
-        bodyY = 1.95
-      }
-      slide.addText(item.body ?? '', {
-        x: 0.7,
-        y: bodyY,
-        w: 5.7,
-        h: 4.8,
-        ...bodyStyleOpts,
-        align,
-        color: palette.fg,
-        valign: 'top'
-      })
-      slide.addText(item.rightBody ?? '', {
-        x: 6.9,
-        y: bodyY,
-        w: 5.7,
-        h: 4.8,
-        ...bodyStyleOpts,
-        align,
-        color: palette.fg,
-        valign: 'top'
-      })
-    } else if (item.layout === 'image') {
-      slide.addText(titleText, {
-        x: 0.7,
-        y: 0.45,
-        w: 11.9,
-        h: 0.75,
-        fontSize: 28,
-        bold: true,
-        align,
-        color: palette.fg,
-        fontFace: 'Segoe UI'
-      })
-      slide.addShape(pres.ShapeType.rect, {
-        x: 0.7,
-        y: 1.25,
-        w: 11.9,
-        h: 0.03,
-        fill: { color: palette.accent }
-      })
-      slide.addText(item.body ?? '', {
-        x: 0.7,
-        y: 1.5,
-        w: 5.7,
-        h: 5.2,
-        ...bodyStyleOpts,
-        align,
-        color: palette.fg,
-        valign: 'top'
-      })
-      const img = item.imageUrl?.trim()
-      if (img) {
-        try {
-          const imgOpts: PptxGenJS.ImageProps = {
-            x: 6.8,
-            y: 1.5,
-            w: 5.8,
-            h: 4.8,
-            rounding: Boolean(item.imageRounding),
-            flipH: Boolean(item.imageFlipH),
-            flipV: Boolean(item.imageFlipV),
-            sizing: {
-              type: item.imageSizing === 'cover' ? 'cover' : 'contain',
-              w: 5.8,
-              h: 4.8
-            }
-          }
-          if (img.startsWith('data:image/')) {
-            slide.addImage({ ...imgOpts, data: img })
-          } else if (/^https?:\/\//i.test(img)) {
-            slide.addImage({ ...imgOpts, path: img })
-          }
-        } catch {
-          // Ignore invalid image URLs during .pptx export.
+        if (item.subtitle?.trim()) {
+          slide.addText(item.subtitle.trim(), {
+            x: 0.8,
+            y: 3.55,
+            w: 11.7,
+            h: 0.8,
+            fontSize: 20,
+            align,
+            color: palette.muted,
+            fontFace
+          })
         }
-      }
-    } else if (item.layout === 'table') {
-      addSlideHeader(slide, pres, titleText, align, palette)
-      const rows = (
-        Array.isArray(item.tableData) && item.tableData.length > 0
-          ? item.tableData
-          : [
-              ['Column 1', 'Column 2'],
-              ['Value 1', 'Value 2']
-            ]
-      ).map((row, rowIndex) =>
-        row.map((cell) => ({
-          text: String(cell ?? ''),
-          options: {
-            bold: rowIndex === 0,
-            color: rowIndex === 0 ? 'FFFFFF' : bodyColor,
-            fill: { color: rowIndex === 0 ? palette.accent : palette.bg },
-            fontFace,
-            fontSize: 14
+      } else if (item.layout === 'two-column') {
+        slide.addText(titleText, {
+          x: 0.7,
+          y: 0.45,
+          w: 11.9,
+          h: 0.75,
+          fontSize: 28,
+          bold: true,
+          align,
+          color: palette.fg,
+          fontFace: 'Segoe UI'
+        })
+        slide.addShape(pres.ShapeType.rect, {
+          x: 0.7,
+          y: 1.25,
+          w: 11.9,
+          h: 0.03,
+          fill: { color: palette.accent }
+        })
+        let bodyY = 1.5
+        if (item.leftHeading?.trim() || item.rightHeading?.trim()) {
+          slide.addText(item.leftHeading?.trim() ?? '', {
+            x: 0.7,
+            y: 1.45,
+            w: 5.7,
+            h: 0.45,
+            fontSize: 18,
+            bold: true,
+            color: palette.accent,
+            fontFace: 'Segoe UI'
+          })
+          slide.addText(item.rightHeading?.trim() ?? '', {
+            x: 6.9,
+            y: 1.45,
+            w: 5.7,
+            h: 0.45,
+            fontSize: 18,
+            bold: true,
+            color: palette.accent,
+            fontFace: 'Segoe UI'
+          })
+          bodyY = 1.95
+        }
+        slide.addText(item.body ?? '', {
+          x: 0.7,
+          y: bodyY,
+          w: 5.7,
+          h: 4.8,
+          ...bodyStyleOpts,
+          align,
+          color: palette.fg,
+          valign: 'top'
+        })
+        slide.addText(item.rightBody ?? '', {
+          x: 6.9,
+          y: bodyY,
+          w: 5.7,
+          h: 4.8,
+          ...bodyStyleOpts,
+          align,
+          color: palette.fg,
+          valign: 'top'
+        })
+      } else if (item.layout === 'image') {
+        slide.addText(titleText, {
+          x: 0.7,
+          y: 0.45,
+          w: 11.9,
+          h: 0.75,
+          fontSize: 28,
+          bold: true,
+          align,
+          color: palette.fg,
+          fontFace: 'Segoe UI'
+        })
+        slide.addShape(pres.ShapeType.rect, {
+          x: 0.7,
+          y: 1.25,
+          w: 11.9,
+          h: 0.03,
+          fill: { color: palette.accent }
+        })
+        slide.addText(item.body ?? '', {
+          x: 0.7,
+          y: 1.5,
+          w: 5.7,
+          h: 5.2,
+          ...bodyStyleOpts,
+          align,
+          color: palette.fg,
+          valign: 'top'
+        })
+        const img = item.imageUrl?.trim()
+        if (img) {
+          try {
+            const imgOpts: PptxGenJS.ImageProps = {
+              x: 6.8,
+              y: 1.5,
+              w: 5.8,
+              h: 4.8,
+              rounding: Boolean(item.imageRounding),
+              flipH: Boolean(item.imageFlipH),
+              flipV: Boolean(item.imageFlipV),
+              sizing: {
+                type: item.imageSizing === 'cover' ? 'cover' : 'contain',
+                w: 5.8,
+                h: 4.8
+              }
+            }
+            if (img.startsWith('data:image/')) {
+              slide.addImage({ ...imgOpts, data: img })
+            } else if (/^https?:\/\//i.test(img)) {
+              slide.addImage({ ...imgOpts, path: img })
+            }
+          } catch {
+            // Ignore invalid image URLs during .pptx export.
           }
+        }
+      } else if (item.layout === 'table') {
+        addSlideHeader(slide, pres, titleText, align, palette)
+        const rows = (
+          Array.isArray(item.tableData) && item.tableData.length > 0
+            ? item.tableData
+            : [
+                ['Column 1', 'Column 2'],
+                ['Value 1', 'Value 2']
+              ]
+        ).map((row, rowIndex) =>
+          row.map((cell) => ({
+            text: String(cell ?? ''),
+            options: {
+              bold: rowIndex === 0,
+              color: rowIndex === 0 ? 'FFFFFF' : bodyColor,
+              fill: { color: rowIndex === 0 ? palette.accent : palette.bg },
+              fontFace,
+              fontSize: 14
+            }
+          }))
+        )
+        slide.addTable(rows, {
+          x: 0.7,
+          y: 1.55,
+          w: 11.9,
+          border: { type: 'solid', pt: 1, color: palette.muted }
+        })
+      } else if (item.layout === 'chart' && item.chart) {
+        addSlideHeader(slide, pres, titleText, align, palette)
+        const categories =
+          Array.isArray(item.chart.categories) && item.chart.categories.length > 0
+            ? item.chart.categories
+            : ['Q1', 'Q2', 'Q3']
+        const chartData = (item.chart.series ?? []).map((s) => ({
+          name: s.name || 'Series',
+          labels: categories,
+          values: categories.map((_, i) => Number(s.values?.[i]) || 0)
         }))
-      )
-      slide.addTable(rows, {
-        x: 0.7,
-        y: 1.55,
-        w: 11.9,
-        border: { type: 'solid', pt: 1, color: palette.muted }
-      })
-    } else if (item.layout === 'chart' && item.chart) {
-      addSlideHeader(slide, pres, titleText, align, palette)
-      const categories =
-        Array.isArray(item.chart.categories) && item.chart.categories.length > 0
-          ? item.chart.categories
-          : ['Q1', 'Q2', 'Q3']
-      const chartData = (item.chart.series ?? []).map((s) => ({
-        name: s.name || 'Series',
-        labels: categories,
-        values: categories.map((_, i) => Number(s.values?.[i]) || 0)
-      }))
-      if (chartData.length > 0) {
-        const chartType = item.chart.type ?? 'bar'
-        slide.addChart(chartType, chartData, {
+        if (chartData.length > 0) {
+          const chartType = item.chart.type ?? 'bar'
+          slide.addChart(chartType, chartData, {
+            x: 0.7,
+            y: 1.5,
+            w: 11.9,
+            h: 5.1,
+            showTitle: Boolean(item.chart.title?.trim()),
+            title: item.chart.title?.trim(),
+            titleColor: palette.fg,
+            showLegend: item.chart.showLegend !== false,
+            legendColor: palette.fg,
+            showValue: Boolean(item.chart.showValue),
+            catAxisLabelColor: palette.muted,
+            valAxisLabelColor: palette.muted,
+            chartColors: ['694476', '2563EB', '059669', 'D97706', 'DC2626', '0891B2']
+          })
+        }
+      } else if (item.layout === 'media' && item.media?.src) {
+        addSlideHeader(slide, pres, titleText, align, palette)
+        const mediaSrc = item.media.src.trim()
+        if (item.media.type === 'online') {
+          slide.addMedia({ type: 'online', link: mediaSrc, x: 1.2, y: 1.55, w: 10.9, h: 5 })
+        } else {
+          const audio = item.media.type === 'audio'
+          const ext = mediaSrc.match(/^data:[^/]+\/([a-z0-9]+)/i)?.[1]
+          const source =
+            media.placeholder(mediaSrc) ??
+            (mediaSrc.startsWith('data:')
+              ? { data: mediaSrc, extn: ext === 'mpeg' ? 'mp3' : ext }
+              : { path: mediaSrc })
+          slide.addMedia({
+            ...source,
+            type: audio ? 'audio' : 'video',
+            x: audio ? 4.2 : 1.2,
+            y: audio ? 3.2 : 1.55,
+            w: audio ? 4.9 : 10.9,
+            h: audio ? 1.2 : 5
+          })
+        }
+      } else if (item.layout === 'shapes') {
+        addSlideHeader(slide, pres, titleText, align, palette)
+      } else {
+        addSlideHeader(slide, pres, titleText, align, palette)
+        slide.addText(item.body ?? '', {
           x: 0.7,
           y: 1.5,
           w: 11.9,
-          h: 5.1,
-          showTitle: Boolean(item.chart.title?.trim()),
-          title: item.chart.title?.trim(),
-          titleColor: palette.fg,
-          showLegend: item.chart.showLegend !== false,
-          legendColor: palette.fg,
-          showValue: Boolean(item.chart.showValue),
-          catAxisLabelColor: palette.muted,
-          valAxisLabelColor: palette.muted,
-          chartColors: ['694476', '2563EB', '059669', 'D97706', 'DC2626', '0891B2']
+          h: 5.2,
+          ...bodyStyleOpts,
+          align,
+          color: bodyColor,
+          valign: 'top'
         })
       }
-    } else if (item.layout === 'media' && item.media?.src) {
-      addSlideHeader(slide, pres, titleText, align, palette)
-      const mediaSrc = item.media.src.trim()
-      try {
-        if (item.media.type === 'online') {
-          slide.addMedia({ type: 'online', link: mediaSrc, x: 1.2, y: 1.55, w: 10.9, h: 5.0 })
-        } else {
-          const mediaType = item.media.type === 'audio' ? 'audio' : 'video'
-          if (mediaSrc.startsWith('data:')) {
-            const extMatch = mediaSrc.match(/^data:[^/]+\/([a-z0-9]+)/i)
-            slide.addMedia({
-              type: mediaType,
-              data: mediaSrc,
-              extn: extMatch?.[1] === 'mpeg' ? 'mp3' : extMatch?.[1],
-              x: mediaType === 'audio' ? 4.2 : 1.2,
-              y: mediaType === 'audio' ? 3.2 : 1.55,
-              w: mediaType === 'audio' ? 4.9 : 10.9,
-              h: mediaType === 'audio' ? 1.2 : 5.0
+
+      if (Array.isArray(item.shapes)) {
+        for (const shape of item.shapes) {
+          const shapeKind = shape.kind ?? pres.ShapeType.rect
+          const x = typeof shape.x === 'number' ? shape.x : 1
+          const y = typeof shape.y === 'number' ? shape.y : 1.5
+          const w = typeof shape.w === 'number' ? shape.w : 2.6
+          const h = typeof shape.h === 'number' ? shape.h : 1.5
+          const fill = { color: cleanHex(shape.fill, palette.accent) }
+          const line = { color: cleanHex(shape.line, palette.accent), width: 1.5 }
+          if (shapeKind !== 'line' && shape.text?.trim()) {
+            slide.addText(shape.text.trim(), {
+              shape: shapeKind,
+              x,
+              y,
+              w,
+              h,
+              fill,
+              line,
+              color: cleanHex(shape.textColor, 'FFFFFF'),
+              align: 'center',
+              valign: 'middle',
+              fontFace,
+              fontSize: 14,
+              bold: true
             })
           } else {
-            slide.addMedia({
-              type: mediaType,
-              path: mediaSrc,
-              x: mediaType === 'audio' ? 4.2 : 1.2,
-              y: mediaType === 'audio' ? 3.2 : 1.55,
-              w: mediaType === 'audio' ? 4.9 : 10.9,
-              h: mediaType === 'audio' ? 1.2 : 5.0
+            slide.addShape(shapeKind, {
+              x,
+              y,
+              w,
+              h,
+              fill: shapeKind === 'line' ? undefined : fill,
+              line
             })
           }
         }
-      } catch {
-        // Ignore unsupported media sources during .pptx export.
       }
-    } else if (item.layout === 'shapes') {
-      addSlideHeader(slide, pres, titleText, align, palette)
-    } else {
-      addSlideHeader(slide, pres, titleText, align, palette)
-      slide.addText(item.body ?? '', {
-        x: 0.7,
-        y: 1.5,
-        w: 11.9,
-        h: 5.2,
-        ...bodyStyleOpts,
-        align,
-        color: bodyColor,
-        valign: 'top'
+    }
+    for (const obj of item.objects || []) {
+      const pos = {
+        x: (obj.x * width) / 100,
+        y: (obj.y * height) / 100,
+        w: (obj.w * width) / 100,
+        h: (obj.h * height) / 100,
+        rotate: obj.rotation || 0
+      }
+      const transparency = 100 - (obj.opacity ?? 100)
+      if (obj.kind === 'image' && obj.src?.startsWith('data:image/')) {
+        slide.addImage({ ...pos, data: obj.src, transparency, rounding: !!obj.radius })
+        continue
+      }
+      if (obj.kind === 'table' && obj.text) {
+        slide.addTable(
+          obj.text.split('\n').map((row) => row.split('\t').map((text) => ({ text }))),
+          { ...pos, autoPage: false, fontSize: obj.size || 14, color: bodyColor }
+        )
+        continue
+      }
+      if (obj.kind === 'chart' && obj.chart) {
+        const c = obj.chart
+        slide.addChart(
+          c.type as PptxGenJS.CHART_NAME,
+          c.series.map((s) => ({ name: s.name, labels: c.categories, values: s.values })),
+          pos
+        )
+        continue
+      }
+      if (obj.kind === 'media' && obj.media && /^(data:|nv-media:)/.test(obj.media.src)) {
+        slide.addMedia({
+          ...pos,
+          type: obj.media.type === 'audio' ? 'audio' : 'video',
+          ...(media.placeholder(obj.media.src) ?? { data: obj.media.src })
+        })
+        continue
+      }
+      if (obj.kind === 'shape' || (obj.fill && obj.fill !== 'transparent') || obj.border) {
+        const shape = obj.shape || (obj.radius ? 'roundRect' : 'rect')
+        slide.addShape(shape as PptxGenJS.SHAPE_NAME, {
+          ...pos,
+          fill: {
+            color: cleanHex(obj.fill, palette.accent),
+            transparency: obj.fill === 'transparent' || !obj.fill ? 100 : transparency
+          },
+          line: { color: cleanHex(obj.border, palette.accent), transparency: obj.border ? 0 : 100 },
+          shadow: obj.shadow ? { type: 'outer', blur: 5, offset: 2, opacity: 0.2 } : undefined
+        })
+      }
+      if (obj.text)
+        slide.addText(obj.text, {
+          ...pos,
+          margin: 0.03,
+          align: obj.align || 'left',
+          valign: 'middle',
+          color: cleanHex(obj.color, bodyColor),
+          fontFace: obj.font || fontFace,
+          fontSize: obj.size || 18,
+          bold: obj.bold,
+          italic: obj.italic,
+          underline: obj.underline ? { style: 'sng' } : undefined,
+          transparency
+        })
+    }
+    if (master.logo?.startsWith('data:image/'))
+      slide.addImage({
+        data: master.logo,
+        x: width * 0.87,
+        y: height * 0.03,
+        w: width * 0.1,
+        h: height * 0.08
       })
-    }
-
-    if (Array.isArray(item.shapes)) {
-      for (const shape of item.shapes) {
-        const shapeKind = shape.kind ?? pres.ShapeType.rect
-        const x = typeof shape.x === 'number' ? shape.x : 1
-        const y = typeof shape.y === 'number' ? shape.y : 1.5
-        const w = typeof shape.w === 'number' ? shape.w : 2.6
-        const h = typeof shape.h === 'number' ? shape.h : 1.5
-        const fill = { color: cleanHex(shape.fill, palette.accent) }
-        const line = { color: cleanHex(shape.line, palette.accent), width: 1.5 }
-        if (shapeKind !== 'line' && shape.text?.trim()) {
-          slide.addText(shape.text.trim(), {
-            shape: shapeKind,
-            x,
-            y,
-            w,
-            h,
-            fill,
-            line,
-            color: cleanHex(shape.textColor, 'FFFFFF'),
-            align: 'center',
-            valign: 'middle',
-            fontFace,
-            fontSize: 14,
-            bold: true
-          })
-        } else {
-          slide.addShape(shapeKind, {
-            x,
-            y,
-            w,
-            h,
-            fill: shapeKind === 'line' ? undefined : fill,
-            line
-          })
-        }
-      }
-    }
-
     if (deck.footerText?.trim()) {
       slide.addText(deck.footerText.trim(), {
         x: 0.7,
-        y: 6.95,
+        y: height * 0.93,
         w: 10.5,
         h: 0.35,
         fontSize: 10,
@@ -707,8 +783,8 @@ export async function buildPptxBuffer(rawBody: string, fallbackTitle: string): P
 
     if (showSlideNumbers) {
       slide.addText(`${idx + 1}`, {
-        x: 12.1,
-        y: 6.95,
+        x: width * 0.91,
+        y: height * 0.93,
         w: 0.6,
         h: 0.35,
         fontSize: 10,
@@ -724,7 +800,73 @@ export async function buildPptxBuffer(rawBody: string, fallbackTitle: string): P
   }
 
   const out = await pres.write({ outputType: 'nodebuffer' })
-  return Buffer.isBuffer(out) ? out : Buffer.from(out as ArrayBuffer)
+  const bytes = Buffer.isBuffer(out) ? out : Buffer.from(out as ArrayBuffer)
+  if (
+    !media.pending &&
+    !deck.transition &&
+    !slides.some((s) => s.motion || s.gradient || s.advance)
+  )
+    return bytes
+  // PptxGenJS does not expose slide transitions or gradient backgrounds.
+  const zip = await JSZip.loadAsync(bytes)
+  for (const [idx, s] of slides.entries()) {
+    const path = 'ppt/slides/slide' + (idx + 1) + '.xml'
+    let xml = await zip.file(path)!.async('string')
+    if (s.gradient && !s.backdrop) {
+      const end = cleanHex(s.gradient, 'FFFFFF')
+      xml = xml.replace(
+        /<p:bgPr><a:solidFill><a:srgbClr val="([a-f0-9]{6})"\/><\/a:solidFill><\/p:bgPr>/i,
+        '<p:bgPr><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="$1"/></a:gs><a:gs pos="100000"><a:srgbClr val="' +
+          end +
+          '"/></a:gs></a:gsLst><a:lin ang="2100000" scaled="1"/></a:gradFill></p:bgPr>'
+      )
+    }
+    const effect = s.motion ?? deck.transition
+    const tag =
+      effect === 'slide' || effect === 'fly'
+        ? '<p:push dir="l"/>'
+        : effect === 'wipe'
+          ? '<p:wipe dir="r"/>'
+          : effect === 'zoom'
+            ? '<p:zoom dir="in"/>'
+            : effect && effect !== 'none'
+              ? '<p:fade/>'
+              : ''
+    const timing =
+      s.advance && Number.isFinite(s.advance) ? ' advTm="' + Math.round(s.advance * 1000) + '"' : ''
+    const speed = (s.speed || 0.55) < 0.5 ? 'fast' : (s.speed || 0.55) > 1 ? 'slow' : 'med'
+    if (tag || timing)
+      xml = xml.replace(
+        '</p:sld>',
+        '<p:transition spd="' + speed + '"' + timing + '>' + tag + '</p:transition></p:sld>'
+      )
+    zip.file(path, xml)
+  }
+  if (media.pending) await media.attach(zip, root)
+  return zip
+}
+
+export async function buildPptxBuffer(rawBody: string, fallbackTitle: string): Promise<Buffer> {
+  const output = await preparePptx(rawBody, fallbackTitle, (await getVaultConfig()).vaultPath)
+  return Buffer.isBuffer(output)
+    ? output
+    : output.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+}
+
+async function writePresentation(
+  root: string,
+  path: string,
+  body: string,
+  title: string
+): Promise<void> {
+  const output = await preparePptx(body, title, root)
+  await replaceFile(path, async (temporary) => {
+    if (Buffer.isBuffer(output)) return writeFile(temporary, output)
+    await pipeline(
+      output.generateNodeStream({ streamFiles: true, compression: 'DEFLATE' }),
+      createWriteStream(temporary)
+    )
+  })
 }
 
 async function syncNoteFilesToDisk(
@@ -795,7 +937,9 @@ async function syncNoteFilesToDisk(
     const noteBody = note.body ?? ''
     let content: string | Buffer
     if (isPptx) {
-      content = await buildPptxBuffer(noteBody, safeBase)
+      await writePresentation(vaultPath, fullPath, noteBody, safeBase)
+      if (!fileExists) createdFiles.push(fullPath)
+      continue
     } else if (isXlsx) {
       content = await buildXlsxBuffer(noteBody)
     } else if (isDocx) {
@@ -849,7 +993,8 @@ async function saveVaultToPath(
   vaultName: string,
   notes: VaultNoteRecord[],
   folders: VaultFolderRecord[],
-  tags?: string[]
+  tags?: string[],
+  copyFrom?: string
 ): Promise<void> {
   if (
     !Array.isArray(notes) ||
@@ -882,6 +1027,24 @@ async function saveVaultToPath(
   const createdFolders: string[] = []
   try {
     await ensureDir(dirname(indexPath), createdFolders)
+    if (copyFrom) {
+      const copied = new Set<string>()
+      for (const note of notes) {
+        if (!note.fileName?.toLowerCase().endsWith('.pptx')) continue
+        // Include references held only by saved slide versions.
+        for (const [src] of note.body.matchAll(
+          /nv-media:\/\/vault\/[a-f0-9]{64}\.(?:mp4|webm|mp3|wav|ogg|m4a)/g
+        )) {
+          if (copied.has(src)) continue
+          const dest = await mediaPath(vaultPath, src)
+          const source = await mediaPath(copyFrom, src)
+          await ensureDir(dirname(dest), createdFolders)
+          await replaceFile(dest, (temp) => copyFile(source, temp))
+          createdFiles.push(dest)
+          copied.add(src)
+        }
+      }
+    }
     const { exportedFiles, exportedMeta } = await syncNoteFilesToDisk(
       vaultPath,
       notes,
@@ -944,6 +1107,44 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
     return shell.openPath(dir)
   })
 
+  ipcMain.handle('pptx:pick-media', async (event) => {
+    const win = getMainWindow()
+    if (!win || event.sender !== win.webContents) throw Error('Invalid media request.')
+    const { vaultPath } = await getVaultConfig()
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Insert video or audio',
+      properties: ['openFile'],
+      filters: [{ name: 'Video and audio', extensions: mediaExtensions }]
+    })
+    if (result.canceled || !result.filePaths.length) return null
+    const clip = await storeMedia(vaultPath, result.filePaths[0])
+    if ((await getVaultConfig()).vaultPath !== vaultPath)
+      throw Error('Vault changed during import. Please retry.')
+    return clip
+  })
+  ipcMain.handle('pptx:export', async (event, body: string, name: string) => {
+    const win = getMainWindow()
+    if (!win || event.sender !== win.webContents)
+      throw Error('Invalid presentation export request.')
+    const { vaultPath } = await getVaultConfig()
+    const result = await dialog.showSaveDialog(win, {
+      title: 'Export presentation copy',
+      defaultPath: sanitizeSegment(name, 'Presentation') + '.pptx',
+      filters: [{ name: 'PowerPoint', extensions: ['pptx'] }]
+    })
+    if (result.canceled || !result.filePath) return
+    const deck = JSON.parse(body)
+    for (const slide of deck.slides) {
+      if (
+        slide.media &&
+        !/^(data:|nv-media:)/.test(slide.media.src) &&
+        slide.media.type !== 'online'
+      )
+        delete slide.media
+      if (!slide.imageUrl?.startsWith('data:image/')) delete slide.imageUrl
+    }
+    await writePresentation(vaultPath, result.filePath, JSON.stringify(deck), name)
+  })
   ipcMain.handle('vault:open-note-file', async (_event, noteId: string) => {
     const config = await getVaultConfig()
     const stored = await readStoredVault(config.vaultPath)
@@ -1079,7 +1280,8 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
             config.vaultName,
             payload.notes,
             payload.folders,
-            payload.tags
+            payload.tags,
+            sameVault ? undefined : current.vaultPath
           )
           await writeVaultConfig(config)
           return {

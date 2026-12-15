@@ -15,6 +15,9 @@ import {
   type SlideTheme
 } from './pptx-deck'
 import { PptxChartView, PptxMediaView, PptxShapesLayer } from './pptx-elements'
+import { useStudio } from './use-studio'
+import { SlideLayer } from './slide-layer'
+import { surface } from './slide-style'
 import { PptxPresenter } from './pptx-presenter'
 import { PptxRibbon } from './pptx-ribbon'
 import { PptxSlideRail } from './pptx-slide-rail'
@@ -64,6 +67,16 @@ export function PptxDocument({
     deck.slides.findIndex((slide) => slide.id === activeSlideId)
   )
   const activeSlide = deck.slides[activeIndex] ?? deck.slides[0]
+  const studio = useStudio(
+    deck,
+    activeIndex,
+    fileName,
+    !!readOnly || presenting,
+    gridView,
+    updateSlide,
+    updateDeck,
+    setActiveSlideId
+  )
   const showNumbers = deck.showSlideNumbers ?? true
 
   function commitDeck(nextDeck: PptxDeck): void {
@@ -148,6 +161,7 @@ export function PptxDocument({
   function switchLayout(layout: SlideLayout): void {
     if (!activeSlide || readOnly) return
     updateSlide({
+      freeform: false,
       layout,
       subtitle:
         (layout === 'title' || layout === 'section') && activeSlide.subtitle === undefined
@@ -169,8 +183,7 @@ export function PptxDocument({
         layout === 'table' && (!activeSlide.tableData || activeSlide.tableData.length === 0)
           ? defaultTableData()
           : activeSlide.tableData,
-      chart:
-        layout === 'chart' && !activeSlide.chart ? defaultChartData() : activeSlide.chart,
+      chart: layout === 'chart' && !activeSlide.chart ? defaultChartData() : activeSlide.chart,
       shapes:
         layout === 'shapes' && (!activeSlide.shapes || activeSlide.shapes.length === 0)
           ? [createShape('roundRect', 0), createShape('rightArrow', 1)]
@@ -253,6 +266,15 @@ export function PptxDocument({
 
   function insertListItem(kind: 'bullet' | 'number'): void {
     if (!activeSlide || readOnly) return
+    if (studio.one) {
+      const lines = (studio.one.text || '').split('\n')
+      studio.patch({
+        text: lines
+          .map((line, i) => (kind === 'bullet' ? '• ' : String(i + 1) + '. ') + line)
+          .join('\n')
+      })
+      return
+    }
     const current = activeSlide.body
     const lines = current ? current.split('\n').length : 0
     const marker = kind === 'bullet' ? '• ' : `${lines + 1}. `
@@ -315,7 +337,20 @@ export function PptxDocument({
 
       <PptxRibbon
         deck={deck}
-        activeSlide={activeSlide}
+        activeSlide={
+          studio.one
+            ? {
+                ...activeSlide,
+                fontFamily: studio.one.font,
+                fontSizePt: studio.one.size,
+                textColor: studio.one.color,
+                align: studio.one.align,
+                bold: studio.one.bold,
+                italic: studio.one.italic,
+                underline: studio.one.underline
+              }
+            : activeSlide
+        }
         activeIndex={activeIndex}
         readOnly={readOnly}
         gridView={gridView}
@@ -326,24 +361,71 @@ export function PptxDocument({
         onUndo={handleUndo}
         onRedo={handleRedo}
         onCanvasZoomChange={setCanvasZoom}
-        onToggleGrid={() => setGridView((v) => !v)}
+        onToggleGrid={() => {
+          if (studio.panel) studio.togglePanel(studio.panel)
+          setGridView((v) => !v)
+        }}
         onToggleNotes={() => setShowNotes((v) => !v)}
         onAddSlide={addSlide}
+        tools={!readOnly && studio.tools}
+        inspector={gridView ? undefined : studio.panel}
+        objectPropertiesOpen={!gridView && !!studio.one && studio.panel === 'Properties'}
+        onInspector={(panel) => {
+          setGridView(false)
+          studio.togglePanel(panel)
+        }}
+        onText={() => {
+          setGridView(false)
+          studio.addText()
+        }}
+        onBlank={() => {
+          setGridView(false)
+          studio.addBlank()
+        }}
+        onImage={() => {
+          setGridView(false)
+          studio.openImages()
+        }}
+        onShape={(shape) => {
+          setGridView(false)
+          studio.shape(shape)
+        }}
         onSwitchLayout={switchLayout}
-        onDuplicateSlide={duplicateSlide}
-        onDeleteSlide={removeSlide}
-        onUpdateSlide={updateSlide}
+        onUpdateSlide={(patch) => {
+          if (studio.one) {
+            if (patch.fontFamily) return studio.patch({ font: patch.fontFamily })
+            if (patch.fontSizePt) return studio.patch({ size: patch.fontSizePt })
+            if (patch.textColor) return studio.patch({ color: patch.textColor })
+            if (patch.align) return studio.patch({ align: patch.align })
+            if (patch.bold !== undefined) return studio.patch({ bold: patch.bold })
+            if (patch.italic !== undefined) return studio.patch({ italic: patch.italic })
+            if (patch.underline !== undefined) return studio.patch({ underline: patch.underline })
+          }
+          updateSlide(patch.layout ? { ...patch, freeform: false } : patch)
+        }}
         onUpdateDeck={updateDeck}
         onInsertListItem={insertListItem}
         onTableAction={handleTableAction}
-        onStartPresent={(fromStart) => {
-          if (fromStart && deck.slides[0]) setActiveSlideId(deck.slides[0].id)
+        onStartPresent={() => {
+          if (deck.slides[0]) setActiveSlideId(deck.slides[0].id)
           setPresenting(true)
         }}
       />
 
+      {deck.importWarning && (
+        <div className="nv-notice" role="status">
+          {deck.importWarning}
+          <button
+            aria-label="Dismiss import notice"
+            onClick={() => updateDeck({ importWarning: undefined })}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
       {gridView ? (
         <PptxSlideRail
+          master={deck.master}
           slides={deck.slides}
           theme={deck.theme}
           activeSlideId={activeSlide?.id ?? ''}
@@ -361,8 +443,12 @@ export function PptxDocument({
           onDeleteSlide={removeSlide}
         />
       ) : (
-        <div className="vault-pptx-workspace">
+        <div
+          className="vault-pptx-workspace"
+          data-inspector={(!!studio.pane && !readOnly) || undefined}
+        >
           <PptxSlideRail
+            master={deck.master}
             slides={deck.slides}
             theme={deck.theme}
             activeSlideId={activeSlide?.id ?? ''}
@@ -387,12 +473,26 @@ export function PptxDocument({
                       ...slideThemeStyle(activeSlide.theme ?? deck.theme, activeSlide.bgColor),
                       fontFamily: activeSlide.fontFamily || undefined,
                       textAlign: activeSlide.align ?? 'left',
+                      ...surface(activeSlide, deck.master),
+                      animation:
+                        studio.preview && activeSlide.motion && activeSlide.motion !== 'none'
+                          ? 'nv-' + activeSlide.motion + ' ' + (activeSlide.speed || 0.55) + 's'
+                          : undefined,
+                      width: activeSlide.freeform
+                        ? 'min(100%, ' +
+                          (100 * (deck.master?.width || 13.333333)) / (deck.master?.height || 7.5) +
+                          'cqh)'
+                        : undefined,
+                      marginInline: 'auto',
                       zoom: canvasZoom
                     }}
+                    key={activeSlide.id + '-' + studio.preview}
+                    onPointerDown={studio.clear}
                     data-layout={activeSlide.layout}
                     data-hidden={activeSlide.hidden || undefined}
                   >
-                    {activeSlide.layout === 'title' || activeSlide.layout === 'section' ? (
+                    {activeSlide.freeform ? null : activeSlide.layout === 'title' ||
+                      activeSlide.layout === 'section' ? (
                       <div
                         className="vault-pptx-title-layout"
                         style={{
@@ -505,7 +605,9 @@ export function PptxDocument({
                                     alt={activeSlide.title || 'Slide visual'}
                                     style={{
                                       objectFit: activeSlide.imageSizing ?? 'contain',
-                                      borderRadius: activeSlide.imageRounding ? '9999px' : undefined,
+                                      borderRadius: activeSlide.imageRounding
+                                        ? '9999px'
+                                        : undefined,
                                       transform:
                                         activeSlide.imageFlipH || activeSlide.imageFlipV
                                           ? `scale(${activeSlide.imageFlipH ? -1 : 1}, ${activeSlide.imageFlipV ? -1 : 1})`
@@ -596,6 +698,12 @@ export function PptxDocument({
                         )}
                       </div>
                     )}
+                    <SlideLayer
+                      slide={studio.display}
+                      master={deck.master}
+                      edit={readOnly ? undefined : studio.layer}
+                      step={studio.preview ? Infinity : undefined}
+                    />
                     <PptxShapesLayer
                       shapes={activeSlide.shapes}
                       readOnly={readOnly}
@@ -628,11 +736,13 @@ export function PptxDocument({
               </>
             )}
           </div>
+          {!readOnly && studio.pane}
         </div>
       )}
 
       {presenting && (
         <PptxPresenter
+          master={deck.master}
           slides={deck.slides}
           activeIndex={activeIndex}
           theme={deck.theme}

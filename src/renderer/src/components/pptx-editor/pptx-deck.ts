@@ -1,13 +1,5 @@
 export type SlideLayout =
-  | 'title'
-  | 'content'
-  | 'two-column'
-  | 'section'
-  | 'image'
-  | 'table'
-  | 'chart'
-  | 'media'
-  | 'shapes'
+  'title' | 'content' | 'two-column' | 'section' | 'image' | 'table' | 'chart' | 'media' | 'shapes'
 export type SlideTheme = 'light' | 'dark' | 'royal' | 'warm' | 'emerald' | 'slate'
 export type SlideAlign = 'left' | 'center' | 'right'
 export type SlideTransition = 'none' | 'fade' | 'slide'
@@ -58,7 +50,61 @@ export interface SlideMedia {
   name?: string
 }
 
+export type Motion = 'none' | 'fade' | 'zoom' | 'fly' | 'wipe' | 'bounce' | 'slide'
+export interface CanvasItem {
+  id: string
+  kind: 'text' | 'image' | 'shape' | 'icon' | 'code' | 'math' | 'chart' | 'table' | 'media'
+  x: number
+  y: number
+  w: number
+  h: number
+  text?: string
+  src?: string
+  shape?: SlideShapeKind
+  rotation?: number
+  group?: string
+  locked?: boolean
+  font?: string
+  size?: number
+  bold?: boolean
+  italic?: boolean
+  underline?: boolean
+  align?: SlideAlign
+  color?: string
+  fill?: string
+  border?: string
+  radius?: number
+  shadow?: boolean
+  opacity?: number
+  language?: string
+  crop?: number
+  panX?: number
+  panY?: number
+  effect?: Motion
+  delay?: number
+  duration?: number
+  click?: boolean
+  order?: number
+  chart?: SlideChart
+  media?: SlideMedia
+}
+export interface SlideMaster {
+  width?: number
+  height?: number
+  font?: string
+  ink?: string
+  paper?: string
+  accent?: string
+  logo?: string
+}
 export interface PptxSlide {
+  objects?: CanvasItem[]
+  freeform?: boolean
+  backdrop?: string
+  gradient?: string
+  motion?: Motion
+  speed?: number
+  advance?: number
   id: string
   layout: SlideLayout
   title: string
@@ -104,6 +150,9 @@ export const slideFontFamilies = [
 export const slideFontSizes = [12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 54] as const
 
 export interface PptxDeck {
+  master?: SlideMaster
+  versions?: { date: string; body: string }[]
+  importWarning?: string
   version: 1
   theme: SlideTheme
   transition?: SlideTransition
@@ -255,7 +304,8 @@ export function createSlide(layout: SlideLayout = 'content', title = ''): PptxSl
     rightHeading: layout === 'two-column' ? 'Column B' : undefined,
     tableData: layout === 'table' ? defaultTableData() : undefined,
     chart: layout === 'chart' ? defaultChartData() : undefined,
-    shapes: layout === 'shapes' ? [createShape('roundRect', 0), createShape('rightArrow', 1)] : undefined,
+    shapes:
+      layout === 'shapes' ? [createShape('roundRect', 0), createShape('rightArrow', 1)] : undefined,
     body:
       layout === 'title' ||
       layout === 'section' ||
@@ -315,14 +365,7 @@ const validLayouts = new Set<SlideLayout>([
   'shapes'
 ])
 
-const validChartTypes = new Set<SlideChartType>([
-  'bar',
-  'line',
-  'pie',
-  'doughnut',
-  'area',
-  'radar'
-])
+const validChartTypes = new Set<SlideChartType>(['bar', 'line', 'pie', 'doughnut', 'area', 'radar'])
 
 const validShapeKinds = new Set<SlideShapeKind>([
   'rect',
@@ -403,6 +446,9 @@ export function parsePptxDeck(raw: string, fallbackTitle?: string): PptxDeck {
       return {
         version: 1,
         theme,
+        master: parsed.master,
+        importWarning: parsed.importWarning,
+        versions: Array.isArray(parsed.versions) ? parsed.versions : [],
         transition:
           parsed.transition === 'none' ||
           parsed.transition === 'fade' ||
@@ -413,6 +459,17 @@ export function parsePptxDeck(raw: string, fallbackTitle?: string): PptxDeck {
         footerText: typeof parsed.footerText === 'string' ? parsed.footerText : '',
         slides: parsed.slides.map((slide) => ({
           id: typeof slide.id === 'string' && slide.id ? slide.id : crypto.randomUUID(),
+          objects: Array.isArray(slide.objects)
+            ? slide.objects.filter(
+                (o) => o && typeof o.id === 'string' && [o.x, o.y, o.w, o.h].every(Number.isFinite)
+              )
+            : [],
+          freeform: !!slide.freeform,
+          backdrop: slide.backdrop,
+          gradient: slide.gradient,
+          motion: slide.motion,
+          speed: slide.speed,
+          advance: slide.advance,
           layout: slide.layout && validLayouts.has(slide.layout) ? slide.layout : 'content',
           title: typeof slide.title === 'string' ? slide.title : '',
           subtitle: typeof slide.subtitle === 'string' ? slide.subtitle : undefined,

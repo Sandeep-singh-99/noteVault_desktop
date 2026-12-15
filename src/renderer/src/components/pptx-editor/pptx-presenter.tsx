@@ -1,4 +1,7 @@
-import { useEffect, useState, type CSSProperties, type JSX } from 'react'
+import { useEffectEvent, useEffect, useState, type CSSProperties, type JSX } from 'react'
+import { SlideLayer } from './slide-layer'
+import { surface, timeline } from './slide-style'
+import type { SlideMaster } from './pptx-deck'
 import { ArrowLeft, ArrowRight, StickyNote, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,6 +14,7 @@ import {
 import { PptxChartSvg, PptxMediaView, PptxShapesLayer } from './pptx-elements'
 
 interface PptxPresenterProps {
+  master?: SlideMaster
   slides: PptxSlide[]
   activeIndex: number
   theme: SlideTheme
@@ -28,6 +32,7 @@ function formatTimer(seconds: number): string {
 }
 
 export function PptxPresenter({
+  master,
   slides,
   activeIndex,
   theme,
@@ -37,6 +42,7 @@ export function PptxPresenter({
   onChangeIndex,
   onClose
 }: PptxPresenterProps): JSX.Element {
+  const [step, setStep] = useState(0)
   const [showNotes, setShowNotes] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
 
@@ -49,32 +55,54 @@ export function PptxPresenter({
   const activeSlide = slides[resolvedIndex] ?? slides[0]
   const palette = slideThemes[activeSlide?.theme ?? theme]
 
+  const cues = timeline(activeSlide.objects || []).count
+  const next = (): void => {
+    if (step < cues) {
+      setStep(step + 1)
+      return
+    }
+    const index = playableIndices[currentPos + 1]
+    if (index !== undefined) {
+      setStep(0)
+      onChangeIndex(index)
+    }
+  }
+  const back = (): void => {
+    if (step > 0) setStep(step - 1)
+    else if (currentPos > 0) onChangeIndex(playableIndices[currentPos - 1])
+  }
+  const autoNext = useEffectEvent(next)
+  useEffect(() => {
+    if (!activeSlide.advance) return
+    const timer = setTimeout(() => autoNext(), activeSlide.advance * 1000)
+    return () => clearTimeout(timer)
+  }, [activeSlide.id, activeSlide.advance, step])
   useEffect(() => {
     const start = Date.now()
     const timer = window.setInterval(() => {
       setElapsedSeconds(Math.floor((Date.now() - start) / 1000))
     }, 1000)
 
+    return () => window.clearInterval(timer)
+  }, [])
+  useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape') {
         onClose()
       } else if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'PageDown') {
         event.preventDefault()
-        const nextIdx = playableIndices[Math.min(playableIndices.length - 1, currentPos + 1)]
-        if (nextIdx !== undefined) onChangeIndex(nextIdx)
+        next()
       } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
         event.preventDefault()
-        const prevIdx = playableIndices[Math.max(0, currentPos - 1)]
-        if (prevIdx !== undefined) onChangeIndex(prevIdx)
+        back()
       }
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => {
-      window.clearInterval(timer)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [currentPos, onChangeIndex, onClose, playableIndices])
+  })
 
   if (!activeSlide) return <></>
 
@@ -115,11 +143,21 @@ export function PptxPresenter({
       <div
         key={activeSlide.id}
         className={`vault-pptx-presenter-slide ${bodySizeClass}`}
-        style={themeVars}
+        style={{
+          ...themeVars,
+          ...surface(activeSlide, master),
+          width:
+            'min(100%, ' + (75 * (master?.width || 13.333333)) / (master?.height || 7.5) + 'vh)',
+          animationDuration: (activeSlide.speed || 0.55) + 's'
+        }}
+        onClick={(event) => {
+          if (!(event.target as Element).closest('video,audio,.vault-pptx-media-box')) next()
+        }}
         data-layout={activeSlide.layout}
-        data-transition={transition}
+        data-transition={activeSlide.motion ?? transition}
       >
-        {activeSlide.layout === 'title' || activeSlide.layout === 'section' ? (
+        {activeSlide.freeform ? null : activeSlide.layout === 'title' ||
+          activeSlide.layout === 'section' ? (
           <div
             className="vault-pptx-title-layout"
             style={{
@@ -207,6 +245,7 @@ export function PptxPresenter({
             )}
           </div>
         )}
+        <SlideLayer slide={activeSlide} master={master} step={step} />
         <PptxShapesLayer shapes={activeSlide.shapes} readOnly />
         {footerText?.trim() && <span className="vault-pptx-slide-footer">{footerText.trim()}</span>}
         {showNumbers && (
@@ -227,10 +266,9 @@ export function PptxPresenter({
           variant="ghost"
           size="icon-sm"
           aria-label="Previous slide"
-          disabled={currentPos === 0}
+          disabled={currentPos === 0 && step === 0}
           onClick={() => {
-            const prevIdx = playableIndices[Math.max(0, currentPos - 1)]
-            if (prevIdx !== undefined) onChangeIndex(prevIdx)
+            back()
           }}
         >
           <ArrowLeft size={16} />
@@ -243,10 +281,9 @@ export function PptxPresenter({
           variant="ghost"
           size="icon-sm"
           aria-label="Next slide"
-          disabled={currentPos === playableIndices.length - 1}
+          disabled={currentPos === playableIndices.length - 1 && step >= cues}
           onClick={() => {
-            const nextIdx = playableIndices[Math.min(playableIndices.length - 1, currentPos + 1)]
-            if (nextIdx !== undefined) onChangeIndex(nextIdx)
+            next()
           }}
         >
           <ArrowRight size={16} />

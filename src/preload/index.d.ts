@@ -42,7 +42,15 @@ export interface ExternalFilePayload {
 }
 
 export interface AppUpdateState {
-  status: 'unavailable' | 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'installing' | 'error'
+  status:
+    | 'unavailable'
+    | 'idle'
+    | 'checking'
+    | 'current'
+    | 'downloading'
+    | 'ready'
+    | 'installing'
+    | 'error'
   currentVersion: string
   version?: string
   progress?: number
@@ -67,6 +75,9 @@ export interface NoteVaultAPI {
     getConfig: () => Promise<VaultConfigDTO>
     pickFolder: () => Promise<string | null>
     openFolder: (targetPath?: string) => Promise<string>
+    importSlides: (bytes: Uint8Array) => Promise<string>
+    pickSlideMedia: () => Promise<{ type: 'audio' | 'video'; src: string; name: string } | null>
+    exportSlides: (body: string, name: string) => Promise<void>
     openNoteFile: (noteId: string) => Promise<string>
     load: () => Promise<VaultLoadResult>
     save: (payload: {

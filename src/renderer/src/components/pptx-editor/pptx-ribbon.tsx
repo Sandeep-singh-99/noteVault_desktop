@@ -1,4 +1,4 @@
-import { useRef, useState, type JSX } from 'react'
+import { useState, type JSX, type ReactNode } from 'react'
 import {
   AlignCenter,
   AlignLeft,
@@ -6,7 +6,6 @@ import {
   BarChart3,
   Bold,
   ChevronDown,
-  Copy,
   EyeOff,
   Film,
   FlipHorizontal2,
@@ -21,9 +20,9 @@ import {
   Play,
   Plus,
   Redo2,
-  RotateCcw,
+  Palette,
   Shapes,
-  Sparkles,
+  Blocks,
   StickyNote,
   Table2,
   Trash2,
@@ -39,7 +38,6 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import {
-  createShape,
   defaultChartData,
   slideChartTypeLabels,
   slideFontFamilies,
@@ -53,8 +51,7 @@ import {
   type SlideChartType,
   type SlideLayout,
   type SlideShapeKind,
-  type SlideTheme,
-  type SlideTransition
+  type SlideTheme
 } from './pptx-deck'
 
 type RibbonTab = 'home' | 'insert' | 'design' | 'view'
@@ -75,14 +72,20 @@ interface PptxRibbonProps {
   onToggleGrid: () => void
   onToggleNotes: () => void
   onAddSlide: (layout: SlideLayout) => void
+  tools?: ReactNode
+  inspector?: string
+  objectPropertiesOpen: boolean
+  onInspector: (panel: 'Design' | 'Objects') => void
+  onText: () => void
+  onBlank: () => void
+  onImage: () => void
+  onShape: (shape: SlideShapeKind) => void
   onSwitchLayout: (layout: SlideLayout) => void
-  onDuplicateSlide: (index: number) => void
-  onDeleteSlide: (index: number) => void
   onUpdateSlide: (patch: Partial<PptxSlide>) => void
   onUpdateDeck: (patch: Partial<PptxDeck>) => void
   onInsertListItem: (kind: 'bullet' | 'number') => void
   onTableAction: (action: 'add-row' | 'remove-row' | 'add-col' | 'remove-col') => void
-  onStartPresent: (fromStart: boolean) => void
+  onStartPresent: () => void
 }
 
 const ribbonTabs: { id: RibbonTab; label: string }[] = [
@@ -91,12 +94,6 @@ const ribbonTabs: { id: RibbonTab; label: string }[] = [
   { id: 'design', label: 'Design' },
   { id: 'view', label: 'View' }
 ]
-
-const transitionLabels: Record<SlideTransition, string> = {
-  none: 'None',
-  fade: 'Fade',
-  slide: 'Slide'
-}
 
 export function PptxRibbon({
   deck,
@@ -114,9 +111,15 @@ export function PptxRibbon({
   onToggleGrid,
   onToggleNotes,
   onAddSlide,
+  tools,
+  inspector,
+  objectPropertiesOpen,
+  onInspector,
+  onText,
+  onBlank,
+  onImage,
+  onShape,
   onSwitchLayout,
-  onDuplicateSlide,
-  onDeleteSlide,
   onUpdateSlide,
   onUpdateDeck,
   onInsertListItem,
@@ -124,36 +127,26 @@ export function PptxRibbon({
   onStartPresent
 }: PptxRibbonProps): JSX.Element {
   const [tab, setTab] = useState<RibbonTab>('home')
-  const imageFileInput = useRef<HTMLInputElement>(null)
   const showNumbers = deck.showSlideNumbers ?? true
-  const transition = deck.transition ?? 'fade'
-
-  function handleImagePicked(file: File | undefined): void {
-    if (!file || readOnly) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onUpdateSlide({ layout: 'image', imageUrl: reader.result })
-      }
-    }
-    reader.readAsDataURL(file)
-  }
 
   return (
     <div className="vault-pptx-ribbon-shell">
-      <div className="vault-pptx-ribbon-tabs" role="tablist" aria-label="Presentation ribbon">
-        {ribbonTabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className="vault-pptx-ribbon-tab"
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className="vault-pptx-ribbon-tabs">
+        <div className="nv-tabs" role="tablist" aria-label="Presentation ribbon">
+          {ribbonTabs.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className="vault-pptx-ribbon-tab"
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {tools}
         <span className="vault-pptx-ribbon-meta">
           Slide {activeIndex + 1} of {deck.slides.length}
         </span>
@@ -213,6 +206,7 @@ export function PptxRibbon({
                       <ChevronDown size={12} aria-hidden="true" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
+                      <DropdownMenuItem onClick={onBlank}>Blank</DropdownMenuItem>
                       {(Object.keys(slideLayoutLabels) as SlideLayout[]).map((layoutKey) => (
                         <DropdownMenuItem key={layoutKey} onClick={() => onAddSlide(layoutKey)}>
                           {slideLayoutLabels[layoutKey]}
@@ -233,7 +227,11 @@ export function PptxRibbon({
                       }
                     >
                       <LayoutTemplate size={13} aria-hidden="true" />
-                      {activeSlide ? slideLayoutLabels[activeSlide.layout] : 'Layout'}
+                      {activeSlide?.freeform
+                        ? 'Freeform'
+                        : activeSlide
+                          ? slideLayoutLabels[activeSlide.layout]
+                          : 'Layout'}
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                       {(Object.keys(slideLayoutLabels) as SlideLayout[]).map((layoutKey) => (
@@ -248,16 +246,6 @@ export function PptxRibbon({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    title="Duplicate slide"
-                    aria-label="Duplicate slide"
-                    onClick={() => onDuplicateSlide(activeIndex)}
-                  >
-                    <Copy size={14} />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
                     title={activeSlide?.hidden ? 'Show slide in slideshow' : 'Hide slide'}
                     aria-label="Hide slide"
                     aria-pressed={!!activeSlide?.hidden}
@@ -265,22 +253,11 @@ export function PptxRibbon({
                   >
                     <EyeOff size={14} />
                   </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    title="Delete slide"
-                    aria-label="Delete slide"
-                    disabled={deck.slides.length <= 1}
-                    onClick={() => onDeleteSlide(activeIndex)}
-                  >
-                    <Trash2 size={14} />
-                  </Button>
                 </div>
               </>
             )}
 
-            {!readOnly && activeSlide && (
+            {!readOnly && activeSlide && !objectPropertiesOpen && (
               <>
                 <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
                 <div className="vault-pptx-ribbon-group">
@@ -385,11 +362,16 @@ export function PptxRibbon({
                   >
                     <Underline size={14} />
                   </Button>
-                  <label className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground" title="Text color">
+                  <label
+                    className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground"
+                    title="Text color"
+                  >
                     <input
                       type="color"
                       aria-label="Text color"
-                      value={activeSlide.textColor || slideThemes[activeSlide.theme ?? deck.theme].fg}
+                      value={
+                        activeSlide.textColor || slideThemes[activeSlide.theme ?? deck.theme].fg
+                      }
                       onChange={(e) => onUpdateSlide({ textColor: e.target.value })}
                       className="h-5 w-6 cursor-pointer rounded border border-border bg-transparent p-0"
                     />
@@ -456,19 +438,22 @@ export function PptxRibbon({
 
         {tab === 'insert' && !readOnly && (
           <div className="vault-pptx-ribbon-group" role="group" aria-label="Insert elements">
-            <input
-              ref={imageFileInput}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              className="sr-only"
-              onChange={(e) => handleImagePicked(e.target.files?.[0])}
-            />
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="h-7 gap-1.5 px-2.5 text-xs"
-              onClick={() => imageFileInput.current?.click()}
+              onClick={onText}
+            >
+              <Type size={13} />
+              Text box
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1.5 px-2.5 text-xs"
+              onClick={onImage}
             >
               <ImagePlus size={13} aria-hidden="true" />
               Image
@@ -535,15 +520,7 @@ export function PptxRibbon({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
                 {(Object.keys(slideShapeLabels) as SlideShapeKind[]).map((kind) => (
-                  <DropdownMenuItem
-                    key={kind}
-                    onClick={() => {
-                      const existing = activeSlide?.shapes ?? []
-                      onUpdateSlide({
-                        shapes: [...existing, createShape(kind, existing.length)]
-                      })
-                    }}
-                  >
+                  <DropdownMenuItem key={kind} onClick={() => onShape(kind)}>
                     {slideShapeLabels[kind]}
                   </DropdownMenuItem>
                 ))}
@@ -563,13 +540,14 @@ export function PptxRibbon({
 
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               className="h-7 gap-1.5 px-2.5 text-xs"
-              onClick={() => onSwitchLayout('two-column')}
+              aria-pressed={inspector === 'Objects'}
+              onClick={() => onInspector('Objects')}
             >
-              <LayoutTemplate size={13} aria-hidden="true" />
-              Two Columns
+              <Blocks size={13} />
+              More objects
             </Button>
 
             {activeSlide?.layout === 'image' && (
@@ -637,7 +615,7 @@ export function PptxRibbon({
                   onClick={() => onUpdateSlide({ imageUrl: undefined, layout: 'content' })}
                 >
                   <Trash2 size={12} aria-hidden="true" />
-                  Remove Image
+                  Remove image layout
                 </Button>
               </>
             )}
@@ -767,7 +745,12 @@ export function PptxRibbon({
 
         {tab === 'design' && (
           <>
-            <div className="vault-pptx-theme-strip" role="group" aria-label="Slide themes">
+            <div
+              className="vault-pptx-theme-strip"
+              title="Slide themes"
+              role="group"
+              aria-label="Slide themes"
+            >
               {(Object.keys(slideThemes) as SlideTheme[]).map((key) => {
                 const theme = slideThemes[key]
                 const activeTheme = activeSlide?.theme ?? deck.theme
@@ -799,58 +782,19 @@ export function PptxRibbon({
 
             <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
 
-            {!readOnly && activeSlide && (
-              <div className="vault-pptx-ribbon-group">
-                <label className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-                  <span>Slide bg</span>
-                  <input
-                    type="color"
-                    aria-label="Slide background color"
-                    value={activeSlide.bgColor || slideThemes[activeSlide.theme ?? deck.theme].bg}
-                    onChange={(e) => onUpdateSlide({ bgColor: e.target.value })}
-                    className="h-6 w-7 cursor-pointer rounded border border-border bg-transparent p-0"
-                  />
-                </label>
-                {activeSlide.bgColor && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    title="Reset slide background"
-                    aria-label="Reset slide background"
-                    onClick={() => onUpdateSlide({ bgColor: undefined })}
-                  >
-                    <RotateCcw size={13} />
-                  </Button>
-                )}
-              </div>
-            )}
-
-            <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
-
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 gap-1.5 px-2 text-xs"
-                  />
-                }
+            {!readOnly && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 px-2.5 text-xs"
+                aria-pressed={inspector === 'Design'}
+                onClick={() => onInspector('Design')}
               >
-                <Sparkles size={13} aria-hidden="true" />
-                Transition: {transitionLabels[transition]}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {(Object.keys(transitionLabels) as SlideTransition[]).map((key) => (
-                  <DropdownMenuItem key={key} onClick={() => onUpdateDeck({ transition: key })}>
-                    {transitionLabels[key]}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
+                <Palette size={13} />
+                Customize design
+              </Button>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -862,17 +806,6 @@ export function PptxRibbon({
               <Hash size={13} aria-hidden="true" />
               Slide #
             </Button>
-
-            {!readOnly && (
-              <input
-                type="text"
-                aria-label="Slide footer text"
-                placeholder="Footer text…"
-                value={deck.footerText ?? ''}
-                onChange={(e) => onUpdateDeck({ footerText: e.target.value })}
-                className="h-7 w-36 rounded-md border border-border bg-background px-2 text-xs"
-              />
-            )}
           </>
         )}
 
@@ -937,20 +870,10 @@ export function PptxRibbon({
               variant="outline"
               size="sm"
               className="h-7 gap-1.5 px-2.5 text-xs"
-              onClick={() => onStartPresent(true)}
+              onClick={onStartPresent}
             >
               <Play size={13} aria-hidden="true" />
               From Beginning
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-1.5 px-2.5 text-xs"
-              onClick={() => onStartPresent(false)}
-            >
-              <Play size={13} aria-hidden="true" />
-              From Current Slide
             </Button>
           </div>
         )}

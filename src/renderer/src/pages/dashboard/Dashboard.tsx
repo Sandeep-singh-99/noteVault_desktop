@@ -1018,18 +1018,19 @@ export default function Dashboard(): JSX.Element {
         openNoteInTab(matchedVaultNote)
         return
       }
-      if (payload.fileName.toLowerCase().endsWith('.pptx')) {
+      const presentation = payload.fileName.toLowerCase().endsWith('.pptx')
+      if (presentation && !payload.body) {
         setExternalOpenError('This PowerPoint file is no longer linked to the active vault.')
         return
       }
-      const name = payload.revision
+      const name = presentation ? payload.fileName.replace(/\.pptx$/i, ' (copy).pptx') : payload.revision
         ? payload.fileName.replace(/\.docx$/i, ' (copy).docx')
         : payload.fileName
       const externalNote: Note = {
         id: crypto.randomUUID(),
         title: name,
         fileName: name,
-        externalPath: payload.filePath,
+        externalPath: presentation ? undefined : payload.filePath,
         externalRevision: payload.revision,
         body: payload.body,
         folder: null,

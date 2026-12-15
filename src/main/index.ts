@@ -1,8 +1,9 @@
-import { app, shell, BrowserWindow, ipcMain, screen } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, screen, protocol } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { registerVaultIpc, waitForVaultWrites } from './vault-storage'
+import { mediaResponse } from './pptx-media'
+import { registerVaultIpc, waitForVaultWrites, getVaultConfig } from './vault-storage'
 import {
   extractSupportedFileFromArgv,
   finishExternalWrites,
@@ -13,6 +14,10 @@ import {
 } from './external-files'
 import { registerWindowsFileAssociations } from './windows-associations'
 import { registerUpdates } from './updates'
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'nv-media', privileges: { standard: true, secure: true, stream: true } }
+])
 
 let pendingExternalFilePath: string | null = extractSupportedFileFromArgv(process.argv)
 let mainWindowRef: BrowserWindow | null = null
@@ -163,6 +168,9 @@ if (!hasSingleInstanceLock) {
       getActiveWindow()?.close()
     })
     ipcMain.handle('window:is-maximized', () => getActiveWindow()?.isMaximized() ?? false)
+    protocol.handle('nv-media', async (request) =>
+      mediaResponse((await getVaultConfig()).vaultPath, request)
+    )
     registerVaultIpc(getActiveWindow)
     registerExternalFileIpc(getActiveWindow, () => {
       const next = pendingExternalFilePath
@@ -171,10 +179,13 @@ if (!hasSingleInstanceLock) {
     })
     void registerWindowsFileAssociations().catch(() => undefined)
 
-    const checkForUpdates = registerUpdates(() => mainWindowRef, async () => {
-      await waitForVaultWrites()
-      await finishExternalWrites()
-    })
+    const checkForUpdates = registerUpdates(
+      () => mainWindowRef,
+      async () => {
+        await waitForVaultWrites()
+        await finishExternalWrites()
+      }
+    )
     createWindow()
     void checkForUpdates()
 

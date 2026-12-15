@@ -1,0 +1,402 @@
+.vault-pptx-document {
+  container-type: inline-size;
+}
+.vault-pptx-document .vault-pptx-workspace {
+  position: relative;
+  grid-template-columns: clamp(110px, 16cqw, 178px) minmax(0, 1fr);
+  gap: 10px;
+  min-height: 275px;
+}
+.vault-pptx-workspace[data-inspector] {
+  grid-template-columns: clamp(100px, 14cqw, 154px) minmax(0, 1fr) 224px;
+}
+.vault-pptx-workspace .vault-pptx-stage {
+  max-height: none;
+  overflow: hidden;
+  min-height: 0;
+  padding: 4%;
+  border-radius: 4px;
+}
+.vault-pptx-workspace .vault-pptx-stage-scroll {
+  container-type: size;
+  flex: 1;
+  padding: 10px;
+  background: var(--desk);
+  border-radius: 8px;
+}
+.nv-tools,
+.nv-wrap,
+.nv-inspector header,
+.nv-inspector label,
+.nv-notice,
+.nv-cue {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.vault-pptx-ribbon-tabs {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+}
+.nv-tabs {
+  display: flex;
+  gap: 2px;
+}
+.nv-tools {
+  padding-inline-start: 8px;
+  margin-inline-start: 6px;
+  border-inline-start: 1px solid var(--rule);
+  margin-bottom: 3px;
+}
+.nv-tools:empty {
+  display: none;
+}
+.vault-pptx-ribbon-panel .vault-pptx-ribbon-group {
+  flex-wrap: wrap;
+}
+@container (max-width: 790px) {
+  .nv-tools button svg {
+    display: none;
+  }
+  .vault-pptx-ribbon-tabs .vault-pptx-ribbon-tab {
+    padding-inline: 8px;
+  }
+  .vault-pptx-ribbon-tabs .nv-tools button {
+    padding-inline: 5px;
+  }
+  .vault-pptx-ribbon-meta {
+    display: none;
+  }
+}
+.nv-tools button,
+.nv-inspector button,
+.nv-file,
+.nv-notice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--body-ink);
+}
+.nv-tools button {
+  flex: none;
+}
+.nv-inspector button,
+.nv-file {
+  background: var(--list);
+  justify-content: center;
+}
+.nv-tools button:hover,
+.nv-inspector button:hover,
+.nv-file:hover {
+  background: var(--hover);
+}
+.nv-tools button[aria-pressed='true'],
+.nv-inspector button[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--accent-ink);
+}
+.nv-inspector button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.nv-tools svg,
+.nv-inspector svg {
+  width: 15px;
+  height: 15px;
+}
+.nv-inspector {
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--paper);
+  font-size: 12px;
+  overflow: hidden;
+}
+.nv-inspector header,
+.nv-inspector label,
+.nv-notice {
+  justify-content: space-between;
+}
+.nv-inspector header {
+  padding: 6px 10px 6px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.nv-inner {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.nv-inner > * {
+  flex: none;
+  min-width: 0;
+}
+.nv-inner h4 {
+  font-size: 11px;
+  letter-spacing: 0.045em;
+  font-weight: 650;
+  text-transform: uppercase;
+  color: var(--muted-ink);
+  margin-top: 6px;
+}
+.nv-inner p,
+.nv-notice {
+  font-size: 11.5px;
+  color: var(--muted-ink);
+}
+.nv-inner input,
+.nv-inner textarea,
+.nv-inner select {
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 4px 6px;
+  background: var(--desk);
+  min-width: 0;
+}
+.nv-inner label input,
+.nv-inner select {
+  max-width: 110px;
+}
+.nv-inner input[type='color'] {
+  padding: 2px;
+  width: 44px;
+}
+.nv-file {
+  position: relative;
+}
+.nv-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  max-width: none !important;
+  cursor: pointer;
+}
+.nv-file:focus-within {
+  outline: 2px solid var(--focus);
+}
+.nv-wrap {
+  flex-wrap: wrap;
+}
+.nv-wrap button {
+  flex: auto;
+}
+.nv-inspector .nv-row {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  min-width: 0;
+}
+.nv-cue .nv-row {
+  flex: 1;
+}
+.nv-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  display: block;
+}
+.nv-logo {
+  position: absolute;
+  right: 3%;
+  top: 3%;
+  width: 10%;
+  height: 8%;
+  object-fit: contain;
+}
+.nv-object {
+  position: absolute;
+  display: block;
+  touch-action: none;
+  cursor: move;
+  user-select: none;
+}
+.nv-object[data-locked] {
+  cursor: default;
+}
+.nv-object[data-selected] {
+  outline: 2px solid #3788ff;
+}
+.nv-object-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.nv-object-face[data-kind='text'],
+.nv-object-face[data-kind='shape'] {
+  padding: 0 0.35cqw;
+}
+.nv-object-face > img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  max-width: none;
+}
+.nv-object-face .vault-mdx-code-highlight {
+  position: static;
+  display: block;
+  white-space: pre-wrap;
+  font: inherit;
+  font-family: Consolas, monospace;
+  padding: 0.5em;
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+}
+.nv-object-face[data-shape='triangle'] {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.nv-object-face[data-shape='diamond'] {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.nv-object-face[data-shape='rightArrow'] {
+  clip-path: polygon(0 30%, 60% 30%, 60% 0, 100% 50%, 60% 100%, 60% 70%, 0 70%);
+}
+.nv-object-face[data-shape='leftArrow'] {
+  clip-path: polygon(100% 30%, 40% 30%, 40% 0, 0 50%, 40% 100%, 40% 70%, 100% 70%);
+}
+.nv-object-face[data-shape='star5'] {
+  clip-path: polygon(
+    50% 0,
+    61% 35%,
+    98% 35%,
+    68% 57%,
+    79% 91%,
+    50% 70%,
+    21% 91%,
+    32% 57%,
+    2% 35%,
+    39% 35%
+  );
+}
+.nv-table {
+  width: 100%;
+  display: table;
+  border-collapse: collapse;
+}
+.nv-table > span {
+  display: table-row;
+}
+.nv-table > span > span {
+  display: table-cell;
+  border: 1px solid currentColor;
+  padding: 0.25em;
+}
+.nv-resize,
+.nv-rotate {
+  position: absolute;
+  background: white;
+  color: #19588d;
+  border: 1.5px solid #3788ff;
+  width: 13px;
+  height: 13px;
+  bottom: -6px;
+  right: -6px;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.nv-rotate {
+  border-radius: 50%;
+  left: calc(50% - 10px);
+  top: -23px;
+  width: 20px;
+  height: 20px;
+  cursor: grab;
+  font: 15px/1 sans-serif;
+}
+.nv-guide {
+  position: absolute;
+  background: #f653b8;
+  pointer-events: none;
+}
+.vault-pptx-presenter-slide {
+  overflow: hidden;
+}
+.vault-pptx-presenter-slide[data-transition='zoom'] {
+  animation: nv-zoom 0.55s;
+}
+.vault-pptx-presenter-slide[data-transition='fly'] {
+  animation: nv-fly 0.55s;
+}
+.vault-pptx-presenter-slide[data-transition='bounce'] {
+  animation: nv-bounce 0.55s;
+}
+.vault-pptx-presenter-slide[data-transition='wipe'] {
+  animation: nv-wipe 0.55s;
+}
+@keyframes nv-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes nv-zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes nv-fly {
+  from {
+    opacity: 0;
+    transform: translateY(85%);
+  }
+}
+@keyframes nv-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-50%);
+  }
+}
+@keyframes nv-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes nv-bounce {
+  0% {
+    transform: translateY(-70%);
+    opacity: 0;
+  }
+  55% {
+    transform: translateY(8%);
+  }
+  78% {
+    transform: translateY(-6%);
+  }
+}
+@container (max-width:820px) {
+  .vault-pptx-workspace[data-inspector] {
+    grid-template-columns: minmax(0, 1fr) 195px;
+  }
+  .vault-pptx-workspace[data-inspector] .vault-pptx-rail {
+    display: none;
+  }
+}
+@container (max-width:530px) {
+  .vault-pptx-workspace[data-inspector] {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(190px, 1fr) 200px;
+    min-height: 405px;
+  }
+}

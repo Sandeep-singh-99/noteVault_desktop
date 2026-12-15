@@ -5,12 +5,12 @@ export const folders = [
 ] as const
 
 export const folderColors = {
-  Lavender: '#d8b8e2',
-  Blue: '#9ecbfa',
-  Mint: '#a0d8bd',
-  Gold: '#efd39b',
-  Rose: '#f2adc0',
-  Peach: '#f1b690'
+  Lavender: '#c7d2fe',
+  Blue: '#bfdbfe',
+  Mint: '#bbf7d0',
+  Gold: '#fde68a',
+  Rose: '#fecdd3',
+  Peach: '#fed7aa'
 } as const
 
 export type FolderColor = keyof typeof folderColors
@@ -251,7 +251,7 @@ export function loadNotes(): Note[] {
 export function inView(note: Note, view: View): boolean {
   if (view === 'trash') return !!note.trashed
   if (note.trashed) return false
-  if (view === 'all') return !!note.fileName
+  if (view === 'all') return true
   if (view === 'recent') return note.updatedAt >= Date.now() - 7 * 86_400_000
   if (view === 'favorites') return !!note.favorite
   return note.folder === view || note.tags.some((tag) => tag === view)

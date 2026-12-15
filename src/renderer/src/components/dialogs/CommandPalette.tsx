@@ -1,0 +1,132 @@
+import type { JSX } from 'react'
+import { FilePlus, FolderOpen, FolderPlus, Home, Moon, Settings, Star, Sun, Trash2 } from 'lucide-react'
+import { renderFileTypeIcon } from '@/components/all-files-view'
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+  CommandShortcut
+} from '@/components/ui/command'
+import type { Note, View } from '@/pages/dashboard/notes'
+import type { ThemeMode } from '@/lib/theme'
+
+interface CommandPaletteProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  notes: Note[]
+  theme: ThemeMode
+  onOpenNote: (note: Note) => void
+  onNavigate: (view: View) => void
+  onNewNote: () => void
+  onNewFile: () => void
+  onNewFolder: () => void
+  onOpenExternal?: () => void
+  onToggleTheme: () => void
+  onOpenSettings: () => void
+}
+
+export function CommandPalette({
+  open,
+  onOpenChange,
+  notes,
+  theme,
+  onOpenNote,
+  onNavigate,
+  onNewNote,
+  onNewFile,
+  onNewFolder,
+  onOpenExternal,
+  onToggleTheme,
+  onOpenSettings
+}: CommandPaletteProps): JSX.Element {
+  const activeNotes = notes.filter((n) => !n.trashed)
+
+  function run(fn: () => void): void {
+    onOpenChange(false)
+    fn()
+  }
+
+  return (
+    <CommandDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Search & Commands"
+      description="Jump to a file, create a document, or run a workspace command."
+    >
+      <CommandInput placeholder="Search files or type a command…" />
+      <CommandList>
+        <CommandEmpty>No matching files or commands.</CommandEmpty>
+
+        <CommandGroup heading="Quick Actions">
+          <CommandItem onSelect={() => run(onNewNote)}>
+            <FilePlus />
+            <span>New Note</span>
+            <CommandShortcut>Ctrl+N</CommandShortcut>
+          </CommandItem>
+          <CommandItem onSelect={() => run(onNewFile)}>
+            <FilePlus />
+            <span>New Document / File…</span>
+          </CommandItem>
+          <CommandItem onSelect={() => run(onNewFolder)}>
+            <FolderPlus />
+            <span>New Folder</span>
+          </CommandItem>
+          {onOpenExternal && (
+            <CommandItem onSelect={() => run(onOpenExternal)}>
+              <FolderOpen />
+              <span>Open Local File…</span>
+              <CommandShortcut>Ctrl+O</CommandShortcut>
+            </CommandItem>
+          )}
+          <CommandItem onSelect={() => run(onToggleTheme)}>
+            {theme === 'dark' ? <Sun /> : <Moon />}
+            <span>Switch to {theme === 'dark' ? 'Light' : 'Dark'} Theme</span>
+          </CommandItem>
+          <CommandItem onSelect={() => run(onOpenSettings)}>
+            <Settings />
+            <span>Open Settings</span>
+            <CommandShortcut>Ctrl+,</CommandShortcut>
+          </CommandItem>
+        </CommandGroup>
+
+        <CommandSeparator />
+
+        <CommandGroup heading="Navigation">
+          <CommandItem onSelect={() => run(() => onNavigate('all'))}>
+            <Home />
+            <span>Home / All Files</span>
+          </CommandItem>
+          <CommandItem onSelect={() => run(() => onNavigate('favorites'))}>
+            <Star />
+            <span>Favorites</span>
+          </CommandItem>
+          <CommandItem onSelect={() => run(() => onNavigate('trash'))}>
+            <Trash2 />
+            <span>Trash</span>
+          </CommandItem>
+        </CommandGroup>
+
+        {activeNotes.length > 0 && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Files">
+              {activeNotes.slice(0, 30).map((note) => {
+                const label = note.fileName ?? (note.title.trim() || 'Untitled note')
+                return (
+                  <CommandItem key={note.id} value={label} onSelect={() => run(() => onOpenNote(note))}>
+                    {renderFileTypeIcon(note.fileName ?? '', 14)}
+                    <span className="truncate">{label}</span>
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          </>
+        )}
+      </CommandList>
+    </CommandDialog>
+  )
+}

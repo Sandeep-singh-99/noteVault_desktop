@@ -50,6 +50,13 @@ export interface AppUpdateState {
 }
 
 export interface NoteVaultAPI {
+  window?: {
+    minimize: () => Promise<void>
+    toggleMaximize: () => Promise<boolean>
+    close: () => Promise<void>
+    isMaximized: () => Promise<boolean>
+    onMaximizedChange: (listener: (maximized: boolean) => void) => () => void
+  }
   updates?: {
     getState: () => Promise<AppUpdateState>
     check: () => Promise<AppUpdateState>

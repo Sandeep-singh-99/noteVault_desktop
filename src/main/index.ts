@@ -39,10 +39,14 @@ function deliverExternalFileToWindow(filePath: string): void {
 function createWindow(): void {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize
   const mainWindow = new BrowserWindow({
-    width: Math.min(1200, width),
-    height: Math.min(780, height),
+    width: Math.min(1280, width),
+    height: Math.min(820, height),
+    minWidth: 860,
+    minHeight: 560,
     center: true,
     show: false,
+    frame: false,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     autoHideMenuBar: true,
     icon,
     webPreferences: {
@@ -51,6 +55,14 @@ function createWindow(): void {
     }
   })
   mainWindowRef = mainWindow
+
+  const emitMaximized = (): void => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('window:maximized-changed', mainWindow.isMaximized())
+    }
+  }
+  mainWindow.on('maximize', emitMaximized)
+  mainWindow.on('unmaximize', emitMaximized)
 
   let waitingForExternalWrites = false
   mainWindow.on('close', (event) => {
@@ -137,6 +149,20 @@ if (!hasSingleInstanceLock) {
     ipcMain.on('ping', () => console.log('pong'))
     const getActiveWindow = (): BrowserWindow | null =>
       BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
+    ipcMain.handle('window:minimize', () => {
+      getActiveWindow()?.minimize()
+    })
+    ipcMain.handle('window:maximize-toggle', () => {
+      const win = getActiveWindow()
+      if (!win) return false
+      if (win.isMaximized()) win.unmaximize()
+      else win.maximize()
+      return win.isMaximized()
+    })
+    ipcMain.handle('window:close', () => {
+      getActiveWindow()?.close()
+    })
+    ipcMain.handle('window:is-maximized', () => getActiveWindow()?.isMaximized() ?? false)
     registerVaultIpc(getActiveWindow)
     registerExternalFileIpc(getActiveWindow, () => {
       const next = pendingExternalFilePath

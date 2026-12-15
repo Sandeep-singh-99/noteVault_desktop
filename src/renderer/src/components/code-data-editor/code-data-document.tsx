@@ -34,6 +34,7 @@ import { HintTooltip } from '@/components/ui/tooltip'
 export type CodeDataKind = 'json' | 'yaml' | 'sql'
 
 interface CodeDataDocumentProps {
+  appTheme: 'light' | 'dark'
   noteId: string
   fileName: string
   kind: CodeDataKind
@@ -111,6 +112,7 @@ function formatSqlBasic(raw: string): string {
 }
 
 export function CodeDataDocument({
+  appTheme,
   noteId,
   fileName,
   kind,
@@ -388,7 +390,7 @@ export function CodeDataDocument({
             <span
               className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ${
                 parsedState.valid
-                  ? 'bg-emerald-500/15 text-emerald-700'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : 'bg-destructive/15 text-destructive'
               }`}
               title={parsedState.error || 'Syntax valid'}
@@ -578,6 +580,7 @@ export function CodeDataDocument({
       >
         {viewMode === 'code' && (
           <CodeMirror
+            theme={appTheme}
             value={value}
             height="100%"
             editable={!readOnly}
@@ -677,7 +680,7 @@ export function CodeDataDocument({
           <div className="flex items-center justify-between border-b border-border bg-muted/40 px-3 py-1.5 text-xs">
             <div className="flex items-center gap-2">
               {sqlOutput.ok ? (
-                <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 size={13} /> Query succeeded
                 </span>
               ) : (
@@ -787,11 +790,11 @@ function JsonTreeNode({
   if (!isObject) {
     const colorClass =
       typeof value === 'string'
-        ? 'text-emerald-700'
+        ? 'text-emerald-700 dark:text-emerald-300'
         : typeof value === 'number'
-          ? 'text-blue-700'
+          ? 'text-blue-700 dark:text-blue-300'
           : typeof value === 'boolean'
-            ? 'text-purple-700'
+            ? 'text-purple-700 dark:text-purple-300'
             : 'text-muted-foreground'
     return (
       <div className="flex items-center gap-1.5 py-0.5 pl-4">

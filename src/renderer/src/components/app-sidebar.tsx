@@ -76,12 +76,12 @@ import {
 
 const libraryIcons = { all: LibraryBig, favorites: Star, recent: Clock, trash: Trash2 }
 const folderInkColors: Record<Folder['color'], string> = {
-  Lavender: '#694476',
+  Lavender: '#6366f1',
   Blue: '#2563eb',
-  Mint: '#15803d',
-  Gold: '#b45309',
-  Rose: '#be185d',
-  Peach: '#c2410c'
+  Mint: '#16a34a',
+  Gold: '#ca8a04',
+  Rose: '#e11d48',
+  Peach: '#ea580c'
 }
 
 interface AppSidebarProps {
@@ -496,16 +496,26 @@ export function AppSidebar({
   return (
     <Sidebar collapsible="icon">
       <div className="vault-sidebar flex min-h-0 flex-1 flex-col">
-        <SidebarHeader className="vault-sidebar-header">
+        <SidebarHeader className="vault-sidebar-header gap-2.5">
           <div className="vault-brand">
             <span className="vault-brand-icon">
-              <NotebookPen size={20} />
+              <NotebookPen size={16} />
             </span>
             <span className="vault-brand-text">
               <strong>NoteVault</strong>
-              <span>Personal Vault</span>
+              <span>Office Suite</span>
             </span>
           </div>
+          <Button
+            type="button"
+            className="vault-create cursor-pointer group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0"
+            aria-label="New file"
+            title="New file..."
+            onClick={onCreateRootFile}
+          >
+            <Plus size={15} aria-hidden="true" />
+            <span className="group-data-[collapsible=icon]:hidden">Create</span>
+          </Button>
         </SidebarHeader>
 
         <SidebarContent
@@ -696,26 +706,29 @@ export function AppSidebar({
             }}
           >
             <DialogContent className="sm:max-w-md">
-              <DialogTitle>File properties</DialogTitle>
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <Info size={16} className="text-muted-foreground" aria-hidden="true" />
+                File properties
+              </DialogTitle>
               <DialogDescription>Details for this workspace file.</DialogDescription>
               {propertiesNote && (
-                <dl className="divide-y divide-border/60 text-sm">
-                  <div className="flex items-center justify-between gap-4 py-2">
+                <dl className="divide-y divide-border/70 rounded-lg border border-border bg-muted/20 px-3.5 text-sm">
+                  <div className="flex items-center justify-between gap-4 py-2.5">
                     <dt className="text-muted-foreground">Name</dt>
                     <dd className="truncate font-medium text-foreground">
                       {propertiesNote.fileName ??
                         (propertiesNote.title.trim() || 'Untitled note')}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2">
+                  <div className="flex items-center justify-between gap-4 py-2.5">
                     <dt className="text-muted-foreground">Type</dt>
-                    <dd className="font-mono text-xs text-foreground">
+                    <dd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-foreground">
                       {propertiesNote.fileName?.includes('.')
                         ? `.${propertiesNote.fileName.split('.').pop()?.toLowerCase()}`
                         : '.mdx'}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2">
+                  <div className="flex items-center justify-between gap-4 py-2.5">
                     <dt className="text-muted-foreground">Folder</dt>
                     <dd className="truncate text-foreground">
                       {folders.find((f) => f.id === propertiesNote.folder)?.title ??
@@ -723,34 +736,43 @@ export function AppSidebar({
                         'Unfiled'}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2">
+                  <div className="flex items-center justify-between gap-4 py-2.5">
                     <dt className="text-muted-foreground">Created</dt>
-                    <dd className="text-foreground">
+                    <dd className="tabular-nums text-foreground">
                       {new Date(propertiesNote.createdAt ?? propertiesNote.updatedAt).toLocaleString()}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2">
+                  <div className="flex items-center justify-between gap-4 py-2.5">
                     <dt className="text-muted-foreground">Modified</dt>
-                    <dd className="text-foreground">
+                    <dd className="tabular-nums text-foreground">
                       {new Date(propertiesNote.updatedAt).toLocaleString()}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2">
+                  <div className="flex items-center justify-between gap-4 py-2.5">
                     <dt className="text-muted-foreground">Size</dt>
-                    <dd className="text-foreground">
+                    <dd className="tabular-nums text-foreground">
                       {new Blob([propertiesNote.body]).size.toLocaleString()} bytes
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2">
+                  <div className="flex items-center justify-between gap-4 py-2.5">
                     <dt className="text-muted-foreground">Favorite</dt>
                     <dd className="text-foreground">{propertiesNote.favorite ? 'Yes' : 'No'}</dd>
                   </div>
-                  <div className="flex items-start justify-between gap-4 py-2">
+                  <div className="flex items-start justify-between gap-4 py-2.5">
                     <dt className="text-muted-foreground">Tags</dt>
-                    <dd className="text-right text-foreground">
-                      {propertiesNote.tags.length > 0
-                        ? propertiesNote.tags.map((t) => `#${t}`).join(', ')
-                        : 'None'}
+                    <dd className="flex flex-wrap justify-end gap-1 text-foreground">
+                      {propertiesNote.tags.length > 0 ? (
+                        propertiesNote.tags.map((t) => (
+                          <span
+                            key={t}
+                            className="rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground"
+                          >
+                            #{t}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-muted-foreground">None</span>
+                      )}
                     </dd>
                   </div>
                 </dl>

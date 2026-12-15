@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
-  CircleAlert,
   Database,
   FileCode2,
   FileJson,
@@ -27,15 +26,25 @@ import {
   X
 } from 'lucide-react'
 import { AppSidebar } from '@/components/app-sidebar'
+import { CommandPalette } from '@/components/dialogs/CommandPalette'
+import { HomeDashboard } from '@/components/home/HomeDashboard'
+import { StatusBar } from '@/components/layout/StatusBar'
+import { Skeleton } from '@/components/ui/skeleton'
+import { TitleBar } from '@/components/layout/TitleBar'
 import {
-  AllFilesView,
   renderFileTypeIcon,
   type FileSortMode,
   type FileTypeFilter
 } from '@/components/all-files-view'
+import {
+  applyTheme,
+  getStoredTheme,
+  resolveTheme,
+  type ThemeMode
+} from '@/lib/theme'
 import type { CodeDataKind } from '@/components/code-data-editor/code-data-document'
 import { createDefaultPptxDeck, serializePptxDeck } from '@/components/pptx-editor/pptx-deck'
-import { SettingsDialog } from '@/components/settings-dialog'
+import { SettingsDialog, type SettingsTab } from '@/components/settings-dialog'
 import { TrashView } from '@/components/trash-view'
 import { createDefaultWorkbook, serializeWorkbook } from '@/components/xlsx-editor/xlsx-workbook'
 
@@ -225,8 +234,27 @@ export default function Dashboard(): JSX.Element {
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<FileTypeFilter>('all')
   const [sort, setSort] = useState<FileSortMode>('updated')
-  const [editorOpen, setEditorOpen] = useState(false)
+  const [openTabIds, setOpenTabIds] = useState<string[]>([])
+  const [activeTabId, setActiveTabId] = useState<string | 'home'>('home')
+  const [closedTabIds, setClosedTabIds] = useState<string[]>([])
+  const [dirtyTabIds, setDirtyTabIds] = useState<Set<string>>(() => new Set())
+  const [zoom, setZoom] = useState(100)
+  const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme())
+  const [resolvedTheme, setResolvedTheme] = useState(() => resolveTheme(theme))
+  useEffect(() => {
+    const refresh = (): void => {
+      applyTheme(theme)
+      setResolvedTheme(resolveTheme(theme))
+    }
+    refresh()
+    if (theme !== 'system') return
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    media.addEventListener('change', refresh)
+    return () => media.removeEventListener('change', refresh)
+  }, [theme])
+  const [commandOpen, setCommandOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
   const [vaultName, setVaultName] = useState('Personal Vault')
   const [vaultPath, setVaultPath] = useState('')
   const [saveError, setSaveError] = useState(false)
@@ -257,6 +285,8 @@ export default function Dashboard(): JSX.Element {
   const folderOptions = [...folders, ...activeCustomFolders]
   const isFolderView = folderOptions.some(({ id }) => id === view)
   const isTagView = !isFolderView && !library.some(({ id }) => id === view)
+  const activeTabNote = notes.find((note) => note.id === activeTabId && !note.trashed)
+  const editorOpen = !!activeTabNote
   const editorVisible =
     view !== 'trash' && (editorOpen || (view !== 'all' && (!isMobile || isFolderView)))
   const sectionName =
@@ -286,8 +316,9 @@ export default function Dashboard(): JSX.Element {
         ? noteName(a).localeCompare(noteName(b))
         : b.updatedAt - a.updatedAt
     )
-  const selected = visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
-  const externalStatus = selected?.externalPath
+  const selected = activeTabNote ?? visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
+  const showingHome = view === 'all' && !editorOpen
+  const externalStatus = editorVisible && selected?.externalPath
     ? externalSaveStatus[selected.externalPath]
     : undefined
   const lowerFileName = selected?.fileName?.toLowerCase() ?? ''
@@ -323,6 +354,7 @@ export default function Dashboard(): JSX.Element {
           diskSaveInFlight.current = null
           diskSaveFailed.current = !ok
           setSaveError(!ok)
+          if (ok && diskSaveTimer.current === null) setDirtyTabIds(new Set())
         }
         return ok
       })
@@ -364,6 +396,7 @@ export default function Dashboard(): JSX.Element {
         try {
           localStorage.setItem(storageKey, JSON.stringify(nextNotes))
           setSaveError(false)
+          setDirtyTabIds((prev) => (prev.size === 0 ? prev : new Set()))
         } catch {
           setSaveError(true)
         }
@@ -388,10 +421,11 @@ export default function Dashboard(): JSX.Element {
   }, [selected?.id])
 
   function navigate(nextView: View): void {
+    setTypeFilter('all')
     setView(nextView)
+    setActiveTabId('home')
     setSelectedId(undefined)
     setQuery('')
-    setEditorOpen(false)
     setOpenMobile(false)
   }
 
@@ -568,12 +602,86 @@ export default function Dashboard(): JSX.Element {
     }
   }
 
-  function openFolderNote(note: Note): void {
-    setView(note.folder ?? 'all')
+  const openNoteInTab = useCallback(
+    (note: Note, keepView = false): void => {
+      if (!keepView) setView(note.folder ?? 'all')
+      else setView((current) => inView(note, current) ? current : 'all')
+      if (!keepView) setTypeFilter('all')
+      setQuery('')
+      setOpenTabIds((prev) => (prev.includes(note.id) ? prev : [...prev, note.id]))
+      setClosedTabIds((prev) => prev.filter((id) => id !== note.id))
+      setActiveTabId(note.id)
+      setSelectedId(note.id)
+      setOpenMobile(false)
+    },
+    [setOpenMobile]
+  )
+
+  const selectTab = useCallback((id: string): void => {
+    setView('all')
     setQuery('')
-    setSelectedId(note.id)
-    setEditorOpen(true)
-    setOpenMobile(false)
+    setTypeFilter('all')
+    setActiveTabId(id)
+    setSelectedId(id === 'home' ? undefined : id)
+  }, [])
+
+  const closeTab = useCallback(
+    (noteId: string): void => {
+      const idx = openTabIds.indexOf(noteId)
+      if (idx === -1) return
+      const next = openTabIds.filter((id) => id !== noteId)
+      setOpenTabIds(next)
+      if (activeTabId === noteId) selectTab(next[idx] ?? next[idx - 1] ?? 'home')
+      setClosedTabIds((prev) => [noteId, ...prev.filter((id) => id !== noteId)].slice(0, 15))
+    },
+    [activeTabId, openTabIds, selectTab]
+  )
+
+  const closeOtherTabs = useCallback((keepId: string): void => {
+    setOpenTabIds((prev) => {
+      const removed = prev.filter((id) => id !== keepId)
+      if (removed.length > 0) {
+        setClosedTabIds((c) => [...removed, ...c.filter((id) => !removed.includes(id))].slice(0, 15))
+      }
+      return prev.includes(keepId) ? [keepId] : []
+    })
+    selectTab(keepId)
+  }, [selectTab])
+
+  const closeAllTabs = useCallback((): void => {
+    setOpenTabIds((prev) => {
+      if (prev.length > 0) {
+        setClosedTabIds((c) => [...prev, ...c.filter((id) => !prev.includes(id))].slice(0, 15))
+      }
+      return []
+    })
+    selectTab('home')
+  }, [selectTab])
+
+  const reopenClosedTab = useCallback((): void => {
+    setClosedTabIds((prev) => {
+      const [latestId, ...rest] = prev
+      if (!latestId) return prev
+      const target = notes.find((n) => n.id === latestId && !n.trashed)
+      if (target) openNoteInTab(target, true)
+      return rest
+    })
+  }, [notes, openNoteInTab])
+
+  const reorderTabs = useCallback((fromId: string, toId: string): void => {
+    setOpenTabIds((prev) => {
+      const fromIdx = prev.indexOf(fromId)
+      const toIdx = prev.indexOf(toId)
+      if (fromIdx === -1 || toIdx === -1) return prev
+      const next = [...prev]
+      const [moved] = next.splice(fromIdx, 1)
+      next.splice(toIdx, 0, moved)
+      return next
+    })
+  }, [])
+
+  function openFolderNote(note: Note): void {
+    openNoteInTab(note)
   }
 
   function createFile(value: string, folder?: NoteFolder, defaultExt: NoteFileExt = '.mdx'): void {
@@ -736,28 +844,41 @@ export default function Dashboard(): JSX.Element {
     }
     if (view === 'trash') setView('all')
     saveNotes([note, ...notes])
-    setQuery('')
     focusNewNote.current = true
-    setSelectedId(note.id)
-    setEditorOpen(true)
-    setOpenMobile(false)
-  }, [view, notes, customFolders, customTags, saveNotes, setOpenMobile])
+    openNoteInTab(note, true)
+  }, [view, notes, customFolders, customTags, saveNotes, openNoteInTab])
 
-  const openSettings = useCallback((): void => {
-    setOpenMobile(false)
-    setSettingsOpen(true)
-  }, [setOpenMobile])
+  const openSettings = useCallback(
+    (tab?: SettingsTab): void => {
+      setOpenMobile(false)
+      setSettingsTab(tab)
+      setSettingsOpen(true)
+    },
+    [setOpenMobile]
+  )
+
+  const toggleThemeMode = useCallback((): void => {
+    const next: ThemeMode = resolvedTheme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+  }, [resolvedTheme])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (
-        folderDialogOpen ||
-        settingsOpen ||
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        event.shiftKey
-      )
+      if (folderDialogOpen || settingsOpen || !(event.ctrlKey || event.metaKey) || event.altKey) {
         return
+      }
+      if (event.key === 'Tab') {
+        const cycle: Array<string | 'home'> = ['home', ...openTabIds]
+        if (cycle.length <= 1) return
+        event.preventDefault()
+        const idx = cycle.indexOf(activeTabId)
+        const nextIdx = event.shiftKey
+          ? (idx - 1 + cycle.length) % cycle.length
+          : (idx + 1) % cycle.length
+        selectTab(cycle[nextIdx])
+        return
+      }
+      if (event.shiftKey) return
       switch (event.key.toLowerCase()) {
         case 'n':
           event.preventDefault()
@@ -765,9 +886,19 @@ export default function Dashboard(): JSX.Element {
           break
         case 'k':
           event.preventDefault()
-          setEditorOpen(false)
-          setOpenMobile(false)
-          searchInput.current?.focus()
+          setCommandOpen((prev) => !prev)
+          break
+        case 'w':
+          if (activeTabId !== 'home') {
+            event.preventDefault()
+            closeTab(activeTabId)
+          }
+          break
+        case 'o':
+          if (window.api?.externalFile) {
+            event.preventDefault()
+            void openExternalFileFromDialog()
+          }
           break
         case ',':
           event.preventDefault()
@@ -777,7 +908,16 @@ export default function Dashboard(): JSX.Element {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [createNote, folderDialogOpen, openSettings, setOpenMobile, settingsOpen])
+  }, [
+    activeTabId,
+    closeTab,
+    createNote,
+    folderDialogOpen,
+    openSettings,
+    openTabIds,
+    selectTab,
+    settingsOpen
+  ])
 
   function saveTagsList(next: string[]): void {
     latestVaultRef.current = { ...latestVaultRef.current, tags: next }
@@ -831,6 +971,7 @@ export default function Dashboard(): JSX.Element {
       note.id === id ? { ...note, tags: note.tags.filter((value) => value !== tag) } : note
     ))
     if (selectedId === id) setSelectedId(undefined)
+    if (activeTabId === id && view === tag) setActiveTabId('home')
   }
 
   const openExternalPayload = useCallback(
@@ -874,11 +1015,7 @@ export default function Dashboard(): JSX.Element {
         }
       }
       if (matchedVaultNote) {
-        setView(matchedVaultNote.folder ?? 'all')
-        setQuery('')
-        setSelectedId(matchedVaultNote.id)
-        setEditorOpen(true)
-        setOpenMobile(false)
+        openNoteInTab(matchedVaultNote)
         return
       }
       if (payload.fileName.toLowerCase().endsWith('.pptx')) {
@@ -901,13 +1038,9 @@ export default function Dashboard(): JSX.Element {
         updatedAt: now
       }
       saveNotes([externalNote, ...currentNotes])
-      setView('all')
-      setQuery('')
-      setSelectedId(externalNote.id)
-      setEditorOpen(true)
-      setOpenMobile(false)
+      openNoteInTab(externalNote)
     },
-    [saveNotes, setOpenMobile]
+    [saveNotes, openNoteInTab]
   )
 
   useEffect(() => {
@@ -991,6 +1124,12 @@ export default function Dashboard(): JSX.Element {
 
   function updateNote(id: string, changes: Partial<Note>): void {
     setSelectedId(id)
+    setDirtyTabIds((prev) => {
+      if (prev.has(id)) return prev
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
     const currentNotes = latestVaultRef.current.notes
     const target = currentNotes.find((note) => note.id === id)
     const editsExternalDocx =
@@ -1084,8 +1223,8 @@ export default function Dashboard(): JSX.Element {
               <FileText size={19} aria-hidden="true" />
             ) : (
               <Folder
-                size={19}
-                color="#302438"
+                size={18}
+                color="#3f3f46"
                 fill={folderColors[folderColor]}
                 aria-hidden="true"
               />
@@ -1142,10 +1281,10 @@ export default function Dashboard(): JSX.Element {
                       role="radio"
                       aria-checked={selectedType}
                       onClick={() => setNewFileExt(item.ext)}
-                      className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         selectedType
-                          ? 'border-primary bg-accent/70 text-foreground ring-1 ring-primary'
-                          : 'border-border bg-card hover:bg-accent/40'
+                          ? 'border-primary bg-accent/60 text-foreground ring-1 ring-primary/40'
+                          : 'border-border bg-card hover:border-foreground/20 hover:bg-muted/40'
                       }`}
                     >
                       <Icon
@@ -1246,12 +1385,41 @@ export default function Dashboard(): JSX.Element {
     />
   )
 
+  const openTabs = openTabIds
+    .map((id) => notes.find((n) => n.id === id && !n.trashed))
+    .filter((n): n is Note => !!n)
+  const effectiveSelected = editorVisible ? selected : undefined
+
+  function moveToTrash(note: Note): void {
+    updateNote(note.id, { trashed: true, trashedAt: Date.now() })
+    if (openTabIds.includes(note.id)) closeTab(note.id)
+  }
+
   return (
-    <>
+    <div className="wps-shell-root">
+      <TitleBar
+        openTabs={openTabs}
+        activeTabId={activeTabId}
+        dirtyTabIds={dirtyTabIds}
+        closedTabIds={closedTabIds}
+        theme={resolvedTheme}
+        onSelectHome={() => selectTab('home')}
+        onSelectTab={selectTab}
+        onCloseTab={closeTab}
+        onCloseOtherTabs={closeOtherTabs}
+        onCloseAllTabs={closeAllTabs}
+        onReopenClosedTab={reopenClosedTab}
+        onReorderTabs={reorderTabs}
+        onNewDocument={() => openFolderDialog({ mode: 'file' })}
+        onOpenSearch={() => setCommandOpen(true)}
+        onToggleTheme={toggleThemeMode}
+        onOpenSettings={() => openSettings()}
+      />
+      <div className="wps-shell-body">
       <AppSidebar
         view={view}
         notes={notes}
-        selectedNoteId={editorOpen || (!isFolderView && view !== 'all') ? selected?.id : undefined}
+        selectedNoteId={effectiveSelected?.id}
         folders={customFolders}
         tags={allTags}
         folderAction={folderAction}
@@ -1285,6 +1453,7 @@ export default function Dashboard(): JSX.Element {
               n.id === note.id ? { ...n, trashed: true, trashedAt: Date.now() } : n
             )
           )
+          if (openTabIds.includes(note.id)) closeTab(note.id)
           if (selected?.id === note.id) setSelectedId(undefined)
         }}
         onCreateTag={(tag) => createTag(tag)}
@@ -1295,110 +1464,113 @@ export default function Dashboard(): JSX.Element {
       />
       <main
         className="vault-main"
-        data-editor-open={editorOpen && !!selected}
-        data-files-editor={view === 'all' && editorOpen && !!selected ? 'true' : undefined}
+        data-editor-open={editorOpen}
+        data-files-editor={editorOpen || undefined}
       >
-        <header className="vault-topbar">
-          <SidebarTrigger className="vault-tool" />
-          <div className="vault-breadcrumb">
-            <span>{vaultName}</span>
-            <ChevronRight size={13} />
-            <strong>{sectionName}</strong>
-          </div>
-          <div className="vault-search">
-            <div className="vault-search-field" role="search">
-              <Search size={16} aria-hidden="true" />
-              <input
-                ref={searchInput}
-                aria-label="Search notes"
-                placeholder="Search notes…"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value)
-                  setEditorOpen(false)
-                }}
-              />
-              {query ? (
-                <button
-                  type="button"
-                  className="vault-search-clear"
-                  aria-label="Clear search"
-                  onClick={() => {
-                    setQuery('')
-                    searchInput.current?.focus()
+        {!showingHome && (
+          <header className="vault-topbar">
+            <SidebarTrigger className="vault-tool" />
+            <div className="vault-breadcrumb">
+              <span>{vaultName}</span>
+              <ChevronRight size={13} />
+              <strong>{sectionName}</strong>
+            </div>
+            <div className="vault-search">
+              <div className="vault-search-field" role="search">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  ref={searchInput}
+                  aria-label="Search notes"
+                  placeholder="Search notes…"
+                  value={query}
+                  onChange={(event) => {
+                    if (view === 'all') {
+                      requestAnimationFrame(() => searchInput.current?.focus())
+                    }
+                    setActiveTabId('home')
+                    setQuery(event.target.value)
                   }}
-                >
-                  <X size={15} aria-hidden="true" />
-                </button>
-              ) : (
-                <kbd>{shortcut}K</kbd>
+                />
+                {query ? (
+                  <button
+                    type="button"
+                    className="vault-search-clear"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setQuery('')
+                      searchInput.current?.focus()
+                    }}
+                  >
+                    <X size={15} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <kbd>{shortcut}K</kbd>
+                )}
+              </div>
+              {editorVisible && selected && !selected.trashed && (
+                <div className="vault-search-actions" role="group" aria-label="Note actions">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="vault-search-action"
+                          aria-label={`Manage tags (${selected.tags.length} applied)`}
+                          title="Manage tags"
+                        />
+                      }
+                    >
+                      <Tags aria-hidden="true" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" sideOffset={10} className="w-56 p-1.5">
+                      <DropdownMenuGroup>
+                        <DropdownMenuLabel>Note tags</DropdownMenuLabel>
+                        {allTags.length === 0 ? (
+                          <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                            No tags yet. Create one in the sidebar.
+                          </div>
+                        ) : (
+                          allTags.map((tag) => (
+                            <DropdownMenuCheckboxItem
+                              key={tag}
+                              checked={selected.tags.includes(tag)}
+                              closeOnClick
+                              onCheckedChange={() => toggleNoteTag(selected, tag)}
+                            >
+                              <span className="truncate">#{tag}</span>
+                            </DropdownMenuCheckboxItem>
+                          ))
+                        )}
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="vault-search-action"
+                    aria-label="Favorite note"
+                    aria-pressed={!!selected.favorite}
+                    title={selected.favorite ? 'Remove favorite' : 'Add to favorites'}
+                    onClick={() => updateNote(selected.id, { favorite: !selected.favorite })}
+                  >
+                    <Star aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="vault-search-action vault-search-trash"
+                    aria-label="Move to trash"
+                    title="Move to trash"
+                    onClick={() => moveToTrash(selected)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                </div>
               )}
             </div>
-            {editorVisible && selected && !selected.trashed && (
-              <div className="vault-search-actions" role="group" aria-label="Note actions">
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="vault-search-action"
-                        aria-label={`Manage tags (${selected.tags.length} applied)`}
-                        title="Manage tags"
-                      />
-                    }
-                  >
-                    <Tags aria-hidden="true" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" sideOffset={10} className="w-56 p-1.5">
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel>Note tags</DropdownMenuLabel>
-                      {allTags.length === 0 ? (
-                        <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                          No tags yet. Create one in the sidebar.
-                        </div>
-                      ) : (
-                        allTags.map((tag) => (
-                          <DropdownMenuCheckboxItem
-                            key={tag}
-                            checked={selected.tags.includes(tag)}
-                            closeOnClick
-                            onCheckedChange={() => toggleNoteTag(selected, tag)}
-                          >
-                            <span className="truncate">#{tag}</span>
-                          </DropdownMenuCheckboxItem>
-                        ))
-                      )}
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="vault-search-action"
-                  aria-label="Favorite note"
-                  aria-pressed={!!selected.favorite}
-                  title={selected.favorite ? 'Remove favorite' : 'Add to favorites'}
-                  onClick={() => updateNote(selected.id, { favorite: !selected.favorite })}
-                >
-                  <Star aria-hidden="true" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="vault-search-action vault-search-trash"
-                  aria-label="Move to trash"
-                  title="Move to trash"
-                  onClick={() =>
-                    updateNote(selected.id, { trashed: true, trashedAt: Date.now() })
-                  }
-                >
-                  <Trash2 aria-hidden="true" />
-                </Button>
-              </div>
-            )}
-          </div>
-        </header>
+          </header>
+        )}
 
         {externalOpenError && (
           <div
@@ -1433,22 +1605,24 @@ export default function Dashboard(): JSX.Element {
             onDeleteFolderForever={permanentlyDeleteFolder}
             onEmptyTrash={emptyTrash}
           />
-        ) : view === 'all' && !editorOpen ? (
-          <AllFilesView
+        ) : showingHome ? (
+          <HomeDashboard
+            vaultName={vaultName}
             files={notes.filter((note) => inView(note, 'all'))}
             folders={folderOptions}
-            typeFilter={typeFilter}
-            sort={sort}
             searchTerm={query}
-            onTypeFilterChange={setTypeFilter}
+            sort={sort}
+            searchRef={searchInput}
+            onSearchChange={setQuery}
             onSortChange={setSort}
-            onClearSearch={() => setQuery('')}
-            onOpenExternalFile={window.api?.externalFile ? openExternalFileFromDialog : undefined}
-            onCreateFile={() => openFolderDialog({ mode: 'file' })}
-            onOpenFile={(note) => {
-              setSelectedId(note.id)
-              setEditorOpen(true)
+            onQuickCreateNote={createNote}
+            onQuickCreateFile={(ext) => {
+              setNewFileExt(ext)
+              openFolderDialog({ mode: 'file' })
             }}
+            onCreateFolder={() => openFolderDialog({ mode: 'create' })}
+            onOpenExternalFile={window.api?.externalFile ? openExternalFileFromDialog : undefined}
+            onOpenFile={(note) => openNoteInTab(note, true)}
             onRenameFile={(note) => openFolderDialog({ mode: 'rename-file', note })}
             onToggleFavorite={(note) =>
               saveNotes(notes.map((n) => (n.id === note.id ? { ...n, favorite: !n.favorite } : n)))
@@ -1460,6 +1634,7 @@ export default function Dashboard(): JSX.Element {
                 )
               )
               if (selected?.id === note.id) setSelectedId(undefined)
+              if (openTabIds.includes(note.id)) closeTab(note.id)
             }}
           />
         ) : (
@@ -1525,7 +1700,11 @@ export default function Dashboard(): JSX.Element {
                       type="button"
                       role="tab"
                       aria-selected={typeFilter === id}
-                      onClick={() => setTypeFilter(id)}
+                      onClick={() => {
+                        setActiveTabId('home')
+                        setSelectedId(undefined)
+                        setTypeFilter(id)
+                      }}
                       className="vault-list-filter-chip"
                     >
                       {label}
@@ -1550,10 +1729,7 @@ export default function Dashboard(): JSX.Element {
                         type="button"
                         className="vault-note-row"
                         aria-current={selected?.id === note.id ? 'true' : undefined}
-                        onClick={() => {
-                          setSelectedId(note.id)
-                          setEditorOpen(true)
-                        }}
+                        onClick={() => openNoteInTab(note, true)}
                       >
                         <span
                           className="vault-note-icon"
@@ -1620,7 +1796,7 @@ export default function Dashboard(): JSX.Element {
             >
               {selected ? (
                 <>
-                  {(isMobile || view === 'all' || selected.trashed) && (
+                  {(isMobile || selected.trashed) && (
                     <div className="vault-editor-toolbar">
                       <Button
                         variant="ghost"
@@ -1635,7 +1811,8 @@ export default function Dashboard(): JSX.Element {
                         }
                         onClick={() => {
                           if (isFolderView) setOpenMobile(true)
-                          else setEditorOpen(false)
+                          else if (view === 'all') selectTab('home')
+                          else navigate(view)
                         }}
                       >
                         <ArrowLeft />
@@ -1666,9 +1843,19 @@ export default function Dashboard(): JSX.Element {
                       )}
                     </div>
                   )}
-                  <div className="vault-paper-scroll" key={selected.id}>
+                  <div
+                    className="vault-paper-scroll"
+                    key={selected.id}
+                    style={{ zoom: `${zoom}%` }}
+                  >
                     <Suspense
-                      fallback={<div className="p-6 text-sm text-muted-foreground">Loading editor…</div>}
+                      fallback={
+                        <div className="space-y-4 p-5" role="status" aria-label="Loading editor">
+                          <Skeleton className="h-6 w-1/3" />
+                          <Skeleton className="h-9 w-full" />
+                          <Skeleton className="h-40 w-full" />
+                        </div>
+                      }
                     >
                       {isPptx ? (
                         <PptxDocument
@@ -1693,6 +1880,7 @@ export default function Dashboard(): JSX.Element {
                         />
                       ) : isExcalidraw ? (
                         <ExcalidrawDocument
+                          appTheme={resolvedTheme}
                           noteId={selected.id}
                           flushSaveRef={drawingSaveRef}
                           fileName={selected.fileName ?? 'Drawing.excalidraw'}
@@ -1732,6 +1920,7 @@ export default function Dashboard(): JSX.Element {
                         />
                       ) : codeDataKind ? (
                         <CodeDataDocument
+                          appTheme={resolvedTheme}
                           noteId={selected.id}
                           fileName={selected.fileName ?? `file.${codeDataKind}`}
                           kind={codeDataKind}
@@ -1786,40 +1975,38 @@ export default function Dashboard(): JSX.Element {
                   )}
                 </div>
               )}
-              <footer className="vault-status">
-                <span
-                  role="status"
-                  data-error={saveError || externalStatus === 'failed'}
-                  title={selected?.externalPath || vaultPath || undefined}
-                >
-                  {saveError || externalStatus === 'failed' ? (
-                    <CircleAlert size={13} />
-                  ) : (
-                    <Check size={13} />
-                  )}
-                  {saveError
-                    ? 'Changes could not be saved'
-                    : externalStatus === 'failed'
-                      ? 'Could not sync the original file'
-                      : externalStatus === 'pending'
-                        ? 'Syncing original file…'
-                        : externalStatus === 'saved'
-                          ? 'Synced to original file'
-                        : isDocx && selected?.externalPath
-                          ? 'Editing vault copy'
-                          : vaultPath
-                            ? 'Saved to drive'
-                            : 'Saved on this device'}
-                </span>
-                {selected && <span>{(selected.body.match(/\S+/g) ?? []).length} words</span>}
-              </footer>
             </section>
           </div>
         )}
       </main>
+      </div>
+      <StatusBar
+        activeNote={effectiveSelected}
+        saveError={saveError}
+        externalStatus={externalStatus}
+        vaultPath={vaultPath}
+        zoom={zoom}
+        onZoomChange={setZoom}
+      />
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        notes={notes}
+        theme={resolvedTheme}
+        onOpenNote={openFolderNote}
+        onNavigate={navigate}
+        onNewNote={createNote}
+        onNewFile={() => openFolderDialog({ mode: 'file' })}
+        onNewFolder={() => openFolderDialog({ mode: 'create' })}
+        onOpenExternal={window.api?.externalFile ? () => void openExternalFileFromDialog() : undefined}
+        onToggleTheme={toggleThemeMode}
+        onOpenSettings={() => openSettings()}
+      />
       <SettingsDialog
         open={settingsOpen}
+        initialTab={settingsTab}
         onOpenChange={setSettingsOpen}
+        onThemeChange={setTheme}
         notes={notes}
         folders={customFolders}
         tags={customTags}
@@ -1875,6 +2062,6 @@ export default function Dashboard(): JSX.Element {
           }
         }}
       />
-    </>
+    </div>
   )
 }

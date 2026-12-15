@@ -47,6 +47,7 @@ import { HintTooltip } from '@/components/ui/tooltip'
 const LIBRARY_STORAGE_KEY = 'notevault.excalidraw.library'
 
 interface ExcalidrawDocumentProps {
+  appTheme: 'light' | 'dark'
   noteId: string
   fileName: string
   heading: ReactNode
@@ -119,6 +120,7 @@ function parseInitialScene(raw: string): ExcalidrawInitialDataState {
 }
 
 export function ExcalidrawDocument({
+  appTheme,
   noteId,
   fileName,
   heading,
@@ -128,7 +130,8 @@ export function ExcalidrawDocument({
   onChange
 }: ExcalidrawDocumentProps): JSX.Element {
   const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null)
-  const [theme, setTheme] = useState<typeof THEME.LIGHT | typeof THEME.DARK>(THEME.LIGHT)
+  const [theme, setTheme] = useState(appTheme)
+  useEffect(() => setTheme(appTheme), [appTheme])
   const [gridMode, setGridMode] = useState(false)
   const [zenMode, setZenMode] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)

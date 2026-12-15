@@ -1124,10 +1124,11 @@ export function XlsxDocument({
                       backgroundColor: effFmt.bg
                         ? effFmt.bg
                         : isTableHeader
-                          ? '#e0e7ff'
+                          ? 'light-dark(#e0e7ff, #28395b)'
                           : isTableStripe
-                            ? '#f8fafc'
+                            ? 'light-dark(#f8fafc, #27292e)'
                             : undefined,
+                      color: effFmt.bg ? `contrast-color(${effFmt.bg})` : undefined,
                       borderTop: borderEdgeCss(effFmt.border?.top),
                       borderRight: borderEdgeCss(effFmt.border?.right),
                       borderBottom: borderEdgeCss(effFmt.border?.bottom),

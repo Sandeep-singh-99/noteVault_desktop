@@ -2,9 +2,13 @@ import { useEffect, useState, type JSX } from 'react'
 import {
   Check,
   ExternalLink,
+  FileCode2,
+  FolderCog,
   FolderOpen,
+  Info,
   Keyboard,
   NotebookPen,
+  Palette,
   RefreshCw,
   SlidersHorizontal
 } from 'lucide-react'
@@ -15,28 +19,53 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Tabs } from '@base-ui/react/tabs'
 import { useIsMobile } from '@/hooks/use-mobile'
+import {
+  applyDocWidth,
+  applyTheme,
+  getStoredDocWidth,
+  getStoredTheme,
+  type DocumentWidth,
+  type ThemeMode
+} from '@/lib/theme'
 import type { Folder, Note } from '@/pages/dashboard/notes'
 import type { AppUpdateState } from '../../../preload/index.d'
 import { toast } from 'sonner'
 
-type SettingsTab = 'general' | 'shortcuts' | 'updates'
+export type SettingsTab =
+  | 'general'
+  | 'appearance'
+  | 'editor'
+  | 'files'
+  | 'shortcuts'
+  | 'updates'
+  | 'about'
 
 const tabs: { id: SettingsTab; label: string; icon: typeof SlidersHorizontal }[] = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'editor', label: 'Editor', icon: FileCode2 },
+  { id: 'files', label: 'Files', icon: FolderCog },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
-  { id: 'updates', label: 'Updates', icon: RefreshCw }
+  { id: 'updates', label: 'Updates', icon: RefreshCw },
+  { id: 'about', label: 'About', icon: Info }
 ]
 
 const shortcuts = [
   { action: 'Create new note', keys: ['Ctrl', 'N'] },
-  { action: 'Quick search & jump', keys: ['Ctrl', 'K'] },
+  { action: 'Open local file', keys: ['Ctrl', 'O'] },
+  { action: 'Close active tab', keys: ['Ctrl', 'W'] },
+  { action: 'Switch next tab', keys: ['Ctrl', 'Tab'] },
+  { action: 'Global search & commands', keys: ['Ctrl', 'K'] },
   { action: 'Toggle sidebar', keys: ['Ctrl', 'B'] },
   { action: 'Open settings', keys: ['Ctrl', ','] }
 ]
 
 interface SettingsDialogProps {
   open: boolean
+  initialTab?: SettingsTab
   onOpenChange: (open: boolean) => void
+  onThemeChange?: (theme: ThemeMode) => void
+  onDocWidthChange?: (width: DocumentWidth) => void
   notes?: Note[]
   folders?: Folder[]
   tags?: string[]
@@ -55,7 +84,10 @@ interface SettingsDialogProps {
 
 export function SettingsDialog({
   open,
+  initialTab,
   onOpenChange,
+  onThemeChange,
+  onDocWidthChange,
   notes = [],
   folders = [],
   tags = [],
@@ -66,6 +98,8 @@ export function SettingsDialog({
   onVaultChanged
 }: SettingsDialogProps): JSX.Element {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general')
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme())
+  const [docWidth, setDocWidth] = useState<DocumentWidth>(() => getStoredDocWidth())
   const [vaultName, setVaultName] = useState(initialVaultName)
   const [vaultPath, setVaultPath] = useState(initialVaultPath)
   const [saving, setSaving] = useState(false)
@@ -150,6 +184,13 @@ export function SettingsDialog({
     installing: 'Installing the update…',
     error: 'The update check or download failed.'
   }[update?.status ?? 'unavailable']
+
+  useEffect(() => {
+    if (!open) return
+    setThemeMode(getStoredTheme())
+    setDocWidth(getStoredDocWidth())
+    if (initialTab) setActiveTab(initialTab)
+  }, [open, initialTab])
 
   useEffect(() => {
     if (!open || !window.api?.vault) return
@@ -346,6 +387,116 @@ export function SettingsDialog({
                       </p>
                     )}
                   </div>
+                </div>
+              </Tabs.Panel>
+
+              <Tabs.Panel value="appearance" className="space-y-5">
+                <div>
+                  <h3 className="text-base font-semibold text-foreground">Appearance</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Choose light, dark, or system-matched desktop appearance.
+                  </p>
+                </div>
+                <Separator />
+                <div className="grid grid-cols-3 gap-2">
+                  {(['light', 'dark', 'system'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        setThemeMode(mode)
+                        applyTheme(mode)
+                        onThemeChange?.(mode)
+                      }}
+                      className={`cursor-pointer rounded-md border px-3 py-2 text-xs font-medium capitalize transition-colors ${
+                        themeMode === mode
+                          ? 'border-primary bg-accent text-accent-foreground'
+                          : 'border-border bg-card text-foreground hover:bg-muted'
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+              </Tabs.Panel>
+
+              <Tabs.Panel value="editor" className="space-y-5">
+                <div>
+                  <h3 className="text-base font-semibold text-foreground">Editor</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Configure default reading width for notes and Markdown documents.
+                  </p>
+                </div>
+                <Separator />
+                <div className="space-y-2">
+                  <Label>Document Page Width</Label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['narrow', 'standard', 'wide'] as const).map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => {
+                          setDocWidth(w)
+                          applyDocWidth(w)
+                          onDocWidthChange?.(w)
+                        }}
+                        className={`cursor-pointer rounded-md border px-3 py-2 text-xs font-medium capitalize transition-colors ${
+                          docWidth === w
+                            ? 'border-primary bg-accent text-accent-foreground'
+                            : 'border-border bg-card text-foreground hover:bg-muted'
+                        }`}
+                      >
+                        {w}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </Tabs.Panel>
+
+              <Tabs.Panel value="files" className="space-y-5">
+                <div>
+                  <h3 className="text-base font-semibold text-foreground">File Management</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Local-first vault storage and recovery rules.
+                  </p>
+                </div>
+                <Separator />
+                <div className="divide-y divide-border rounded-md border border-border text-xs">
+                  <div className="flex items-center justify-between px-3 py-2.5">
+                    <span className="text-muted-foreground">Total Notes & Files</span>
+                    <span className="font-medium tabular-nums">{notes.length}</span>
+                  </div>
+                  <div className="flex items-center justify-between px-3 py-2.5">
+                    <span className="text-muted-foreground">Folders</span>
+                    <span className="font-medium tabular-nums">{folders.length}</span>
+                  </div>
+                  <div className="flex items-center justify-between px-3 py-2.5">
+                    <span className="text-muted-foreground">Tags</span>
+                    <span className="font-medium tabular-nums">{tags.length}</span>
+                  </div>
+                  <div className="flex items-center justify-between px-3 py-2.5">
+                    <span className="text-muted-foreground">Trash Retention</span>
+                    <span className="font-medium">10 days</span>
+                  </div>
+                </div>
+              </Tabs.Panel>
+
+              <Tabs.Panel value="about" className="space-y-5">
+                <div>
+                  <h3 className="text-base font-semibold text-foreground">About NoteVault</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Local-first desktop office & knowledge workspace.
+                  </p>
+                </div>
+                <Separator />
+                <div className="space-y-2 text-xs text-muted-foreground">
+                  <p className="font-medium text-foreground">
+                    NoteVault Desktop {update?.currentVersion ? `v${update.currentVersion}` : ''}
+                  </p>
+                  <p>
+                    Supports Markdown/MDX, Word (.docx), Spreadsheets (.xlsx/.csv), Presentations
+                    (.pptx), Whiteboards (.excalidraw), JSON, YAML, and SQLite SQL.
+                  </p>
                 </div>
               </Tabs.Panel>
 

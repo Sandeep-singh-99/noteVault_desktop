@@ -1,4 +1,4 @@
-import type { JSX } from 'react'
+import { useState, type JSX } from 'react'
 import {
   AlignCenter,
   AlignLeft,
@@ -150,6 +150,15 @@ interface XlsxRibbonProps {
   onPrintSheet: () => void
 }
 
+type XlsxRibbonTab = 'home' | 'insert' | 'data' | 'view'
+
+const ribbonTabs: { id: XlsxRibbonTab; label: string }[] = [
+  { id: 'home', label: 'Home' },
+  { id: 'insert', label: 'Insert' },
+  { id: 'data', label: 'Formulas & Data' },
+  { id: 'view', label: 'View' }
+]
+
 export function XlsxRibbon({
   readOnly,
   canUndo,
@@ -199,10 +208,13 @@ export function XlsxRibbon({
   onInsertTemplate,
   onPrintSheet
 }: XlsxRibbonProps): JSX.Element {
+  const [tab, setTab] = useState<XlsxRibbonTab>(readOnly ? 'view' : 'home')
+
   return (
-    <div className="vault-xlsx-ribbon" role="toolbar" aria-label="Spreadsheet formatting">
-      {/* File I/O & Streaming */}
-      <div className="vault-pptx-ribbon-group">
+    <div className="vault-pptx-ribbon-shell">
+      <div className="vault-pptx-ribbon-tabs">
+        {/* File I/O & Streaming */}
+        <div className="vault-pptx-ribbon-group pb-1">
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -334,11 +346,72 @@ export function XlsxRibbon({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        </div>
+
+        <div className="nv-tabs" role="tablist" aria-label="Spreadsheet ribbon">
+          {ribbonTabs
+            .filter((item) => !readOnly || item.id === 'view')
+            .map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                className="vault-pptx-ribbon-tab"
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+        </div>
+
+        {/* Search & Zoom */}
+        <div className="vault-pptx-ribbon-group ml-auto pb-1">
+          <select
+            aria-label="Zoom scale"
+            value={zoomScale}
+            onChange={(e) => onZoomChange(Number(e.target.value))}
+            className="h-7 rounded border border-border bg-transparent px-1 text-xs"
+          >
+            {[75, 90, 100, 115, 125, 150].map((z) => (
+              <option key={z} value={z}>
+                {z}%
+              </option>
+            ))}
+          </select>
+          <div className="vault-xlsx-find">
+            <Search size={12} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Find in sheet"
+              placeholder="Find…"
+              value={findQuery}
+              onChange={(e) => onFindChange(e.target.value)}
+            />
+          </div>
+          {!readOnly && (
+            <HintTooltip label="Find & Replace (Ctrl+H)">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Find and Replace"
+                onClick={() => onOpenDialog('find-replace')}
+              >
+                <Replace size={14} />
+              </Button>
+            </HintTooltip>
+          )}
+        </div>
       </div>
 
-      {!readOnly && (
-        <>
-          <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
+      <div
+        className="vault-pptx-ribbon-panel"
+        role="toolbar"
+        aria-label={`${ribbonTabs.find((t) => t.id === tab)?.label ?? 'Spreadsheet'} tools`}
+      >
+        {!readOnly && tab === 'home' && (
+          <>
 
           {/* History */}
           <div className="vault-pptx-ribbon-group">
@@ -713,10 +786,12 @@ export function XlsxRibbon({
               </Button>
             </HintTooltip>
           </div>
+        </>
+        )}
 
-          <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
-
-          {/* Formulas, Sort, Filter, Cells & Structure */}
+        {!readOnly && tab === 'data' && (
+          <>
+          {/* Formulas, Sort, Filter, Data Tools */}
           <div className="vault-pptx-ribbon-group">
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -819,7 +894,59 @@ export function XlsxRibbon({
                 <Filter size={14} />
               </Button>
             </HintTooltip>
+          </div>
 
+          <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
+
+          <div className="vault-pptx-ribbon-group">
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={onRemoveDuplicates}>
+              <Eraser size={13} /> Dedup
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={onTextToColumns}>
+              <Columns3 size={13} /> Split Cols
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('data-validation')}>
+              <ShieldCheck size={13} /> Validation
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('conditional-formatting')}>
+              <Sparkles size={13} /> Rules
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('defined-names')}>
+              <Grid2x2 size={13} /> Names
+            </Button>
+          </div>
+          </>
+        )}
+
+        {!readOnly && tab === 'insert' && (
+          <>
+          <div className="vault-pptx-ribbon-group">
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('table')}>
+              <Table2 size={13} /> Table
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('chart')}>
+              <BarChart3 size={13} /> Chart
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('pivot')}>
+              <Grid3x3 size={13} /> Pivot
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('hyperlink')}>
+              <Link2 size={13} /> Link
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('comment')}>
+              <MessageSquarePlus size={13} /> Comment
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('rich-text')}>
+              <Type size={13} /> Rich Text
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={onInsertImage}>
+              <ImagePlus size={13} /> Image
+            </Button>
+          </div>
+
+          <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
+
+          <div className="vault-pptx-ribbon-group">
             {/* Rows & Columns Structure */}
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -914,251 +1041,57 @@ export function XlsxRibbon({
                 </DropdownMenuSub>
               </DropdownMenuContent>
             </DropdownMenu>
-
-            {/* Insert & Data Tools */}
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 cursor-pointer gap-1.5 px-2 text-xs font-medium data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground"
-                  />
-                }
-              >
-                <Sparkles size={13} aria-hidden="true" />
-                <span>Insert & Data</span>
-                <ChevronDown size={11} className="opacity-65" aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-60 p-1.5">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wider">
-                    Insert Objects
-                  </DropdownMenuLabel>
-                  <DropdownMenuItem className="cursor-pointer" onClick={() => onOpenDialog('table')}>
-                    <Table2 size={14} className="text-muted-foreground" />
-                    <span>Excel Table</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="cursor-pointer" onClick={() => onOpenDialog('chart')}>
-                    <BarChart3 size={14} className="text-muted-foreground" />
-                    <span>Insert Chart (Bar / Line / Pie)</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="cursor-pointer" onClick={() => onOpenDialog('pivot')}>
-                    <Grid3x3 size={14} className="text-muted-foreground" />
-                    <span>Pivot Summary Sheet</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="cursor-pointer" onClick={onRemoveDuplicates}>
-                    <Eraser size={14} className="text-muted-foreground" />
-                    <span>Remove Duplicates (Selection)</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="cursor-pointer" onClick={onTextToColumns}>
-                    <Columns3 size={14} className="text-muted-foreground" />
-                    <span>Text to Columns (Comma)</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="cursor-pointer"
-                    onClick={() => onOpenDialog('hyperlink')}
-                  >
-                    <Link2 size={14} className="text-muted-foreground" />
-                    <span>Hyperlink</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="cursor-pointer"
-                    onClick={() => onOpenDialog('comment')}
-                  >
-                    <MessageSquarePlus size={14} className="text-muted-foreground" />
-                    <span>Cell Comment</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="cursor-pointer"
-                    onClick={() => onOpenDialog('rich-text')}
-                  >
-                    <Type size={14} className="text-muted-foreground" />
-                    <span>Rich Text</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="cursor-pointer" onClick={onInsertImage}>
-                    <ImagePlus size={14} className="text-muted-foreground" />
-                    <span>Picture from File…</span>
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wider">
-                    Rules & Names
-                  </DropdownMenuLabel>
-                  <DropdownMenuItem
-                    className="cursor-pointer"
-                    onClick={() => onOpenDialog('data-validation')}
-                  >
-                    <ShieldCheck size={14} className="text-muted-foreground" />
-                    <span>Data Validation</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="cursor-pointer"
-                    onClick={() => onOpenDialog('conditional-formatting')}
-                  >
-                    <Sparkles size={14} className="text-muted-foreground" />
-                    <span>Conditional Formatting</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="cursor-pointer"
-                    onClick={() => onOpenDialog('defined-names')}
-                  >
-                    <Grid2x2 size={14} className="text-muted-foreground" />
-                    <span>Defined Names</span>
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            {/* View & Sheet Tools */}
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 cursor-pointer gap-1.5 px-2 text-xs font-medium data-[popup-open]:bg-accent data-[popup-open]:text-accent-foreground"
-                  />
-                }
-              >
-                <PanelTop size={13} aria-hidden="true" />
-                <span>View</span>
-                <ChevronDown size={11} className="opacity-65" aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-60 p-1.5">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wider">
-                    Panes & Window
-                  </DropdownMenuLabel>
-                  <DropdownMenuSub>
-                    <DropdownMenuSubTrigger className="cursor-pointer">
-                      <PanelTop size={14} className="text-muted-foreground" />
-                      <span>Freeze Panes</span>
-                      {isFrozen && (
-                        <DropdownMenuShortcut>
-                          <Check size={12} />
-                        </DropdownMenuShortcut>
-                      )}
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="w-48 p-1.5">
-                      <DropdownMenuItem
-                        className="cursor-pointer"
-                        onClick={() => onFreezeMode('top-row')}
-                      >
-                        <PanelTop size={14} className="text-muted-foreground" />
-                        <span>Freeze Top Row</span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        className="cursor-pointer"
-                        onClick={() => onFreezeMode('first-col')}
-                      >
-                        <PanelLeft size={14} className="text-muted-foreground" />
-                        <span>Freeze First Column</span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        className="cursor-pointer"
-                        onClick={() => onFreezeMode('selection')}
-                      >
-                        <Grid2x2 size={14} className="text-muted-foreground" />
-                        <span>Freeze at Selection</span>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        className="cursor-pointer"
-                        disabled={!isFrozen}
-                        onClick={() => onFreezeMode('unfreeze')}
-                      >
-                        <Eraser size={14} className="text-muted-foreground" />
-                        <span>Unfreeze Panes</span>
-                      </DropdownMenuItem>
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
-                  <DropdownMenuItem className="cursor-pointer" onClick={onToggleSplit}>
-                    <SplitSquareVertical size={14} className="text-muted-foreground" />
-                    <span>{isSplit ? 'Remove Split View' : 'Split View'}</span>
-                    {isSplit && (
-                      <DropdownMenuShortcut>
-                        <Check size={12} />
-                      </DropdownMenuShortcut>
-                    )}
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="text-[10.5px] uppercase tracking-wider">
-                    Worksheet
-                  </DropdownMenuLabel>
-                  <DropdownMenuItem
-                    className="cursor-pointer"
-                    onClick={() => onOpenDialog('sheet-props')}
-                  >
-                    <Settings2 size={14} className="text-muted-foreground" />
-                    <span>Sheet Properties & Tab Color</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="cursor-pointer"
-                    onClick={() => onOpenDialog('sheet-protection')}
-                  >
-                    {isProtected ? (
-                      <Lock size={14} className="text-amber-600" />
-                    ) : (
-                      <Unlock size={14} className="text-muted-foreground" />
-                    )}
-                    <span>{isProtected ? 'Sheet Protected (Edit)' : 'Protect Sheet'}</span>
-                    {isProtected && (
-                      <DropdownMenuShortcut>
-                        <Check size={12} />
-                      </DropdownMenuShortcut>
-                    )}
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
+          </>
+        )}
 
-          <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
-        </>
-      )}
-
-      {/* Search & Zoom */}
-      <div className="vault-pptx-ribbon-group ml-auto">
-        <select
-          aria-label="Zoom scale"
-          value={zoomScale}
-          onChange={(e) => onZoomChange(Number(e.target.value))}
-          className="h-7 rounded border border-border bg-transparent px-1 text-xs"
-        >
-          {[75, 90, 100, 115, 125, 150].map((z) => (
-            <option key={z} value={z}>
-              {z}%
-            </option>
-          ))}
-        </select>
-        <div className="vault-xlsx-find">
-          <Search size={12} aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Find in sheet"
-            placeholder="Find…"
-            value={findQuery}
-            onChange={(e) => onFindChange(e.target.value)}
-          />
-        </div>
-        {!readOnly && (
-          <HintTooltip label="Find & Replace (Ctrl+H)">
+        {tab === 'view' && (
+          <div className="vault-pptx-ribbon-group">
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
-              aria-label="Find and Replace"
-              onClick={() => onOpenDialog('find-replace')}
+              size="sm"
+              className="h-7 gap-1 px-2 text-xs"
+              aria-pressed={isFrozen}
+              onClick={() => onFreezeMode(isFrozen ? 'unfreeze' : 'top-row')}
             >
-              <Replace size={14} />
+              <PanelTop size={13} /> {isFrozen ? 'Unfreeze' : 'Freeze Top Row'}
             </Button>
-          </HintTooltip>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 px-2 text-xs"
+              onClick={() => onFreezeMode('first-col')}
+            >
+              <PanelLeft size={13} /> Freeze First Col
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 px-2 text-xs"
+              aria-pressed={isSplit}
+              onClick={onToggleSplit}
+            >
+              <SplitSquareVertical size={13} /> Split
+            </Button>
+            {!readOnly && (
+              <>
+                <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
+                <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('sheet-props')}>
+                  <Settings2 size={13} /> Sheet Props
+                </Button>
+                <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('sheet-protection')}>
+                  {isProtected ? <Lock size={13} className="text-amber-600" /> : <Unlock size={13} />}
+                  {isProtected ? 'Protected' : 'Protect'}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => onOpenDialog('page-setup')}>
+                  <Printer size={13} /> Page Setup
+                </Button>
+              </>
+            )}
+          </div>
         )}
       </div>
     </div>

@@ -196,7 +196,7 @@ const centeredEnd = /^[ \t]*\\?<\/div>[ \t]*$/i
 const pastedBadge =
   /\[([^\]\n]+)\]\((https?:\/\/[^\s()<>]+)\)[ \t]*\(\[image\]\((https:\/\/img\.shields\.io\/[^\s()<>]+)\)\)/g
 
-function renderMarkdown(source: string, centered = false): string {
+function renderMarkdown(source: string, galleries: Map<string, string>, centered = false): string {
   const blocks = markdownBlocks(source)
   const replacements: { start: number; end: number; html: string }[] = []
   for (let index = 0; index < blocks.length; index++) {
@@ -211,7 +211,7 @@ function renderMarkdown(source: string, centered = false): string {
           centeredEnd.test(source.slice(candidate.start, candidate.end))
       )
       if (close !== -1) {
-        const body = renderMarkdown(source.slice(end, blocks[close].start), true)
+        const body = renderMarkdown(source.slice(end, blocks[close].start), galleries, true)
         end = blocks[close].end
         html = `<div class="vault-mdx-centered">${body}</div>`
         index = close
@@ -255,6 +255,13 @@ function renderMarkdown(source: string, centered = false): string {
       }
       html = `<ul class="vault-mdx-checklist">${items.join('')}</ul>`
     }
+    // Keep embedded photos out of both the Markdown parser and the HTML sanitizer.
+    // Only the gallery widget receives the original text, never the HTML renderer.
+    if (block.language === 'nv-gallery' && block.contentEnd - block.contentStart > 4096) {
+      const key = crypto.randomUUID()
+      galleries.set(key, source.slice(block.contentStart, block.contentEnd).replace(/\r\n?/g, '\n'))
+      html = `<pre><code class="language-nv-gallery">${key}</code></pre>`
+    }
     if (html) replacements.push({ start: block.start, end, html })
     if (block.kind === 'code') {
       const start = index + 1
@@ -264,7 +271,11 @@ function renderMarkdown(source: string, centered = false): string {
         !source.slice(blocks[next].start, blocks[next].end).trim()
       )
         next++
-      if (next > start && blocks[next]?.kind === 'code') {
+      if (
+        next > start &&
+        blocks[next]?.kind === 'code' &&
+        !(block.language?.startsWith('nv-') && blocks[next].language?.startsWith('nv-'))
+      ) {
         const blank =
           '<div class="vault-mdx-block vault-preview-code-gap" aria-hidden="true"></div>'
         replacements.push({
@@ -299,5 +310,10 @@ function renderMarkdown(source: string, centered = false): string {
 }
 
 export function markdownPreview(source: string): ReturnType<typeof preparePreviewCode> {
-  return preparePreviewCode(sanitizeHtml(renderMarkdown(source)))
+  const galleries = new Map<string, string>()
+  const preview = preparePreviewCode(sanitizeHtml(renderMarkdown(source, galleries)))
+  for (const block of preview.codeBlocks) {
+    if (block.language === 'nv-gallery') block.value = galleries.get(block.value) ?? block.value
+  }
+  return preview
 }

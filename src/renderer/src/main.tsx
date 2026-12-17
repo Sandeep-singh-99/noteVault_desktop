@@ -1,5 +1,6 @@
 import './assets/main.css'
 import './assets/workspace.css'
+import './assets/mdx-blocks.css'
 import './assets/settings.css'
 
 import { StrictMode } from 'react'

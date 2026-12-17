@@ -1,4 +1,5 @@
 import { useState, type ReactNode, type JSX } from 'react'
+import { EmojiPicker, VideoPicker } from './mdx-media-blocks'
 import { DatePicker } from './mdx-date'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -45,7 +46,7 @@ export function MdxInsert({
         // Keep the in-memory list when storage is unavailable.
       }
     }
-    if (!('language' in command) || 'body' in command) return insert()
+    if (command.id !== 'emoji' && (!('language' in command) || 'body' in command)) return insert()
     setText(initial)
     setError('')
     setRequest({ command, insert, source: value })
@@ -78,7 +79,11 @@ export function MdxInsert({
           >
             <DialogContent>
               <DialogTitle>{request.command.title}</DialogTitle>
-              {id === 'date' ? (
+              {id === 'emoji' ? (
+                <EmojiPicker finish={finish} />
+              ) : id === 'youtube' ? (
+                <VideoPicker initial={text} finish={finish} />
+              ) : id === 'date' ? (
                 <DatePicker initial={text} finish={finish} />
               ) : id === 'file' ? (
                 <>

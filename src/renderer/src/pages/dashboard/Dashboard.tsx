@@ -314,7 +314,7 @@ export default function Dashboard(): JSX.Element {
       )
     })
     .filter((note) =>
-      `${noteName(note)} ${note.body} ${note.tags.join(' ')}`.toLowerCase().includes(term)
+      !term || `${noteName(note)} ${note.body} ${note.tags.join(' ')}`.toLowerCase().includes(term)
     )
     .sort((a, b) =>
       sort === 'title' && view !== 'recent'

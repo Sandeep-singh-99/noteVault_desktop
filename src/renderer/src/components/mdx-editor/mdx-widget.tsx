@@ -7,6 +7,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { codeLanguages } from './code-highlighting'
 import { MdxTabs } from './mdx-tabs'
+import { LabelBlock, ProgressBlock, StructuredBlock, DeveloperBlock } from './mdx-extra-blocks'
+import { Video, Gallery } from './mdx-media-blocks'
 import { DateStamp } from './mdx-date'
 import { Flowchart } from './mdx-flowchart'
 import { tocEntries, readToc, readPanels, writePanels } from './widget-parts'
@@ -133,7 +135,9 @@ function Markdown({
             }
           : undefined
       }
-      dangerouslySetInnerHTML={{ __html: markdownPreview(text).html || (onChange && label !== 'Tab content' ? label : '') }}
+      dangerouslySetInnerHTML={{
+        __html: markdownPreview(text).html || (onChange && label !== 'Tab content' ? label : '')
+      }}
     />
   )
 }
@@ -180,11 +184,8 @@ function Panels({
         )}
       </>
     )
-  const panels = parts.map((part) => {
-    const [label, ...lines] = part.split('\n')
-    return { label, body: lines.join('\n') }
-  })
-  const { label, body } = panels[current]
+  const [label, ...lines] = parts[current].split('\n')
+  const body = lines.join('\n')
   function addTab(title: string): void {
     onChange?.(writePanels([...parts, title + '\n']))
     setSelected(parts.length)
@@ -196,46 +197,33 @@ function Panels({
         <Markdown key={current} label="Tab content" text={body} onChange={changeBody} />
       </MdxTabs>
     )
-  return (
-    <>
-      <div className="nv-tabs">
-        {panels.map((panel, i) => (
-          <button type="button" key={i} aria-pressed={current === i} onClick={() => setSelected(i)}>
-            {panel.label || 'Tab ' + (i + 1)}
-          </button>
+  const addCodeTab = (
+    <DropdownMenu>
+      <DropdownMenuTrigger type="button" aria-label="Add code tab" title="Choose language">
+        <Plus size={16} aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        aria-label="Choose language"
+        className="w-48"
+        style={{ maxHeight: 'min(18rem, var(--available-height))' }}
+      >
+        {codeLanguages.map(({ id, name }) => (
+          <DropdownMenuItem key={id} onClick={() => addTab(id)}>
+            {name}
+          </DropdownMenuItem>
         ))}
-        {onChange && (
-          <DropdownMenu>
-            <DropdownMenuTrigger type="button" aria-label="Add code tab" title="Choose language">
-              <Plus size={16} aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              aria-label="Choose language"
-              className="w-48"
-              style={{ maxHeight: 'min(18rem, var(--available-height))' }}
-            >
-              {codeLanguages.map(({ id, name }) => (
-                <DropdownMenuItem key={id} onClick={() => addTab(id)}>
-                  {name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-      {onChange && parts.length > 1 && !body && (
-        <div className="nv-tools">
-          <button
-            type="button"
-            onClick={() => {
-              onChange(writePanels(parts.filter((_, i) => i !== current)))
-              setSelected(Math.max(0, current - 1))
-            }}
-          >
-            Remove empty tab
-          </button>
-        </div>
-      )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  return (
+    <MdxTabs
+      parts={parts}
+      current={current}
+      select={setSelected}
+      onChange={onChange}
+      label="Code tabs"
+      addControl={addCodeTab}
+    >
       <MdxCodeFrame
         key={current}
         language={label}
@@ -253,7 +241,7 @@ function Panels({
           />
         ) : undefined}
       </MdxCodeFrame>
-    </>
+    </MdxTabs>
   )
 }
 
@@ -273,26 +261,36 @@ export function MdxWidget({
   const picker = slashCommands.find(
     (c) => 'language' in c && c.language === language && !('body' in c)
   )
-  if (language === 'nv-date')
-    return (
-      <DateStamp
-        value={value}
-        edit={
-          picker && onChange
-            ? () =>
-                choose(
-                  picker,
-                  (next) => {
-                    if (next !== undefined) onChange(next)
-                  },
-                  value
-                )
-            : undefined
-        }
-      />
-    )
+  const edit =
+    picker && onChange
+      ? () =>
+          choose(
+            picker,
+            (next) => {
+              if (next !== undefined) onChange(next)
+            },
+            value
+          )
+      : undefined
+  if (language === 'nv-date') return <DateStamp value={value} edit={edit} />
+  const props = { language, value, onChange }
+  if (language === 'nv-badge' || language === 'nv-highlight') return <LabelBlock {...props} />
   function render(): JSX.Element {
     switch (language) {
+      case 'nv-terminal':
+      case 'nv-filetree':
+      case 'nv-diff':
+        return <DeveloperBlock {...props} />
+      case 'nv-steps':
+      case 'nv-card':
+      case 'nv-timeline':
+        return <StructuredBlock {...props} />
+      case 'nv-progress':
+        return <ProgressBlock {...props} />
+      case 'nv-gallery':
+        return <Gallery value={value} onChange={onChange} />
+      case 'nv-youtube':
+        return <Video key={value} value={value} edit={edit} />
       case 'nv-toc': {
         const { title, levels } = readToc(value)
         const manual = tocEntries(value).filter((text) => text.trim())
@@ -408,7 +406,7 @@ export function MdxWidget({
   return (
     <div className="vault-mdx-widget">
       {render()}
-      {picker && onChange && (
+      {picker && picker.id !== 'youtube' && onChange && (
         <div className="nv-tools">
           <button
             type="button"

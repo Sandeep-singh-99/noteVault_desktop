@@ -15,11 +15,21 @@ export interface MarkdownCallout {
 
 export function readMarkdownImage(line: string): MarkdownImage | undefined {
   if (!/^ {0,3}!\[/.test(line)) return undefined
-  const [paragraph, next] = fromMarkdown(line).children
+  // Parse captions and titles normally, without tokenizing megabytes of image bytes.
+  const prefix = /^ {0,3}!\[(?:\\.|[^\]\\[])*\]\(<(?=data:image\/)/.exec(line)?.[0]
+  const end = prefix ? line.indexOf('>', prefix.length) : -1
+  const data = prefix && end > 0 ? line.slice(prefix.length, end) : ''
+  const embedded = SAFE_DATA_IMAGE_RE.test(data)
+  const source = embedded ? prefix + 'image' + line.slice(end) : line
+  const [paragraph, next] = fromMarkdown(source).children
   if (next || paragraph?.type !== 'paragraph' || paragraph.children.length !== 1) return undefined
   const [image] = paragraph.children
   if (image.type === 'image')
-    return { url: image.url, alt: image.alt ?? '', title: image.title ?? undefined }
+    return {
+      url: embedded && image.url === 'image' ? data : image.url,
+      alt: image.alt ?? '',
+      title: image.title ?? undefined
+    }
   return undefined
 }
 

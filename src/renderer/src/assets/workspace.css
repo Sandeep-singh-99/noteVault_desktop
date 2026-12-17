@@ -2402,22 +2402,6 @@ input:focus-visible + .vault-folder-swatch {
   content: 'Write something in this tab…';
   color: var(--muted-ink);
 }
-.vault-mdx-widget .nv-tabs {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--rule);
-}
-.vault-mdx-widget .nv-tabs button {
-  padding: 4px 10px;
-  white-space: nowrap;
-  border-bottom: 2px solid transparent;
-}
-.vault-mdx-widget .nv-tabs [aria-pressed='true'] {
-  border-color: currentColor;
-  font-weight: 600;
-}
 .vault-mdx-widget .nv-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));

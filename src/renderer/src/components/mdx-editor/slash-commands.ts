@@ -103,6 +103,94 @@ export const slashCommands = [
     prefix: '/codegroup',
     language: 'nv-codegroup',
     body: 'javascript\nconsole.log("Hello")\n---\npython\nprint("Hello")'
+  },
+  { id: 'emoji', title: 'Emoji', search: 'smiley symbols reactions', prefix: '/emoji' },
+  {
+    id: 'highlight',
+    title: 'Highlight',
+    search: 'mark emphasis color',
+    prefix: '/highlight',
+    language: 'nv-highlight',
+    body: 'yellow\nHighlighted text'
+  },
+  {
+    id: 'steps',
+    title: 'Steps',
+    search: 'instructions guide process',
+    prefix: '/steps',
+    language: 'nv-steps',
+    body: 'First step\nDescribe the first step.\n---\nNext step\nDescribe the next step.'
+  },
+  {
+    id: 'card',
+    title: 'Card',
+    search: 'panel content box',
+    prefix: '/card',
+    language: 'nv-card',
+    body: 'Card title\nAdd a description.'
+  },
+  {
+    id: 'badge',
+    title: 'Badge',
+    search: 'label status tag',
+    prefix: '/badge',
+    language: 'nv-badge',
+    body: 'blue\nIn progress'
+  },
+  {
+    id: 'progress',
+    title: 'Progress',
+    search: 'percent completion bar',
+    prefix: '/progress',
+    language: 'nv-progress',
+    body: '50\nProgress'
+  },
+  {
+    id: 'timeline',
+    title: 'Timeline',
+    search: 'events milestones history',
+    prefix: '/timeline',
+    language: 'nv-timeline',
+    body: 'Day 1\nKickoff\nProject started.\n---\nDay 2\nReview\nCheck the results.'
+  },
+  {
+    id: 'terminal',
+    title: 'Terminal',
+    search: 'console bash commands',
+    prefix: '/terminal',
+    language: 'nv-terminal',
+    body: 'npm run dev'
+  },
+  {
+    id: 'filetree',
+    title: 'File tree',
+    search: 'filetree directory folder structure',
+    prefix: '/filetree',
+    language: 'nv-filetree',
+    body: 'project/\n  src/\n    index.ts\n  README.md'
+  },
+  {
+    id: 'diff',
+    title: 'Diff',
+    search: 'changes patch compare',
+    prefix: '/diff',
+    language: 'nv-diff',
+    body: '-const ready = false\n+const ready = true'
+  },
+  {
+    id: 'youtube',
+    title: 'YouTube',
+    search: 'video embed youtube link',
+    prefix: '/youtube',
+    language: 'nv-youtube'
+  },
+  {
+    id: 'gallery',
+    title: 'Gallery',
+    search: 'images photos grid',
+    prefix: '/gallery',
+    language: 'nv-gallery',
+    body: ''
   }
 ] as const
 
@@ -127,11 +215,13 @@ const categories = {
     'quote',
     'divider',
     'callout',
-    'date'
+    'date',
+    'emoji',
+    'highlight'
   ],
-  'Advanced blocks': ['table', 'toc', 'tabs'],
-  'Code & math': ['code-block', 'codegroup', 'mermaid', 'math'],
-  'Media & files': ['image', 'file', 'bookmark'],
+  'Advanced blocks': ['table', 'toc', 'tabs', 'steps', 'card', 'badge', 'progress', 'timeline'],
+  'Code & math': ['code-block', 'codegroup', 'mermaid', 'math', 'terminal', 'filetree', 'diff'],
+  'Media & files': ['image', 'file', 'bookmark', 'youtube', 'gallery'],
   NoteVault: ['note', 'excalidraw']
 } satisfies Record<string, CommandId[]>
 
@@ -210,6 +300,10 @@ export function insertSlashCommand(
 ): { value: string; caret: number } {
   const before = value.slice(0, query.start)
   const after = value.slice(query.end)
+  if (command.id === 'emoji') {
+    if (!payload) return { value, caret: query.end }
+    return { value: before + payload + after, caret: before.length + payload.length }
+  }
   if ('language' in command) {
     const nl = /\r\n|\n|\r/.exec(value)?.[0] ?? '\n'
     const body = 'body' in command ? command.body : payload

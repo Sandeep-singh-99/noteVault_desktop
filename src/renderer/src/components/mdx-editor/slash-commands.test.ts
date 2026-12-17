@@ -23,7 +23,18 @@ test('MDX shortcuts insert complete blocks without consuming surrounding text', 
     'excalidraw',
     'file',
     'bookmark',
-    'codegroup'
+    'codegroup',
+    'highlight',
+    'steps',
+    'card',
+    'badge',
+    'progress',
+    'timeline',
+    'terminal',
+    'filetree',
+    'diff',
+    'youtube',
+    'gallery'
   ]) {
     const cmd = filterSlashCommands(id)[0]
     assert.equal(cmd.id, id)
@@ -97,4 +108,12 @@ test('date and time preserve wall-clock values and reject invalid dates', async 
   assert.equal(readStamp('2028-02-29T00:05')?.instant.toISOString(), '2028-02-29T00:05:00.000Z')
   for (const bad of ['2026-02-29', '24:00', '09:60', '2028-02-29T', ''])
     assert.equal(readStamp(bad), null)
+})
+
+test('emoji inserts a literal character and puts the caret after it', () => {
+  const value = '/emoji next'
+  const query = getSlashQuery(value, 6, 6)!
+  const command = filterSlashCommands('emoji')[0]
+  assert.deepEqual(insertSlashCommand(value, query, command, '🚀'), { value: '🚀 next', caret: 2 })
+  assert.equal(insertSlashCommand(value, query, command).value, value)
 })

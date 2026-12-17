@@ -1,0 +1,355 @@
+.nv-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 2px;
+}
+.nv-emoji-grid button {
+  font-size: 21px;
+  aspect-ratio: 1;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.nv-emoji-grid button:hover {
+  background: var(--accent);
+}
+.nv-label-block,
+.nv-label-block [role='group'],
+.nv-entry-tools,
+.nv-dev header,
+.nv-dev button,
+.nv-tree-line,
+.nv-video a,
+.vault-mdx-widget .nv-tools button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nv-label-block {
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 8px;
+}
+.nv-label-block,
+.nv-label-block button {
+  --tone: var(--accent-ink);
+}
+.nv-label-block[data-color='yellow'],
+.nv-label-block button[data-color='yellow'] {
+  --tone: light-dark(#925b00, #fcd073);
+}
+.nv-label-block[data-color='green'],
+.nv-label-block button[data-color='green'] {
+  --tone: light-dark(#166646, #80daa6);
+}
+.nv-label-block[data-color='red'],
+.nv-label-block button[data-color='red'] {
+  --tone: light-dark(#ad2943, #fca5a5);
+}
+.nv-label-block[data-color='purple'],
+.nv-label-block button[data-color='purple'] {
+  --tone: light-dark(#7044ab, #c8acff);
+}
+.nv-label-block button {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--paper);
+  background: var(--tone);
+}
+.nv-label-block button[aria-pressed='true'] {
+  outline: 1px solid var(--tone);
+  outline-offset: 2px;
+}
+.nv-badge,
+.nv-mark {
+  field-sizing: content;
+  min-width: 4rem;
+  max-width: 100%;
+  background: color-mix(in srgb, var(--tone) 13%, var(--paper));
+  color: var(--tone);
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.nv-label-block .nv-mark {
+  font: inherit;
+  white-space: pre-wrap;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--tone) 24%, var(--paper));
+  border: 0;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.vault-mdx-widget:has(> :is(.nv-structure, .nv-progress, .nv-gallery)) {
+  background: var(--paper);
+  padding: 16px;
+}
+.nv-structure[data-kind='nv-card'] {
+  border-inline-start: 3px solid var(--accent-ink);
+  padding-left: 12px;
+}
+.nv-entry {
+  display: flex;
+  position: relative;
+  align-items: flex-start;
+  gap: 12px;
+}
+.nv-entry:has(+ .nv-entry) {
+  padding-bottom: 18px;
+}
+.nv-entry:has(+ .nv-entry)::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 27px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--selection-line);
+}
+.nv-node {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--selection);
+  color: var(--accent-ink);
+  border: 1px solid var(--selection-line);
+  font-size: 13px;
+  font-weight: 650;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-node {
+  width: 11px;
+  height: 11px;
+  margin: 6px 7px;
+  background: var(--accent-ink);
+  box-shadow: 0 0 0 4px var(--selection);
+}
+.nv-structure[data-kind='nv-timeline'] .nv-entry::before {
+  top: 21px;
+}
+.nv-entry-copy {
+  flex: 1;
+  min-width: 0;
+}
+.nv-entry-copy input,
+.nv-entry-copy strong,
+.nv-progress input,
+.nv-progress progress,
+.nv-gallery input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.nv-entry-copy :is(strong, .nv-heading),
+.nv-progress input {
+  font-weight: 600;
+  color: var(--ink);
+}
+.nv-entry-copy .nv-when {
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.vault-mdx-widget .nv-entry-copy textarea,
+.nv-description {
+  white-space: pre-wrap;
+  font-size: 14px;
+  color: var(--body-ink);
+  padding: 0;
+  line-height: 1.6;
+  field-sizing: content;
+  resize: vertical;
+  width: 100%;
+}
+.nv-entry-tools {
+  gap: 2px;
+}
+.nv-entry-tools button {
+  padding: 4px;
+  border-radius: 4px;
+  color: var(--muted-ink);
+}
+.nv-entry-tools button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.nv-entry-tools button:enabled:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.nv-progress > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.nv-progress span {
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.nv-progress :is(progress, input[type='range']) {
+  display: block;
+  margin-top: 10px;
+  accent-color: var(--accent-ink);
+  height: 12px;
+}
+.nv-progress progress::-webkit-progress-bar {
+  background: var(--hover);
+  border-radius: 10px;
+}
+.nv-progress progress::-webkit-progress-value {
+  background: var(--accent-ink);
+  border-radius: 10px;
+}
+.vault-mdx-widget:has(> .nv-dev) {
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+.nv-dev header {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--list);
+  font-size: 13px;
+  color: var(--muted-ink);
+}
+.nv-dev header strong {
+  margin-right: auto;
+  color: var(--ink);
+  font-weight: 600;
+}
+.nv-dev button {
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.nv-dev button:hover {
+  background: var(--hover);
+}
+.nv-dev-body,
+.vault-mdx-widget .nv-dev textarea {
+  padding: 10px 0;
+  overflow: auto;
+  white-space: pre;
+  tab-size: 2;
+  font:
+    13px/1.8 Consolas,
+    monospace;
+}
+.vault-mdx-widget .nv-dev textarea {
+  padding-inline: 12px;
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  resize: vertical;
+}
+.nv-dev small {
+  display: block;
+  padding: 4px 12px 10px;
+  color: var(--muted-ink);
+}
+.nv-tree-line,
+.nv-command {
+  min-width: 100%;
+  width: max-content;
+  padding-right: 12px;
+}
+.nv-tree-line svg,
+.nv-command span {
+  color: var(--accent-ink);
+}
+.nv-command span {
+  display: inline-block;
+  min-width: 34px;
+  text-align: center;
+  user-select: none;
+}
+.nv-command[data-diff='add'] {
+  --diff: light-dark(#146344, #8ae4b5);
+}
+.nv-command[data-diff='remove'] {
+  --diff: light-dark(#ae2740, #ff9d9d);
+}
+.nv-command[data-diff] {
+  background: color-mix(in srgb, var(--diff) 12%, transparent);
+  color: var(--diff);
+}
+.nv-command[data-diff] span {
+  color: inherit;
+}
+.nv-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+}
+.nv-gallery figure {
+  margin: 0;
+  position: relative;
+  min-width: 0;
+}
+.nv-gallery figure > button:first-child,
+.nv-gallery figure img {
+  display: block;
+  width: 100%;
+  border-radius: 7px;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  cursor: zoom-in;
+}
+.nv-gallery .nv-gallery-remove {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 24px;
+  height: 24px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #0003;
+}
+.nv-gallery figcaption,
+.nv-gallery input {
+  margin-top: 6px;
+  text-align: center;
+  color: var(--muted-ink);
+  font-size: 13px;
+}
+.nv-gallery-empty,
+.nv-video-load {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 80px;
+  border-radius: 8px;
+  background: var(--list);
+  color: var(--muted-ink);
+}
+.nv-video iframe,
+.nv-video-load {
+  width: 100%;
+  aspect-ratio: 16/9;
+  border: 0;
+  border-radius: 8px;
+  background: var(--paper);
+}
+.nv-video-load {
+  flex-direction: column;
+  font-size: 14px;
+  font-weight: 600;
+}
+.nv-video a {
+  margin-right: auto;
+}

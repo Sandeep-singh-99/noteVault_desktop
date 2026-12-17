@@ -1,5 +1,17 @@
 import { useEffect, useRef, type CSSProperties, type JSX } from 'react'
 import {
+  Smile,
+  Highlighter,
+  ListChecks,
+  PanelTop,
+  Tag,
+  ChartNoAxesColumn,
+  Milestone,
+  SquareTerminal,
+  FolderTree,
+  GitCompare,
+  CirclePlay,
+  Images,
   ChevronRight,
   ListTree,
   Workflow,
@@ -49,7 +61,19 @@ const icons = {
   file: Paperclip,
   date: CalendarClock,
   bookmark: Bookmark,
-  codegroup: Braces
+  codegroup: Braces,
+  emoji: Smile,
+  highlight: Highlighter,
+  steps: ListChecks,
+  card: PanelTop,
+  badge: Tag,
+  progress: ChartNoAxesColumn,
+  timeline: Milestone,
+  terminal: SquareTerminal,
+  filetree: FolderTree,
+  diff: GitCompare,
+  youtube: CirclePlay,
+  gallery: Images
 }
 
 export function SlashMenu({

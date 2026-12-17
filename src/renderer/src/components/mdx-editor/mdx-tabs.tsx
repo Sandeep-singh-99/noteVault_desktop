@@ -21,12 +21,16 @@ export function MdxTabs({
   current,
   select,
   onChange,
+  label = 'Content tabs',
+  addControl,
   children
 }: {
   parts: string[]
   current: number
   select: (index: number) => void
   onChange?: (value: string) => void
+  label?: string
+  addControl?: ReactNode
   children: ReactNode
 }): JSX.Element {
   const id = useId()
@@ -71,7 +75,7 @@ export function MdxTabs({
   return (
     <div className="nv-tabset">
       <div className="nv-tab-bar">
-        <div role="tablist" aria-label="Content tabs" ref={list}>
+        <div role="tablist" aria-label={label} ref={list}>
           {names.map((name, i) => {
             const label = name || 'Tab ' + (i + 1)
             return renaming && current === i ? (
@@ -137,21 +141,23 @@ export function MdxTabs({
         </div>
         {onChange && (
           <div className="nv-tab-actions">
-            <button
-              type="button"
-              title="Add tab"
-              aria-label="Add tab"
-              onClick={() => {
-                let number = parts.length + 1
-                while (names.includes('Tab ' + number)) number++
-                const name = 'Tab ' + number
-                onChange(writePanels([...parts, name + '\n']))
-                select(parts.length)
-                setOriginal(name)
-              }}
-            >
-              <Plus size={16} />
-            </button>
+            {addControl ?? (
+              <button
+                type="button"
+                title="Add tab"
+                aria-label="Add tab"
+                onClick={() => {
+                  let number = parts.length + 1
+                  while (names.includes('Tab ' + number)) number++
+                  const name = 'Tab ' + number
+                  onChange(writePanels([...parts, name + '\n']))
+                  select(parts.length)
+                  setOriginal(name)
+                }}
+              >
+                <Plus size={16} />
+              </button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger type="button" aria-label="Tab options" title="Tab options">
                 <Ellipsis size={16} />

@@ -53,7 +53,7 @@ export function preparePreviewCode(html: string): { html: string; codeBlocks: Pr
       const value = decode(code)
       const language = encodedLanguage ? decode(encodedLanguage) : undefined
       const slot = codeBlocks.push({ value, language }) - 1
-      if (language === 'nv-file')
+      if (language === 'nv-file'||language==='nv-gallery')
         return `<div class="vault-preview-code-slot" data-vault-code-slot="${slot}"></div>`
       const highlighted = highlightCode(value, language) ?? code
       return `<div class="vault-preview-code-slot" data-vault-code-slot="${slot}">${open}${highlighted}${close}</div>`

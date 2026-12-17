@@ -93,6 +93,7 @@ export function VideoPicker({ initial, finish }: { initial: string; finish: Fini
 export function Video({ value, edit }: { value: string; edit?: () => void }): JSX.Element {
   const id = youtubeId(value)
   const [loaded, setLoaded] = useState<string>()
+  const [thumbErrorId, setThumbErrorId] = useState<string>()
   return (
     <section className="nv-video">
       {id ? (
@@ -100,13 +101,29 @@ export function Video({ value, edit }: { value: string; edit?: () => void }): JS
           <iframe
             title="YouTube video"
             src={'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1'}
+            referrerPolicy="strict-origin-when-cross-origin"
             allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
           />
         ) : (
-          <button type="button" className="nv-video-load" onClick={() => setLoaded(id)}>
-            <CirclePlay size={38} />
-            Load YouTube video
+          <button
+            type="button"
+            className="nv-video-load"
+            aria-label="Play YouTube video"
+            onClick={() => setLoaded(id)}
+          >
+            {thumbErrorId !== id && (
+              <img
+                className="nv-video-thumb"
+                src={'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg'}
+                alt="YouTube video thumbnail"
+                onError={() => setThumbErrorId(id)}
+              />
+            )}
+            <span className="nv-video-play">
+              <CirclePlay size={28} aria-hidden="true" />
+              Play video
+            </span>
           </button>
         )
       ) : (

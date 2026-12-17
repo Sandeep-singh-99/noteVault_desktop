@@ -1,4 +1,13 @@
-import { app, shell, BrowserWindow, ipcMain, screen, protocol, nativeImage } from 'electron'
+import {
+  app,
+  shell,
+  BrowserWindow,
+  ipcMain,
+  screen,
+  protocol,
+  nativeImage,
+  session
+} from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'path'
 import { optimizer, is } from '@electron-toolkit/utils'
@@ -195,6 +204,17 @@ if (!hasSingleInstanceLock) {
     ipcMain.handle('window:is-maximized', () => getActiveWindow()?.isMaximized() ?? false)
     protocol.handle('nv-media', async (request) =>
       mediaResponse((await getVaultConfig()).vaultPath, request)
+    )
+    // YouTube's embed player rejects requests missing a Referer header with Error 153
+    // (which happens with <meta name="referrer" content="no-referrer"> and file:// origins).
+    session.defaultSession.webRequest.onBeforeSendHeaders(
+      { urls: ['https://www.youtube.com/*', 'https://www.youtube-nocookie.com/*'] },
+      (details, callback) => {
+        if (!details.requestHeaders.Referer && !details.requestHeaders.referer) {
+          details.requestHeaders.Referer = 'https://www.youtube-nocookie.com/'
+        }
+        callback({ requestHeaders: details.requestHeaders })
+      }
     )
     registerVaultIpc(getActiveWindow)
     registerExternalFileIpc(getActiveWindow, () => {

@@ -346,9 +346,40 @@
   background: var(--paper);
 }
 .nv-video-load {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
   flex-direction: column;
   font-size: 14px;
   font-weight: 600;
+}
+.nv-video-load:hover {
+  text-decoration: none;
+}
+.nv-video-load .nv-video-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+.nv-video-play {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.72);
+  color: #fff;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.nv-video-load:hover .nv-video-play,
+.nv-video-load:focus-visible .nv-video-play {
+  background: rgb(0 0 0 / 0.88);
+  transform: scale(1.05);
 }
 .nv-video a {
   margin-right: auto;

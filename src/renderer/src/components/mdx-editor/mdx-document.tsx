@@ -1,4 +1,13 @@
-import { useId, useRef, useState, type JSX, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  memo,
+  useDeferredValue,
+  useId,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent,
+  type ReactNode
+} from 'react'
 import { Code, Columns2, Eye, FileCode, Pencil } from 'lucide-react'
 import PreviewMdx from '@/components/preview.mdx'
 import { Button } from '@/components/ui/button'
@@ -8,6 +17,13 @@ import { MdxSourceEditor, type MdxSourceProps } from './mdx-source-editor'
 
 import { MdxInsert } from './mdx-insert'
 import type { VaultLinks } from './mdx-context'
+
+const Preview = memo(PreviewMdx)
+
+function MdxPreview({ value, split }: { value: string; split: boolean }): JSX.Element {
+  const deferred = useDeferredValue(value)
+  return <Preview value={split ? deferred : value} />
+}
 
 const modes = [
   { id: 'edit', label: 'Edit', icon: Pencil },
@@ -100,7 +116,9 @@ export function MdxDocument({
           {(mode === 'source' || mode === 'split') && (
             <MdxSourceEditor value={value} readOnly={readOnly} onChange={onChange} />
           )}
-          {(mode === 'preview' || mode === 'split') && <PreviewMdx value={value} />}
+          {(mode === 'preview' || mode === 'split') && (
+            <MdxPreview value={value} split={mode === 'split'} />
+          )}
         </div>
       </article>
     </MdxInsert>

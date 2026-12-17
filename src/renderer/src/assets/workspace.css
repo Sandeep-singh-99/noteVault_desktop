@@ -2050,36 +2050,28 @@ input:focus-visible + .vault-folder-swatch {
   min-height: 0;
   flex: 1;
 }
-.vault-mdx-source,
-.vault-mdx-caret-mirror {
+.vault-mdx-source {
   min-width: 0;
   min-height: 0;
-  box-sizing: border-box;
   flex: 1;
-  padding: 20px 4px 32px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
+}
+.vault-mdx-source .cm-editor {
+  height: 100%;
+  outline: none;
   color: var(--body-ink);
-  caret-color: var(--accent-ink);
+}
+.vault-mdx-source .cm-scroller {
   font:
     400 16px / 1.7 'Segoe UI',
     system-ui,
     sans-serif;
-  overflow-wrap: anywhere;
-  resize: none;
   scrollbar-color: var(--selection-line) transparent;
-  tab-size: 2;
 }
-.vault-mdx-caret-mirror {
-  position: absolute;
-  inset: 0 auto auto 0;
-  height: 0;
-  visibility: hidden;
-  white-space: pre-wrap;
-  pointer-events: none;
+.vault-mdx-source .cm-content {
+  padding: 20px 0 32px;
+  caret-color: var(--accent-ink);
 }
-.vault-mdx-source::placeholder {
+.vault-mdx-source .cm-placeholder {
   color: var(--muted-ink);
 }
 .vault-slash-menu {

@@ -95,12 +95,12 @@
 }
 
 :root[data-doc-width='narrow'] .vault-paper,
-:root[data-doc-width='narrow'] .vault-mdx-canvas {
+:root[data-doc-width='narrow'] .vault-mdx-canvas:not([data-split]) {
   max-width: 720px;
   margin-inline: auto;
 }
 :root[data-doc-width='standard'] .vault-paper,
-:root[data-doc-width='standard'] .vault-mdx-canvas {
+:root[data-doc-width='standard'] .vault-mdx-canvas:not([data-split]) {
   max-width: 960px;
   margin-inline: auto;
 }
@@ -1220,6 +1220,7 @@ input:focus-visible + .vault-folder-swatch {
 }
 .vault-mdx-canvas {
   display: flex;
+  width: 100%;
   min-width: 0;
   min-height: 0;
   flex: 1;
@@ -1513,24 +1514,27 @@ input:focus-visible + .vault-folder-swatch {
   display: flex;
   gap: 5px;
 }
+.vault-mdx-callout-heading option,
 .vault-mdx-callout {
   --callout-ink: var(--accent-ink);
+}
+.vault-mdx-callout {
   margin-block: 10px;
   padding: 10px 12px;
   border-inline-start: 3px solid var(--callout-ink);
   border-radius: 7px;
   background: color-mix(in srgb, var(--callout-ink) 9%, var(--paper));
 }
-.vault-mdx-callout[data-tone='TIP'] {
+:is(.vault-mdx-callout, .vault-mdx-callout-heading option)[data-tone='TIP'] {
   --callout-ink: light-dark(#286044, #80daa6);
 }
-.vault-mdx-callout[data-tone='IMPORTANT'] {
+:is(.vault-mdx-callout, .vault-mdx-callout-heading option)[data-tone='IMPORTANT'] {
   --callout-ink: light-dark(#345b90, #93baff);
 }
-.vault-mdx-callout[data-tone='WARNING'] {
+:is(.vault-mdx-callout, .vault-mdx-callout-heading option)[data-tone='WARNING'] {
   --callout-ink: light-dark(#835609, #fcd073);
 }
-.vault-mdx-callout[data-tone='CAUTION'] {
+:is(.vault-mdx-callout, .vault-mdx-callout-heading option)[data-tone='CAUTION'] {
   --callout-ink: light-dark(#a23a4b, #fca5a5);
 }
 .vault-mdx-callout-heading {
@@ -1544,6 +1548,78 @@ input:focus-visible + .vault-folder-swatch {
   color: var(--callout-ink);
   font-size: 13px;
   font-weight: 650;
+}
+.vault-mdx-callout-heading {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 5px;
+    padding: 2px 6px;
+    background: transparent;
+    cursor: pointer;
+  }
+  select:is(:enabled:hover, :open) {
+    background: color-mix(in srgb, var(--callout-ink) 14%, transparent);
+  }
+  select::picker-icon {
+    content: '';
+    width: 7px;
+    height: 7px;
+    margin: -3px 2px 0;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    rotate: 45deg;
+  }
+  select:open::picker-icon {
+    margin-top: 3px;
+    rotate: 225deg;
+  }
+  select::picker(select) {
+    min-width: 166px;
+    margin-block: 5px;
+    padding: 4px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--topbar);
+    color: var(--ink);
+    box-shadow: 0 8px 24px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 35%));
+  }
+  option {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: var(--topbar);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  option::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--callout-ink);
+  }
+  option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: var(--accent-ink);
+  }
+  option:checked {
+    background: var(--selection);
+    color: var(--accent-ink);
+  }
+  option:is(:hover, :focus-visible) {
+    background: var(--hover);
+  }
 }
 .vault-mdx-callout textarea {
   display: block;
@@ -1876,6 +1952,97 @@ input:focus-visible + .vault-folder-swatch {
   :is(.hljs-variable, .hljs-template-variable, .hljs-meta) {
   color: #f6b5c7;
 }
+.vault-mdx-source-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.nv-source-settings {
+  max-height: 45%;
+  overflow: auto;
+  border-bottom: 1px solid var(--rule);
+}
+.nv-source-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 13px;
+  color: var(--accent-ink);
+}
+.nv-source-controls select {
+  min-width: 0;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  padding: 4px 8px;
+  background: var(--paper);
+}
+.nv-source-controls :is(select, button) {
+  cursor: pointer;
+}
+.nv-source-settings .vault-mdx-widget textarea:not(.vault-mdx-code-grid textarea) {
+  display: block;
+  width: 100%;
+  field-sizing: content;
+  min-height: 2em;
+  resize: vertical;
+}
+.nv-toc-settings {
+  color: var(--body-ink);
+  font-size: 13px;
+}
+.nv-toc-settings summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  cursor: pointer;
+  color: var(--accent-ink);
+}
+.nv-toc-settings summary::after {
+  content: '▾';
+}
+.nv-toc-settings[open] summary::after {
+  transform: rotate(180deg);
+}
+.nv-toc-settings :is(label, form, .nv-toc-row) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 6px;
+}
+.nv-toc-settings input {
+  flex: 1;
+  min-width: 0;
+  background: var(--paper);
+  padding: 4px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.nv-toc-settings button {
+  border: 1px solid var(--rule);
+  padding: 3px 9px;
+  border-radius: 6px;
+  margin: 4px 4px 4px 0;
+  cursor: pointer;
+}
+.nv-toc-settings button[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--selection);
+  border-color: var(--selection-line);
+}
+.nv-toc-settings button:disabled {
+  cursor: default;
+}
+.nv-toc-settings :is(p, button[type='submit']:disabled) {
+  color: var(--muted-ink);
+}
+.nv-toc-entries {
+  max-height: 12rem;
+  overflow: auto;
+}
 .vault-mdx-source-editor {
   position: relative;
   display: flex;
@@ -1926,6 +2093,19 @@ input:focus-visible + .vault-folder-swatch {
   box-shadow: 0 8px 20px rgb(0 0 0 / 10%);
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+.vault-slash-menu [role='group'] + [role='group'] {
+  border-top: 1px solid var(--rule);
+  margin-top: 5px;
+  padding-top: 3px;
+}
+.vault-slash-label {
+  padding: 6px 10px 4px;
+  color: var(--muted-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .vault-slash-menu button {
   display: grid;
@@ -2012,7 +2192,238 @@ input:focus-visible + .vault-folder-swatch {
   overflow: auto;
   padding: 0.7em;
 }
-.vault-preview-code-slot:has(> .vault-mdx-code-frame) > pre {
+
+.nv-stamp {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.nv-stamp span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.nv-stamp span + span {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 10px;
+}
+.nv-stamp span svg {
+  color: var(--accent-ink, var(--primary));
+}
+.nv-stamp-edit {
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+.nv-stamp-edit .nv-stamp > svg {
+  color: var(--muted-foreground);
+}
+.nv-stamp-edit:hover .nv-stamp {
+  border-color: var(--selection-line);
+  background: var(--selection);
+}
+.nv-date-fields {
+  display: flex;
+  gap: 12px;
+}
+.nv-date-fields label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.nv-date-fields input {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 7px 9px;
+  border: 1px solid var(--input);
+  border-radius: 7px;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 400;
+}
+.nv-date-fields input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.vault-mdx-widget {
+  margin-block: 10px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--list);
+  overflow-wrap: anywhere;
+}
+.vault-mdx-widget :is(button, summary, a) {
+  cursor: pointer;
+  text-align: left;
+  color: var(--accent-ink);
+}
+.vault-mdx-widget nav button {
+  display: block;
+  margin-top: 4px;
+}
+.vault-mdx-widget :is(button, a):hover {
+  text-decoration: underline;
+}
+.vault-mdx-widget img {
+  max-height: 320px;
+  object-fit: contain;
+}
+.vault-mdx-widget .nv-text[role='button'] {
+  cursor: text;
+  min-height: 1.75em;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.vault-mdx-widget .nv-text[role='button']:hover {
+  background: var(--hover);
+}
+.vault-mdx-widget .nv-text p {
+  margin: 0;
+}
+.vault-mdx-widget .nv-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 6px;
+  font-size: 13px;
+}
+.vault-mdx-widget .nv-tools :is(input, select, button),
+.vault-mdx-widget summary input {
+  max-width: 100%;
+  border-radius: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+.vault-mdx-widget summary {
+  font-weight: 600;
+}
+.vault-mdx-widget summary input {
+  width: calc(100% - 2em);
+  border-color: transparent;
+  background: transparent;
+}
+.vault-mdx-widget .nv-tools input {
+  width: 12em;
+}
+.nv-equation math-field {
+  display: block;
+  width: 100%;
+  text-align: center;
+  font-size: 1.25em;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  --caret-color: var(--accent-ink);
+}
+.vault-mdx-widget:has(> .nv-tabset) {
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+.nv-tab-bar,
+.nv-tab-bar [role='tablist'],
+.nv-tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nv-tab-bar {
+  padding: 6px;
+  background: var(--list);
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+.nv-tab-bar [role='tablist'] {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.nv-tab-actions {
+  margin-left: auto;
+  padding-left: 6px;
+  border-left: 1px solid var(--rule);
+}
+.nv-tab-bar :is(button, input) {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 6px;
+  color: var(--muted-ink);
+  font-weight: 500;
+}
+.nv-tab-actions button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  padding: 0;
+}
+.nv-tab-bar button:is(:hover, [aria-expanded='true']) {
+  background: var(--hover);
+  color: var(--ink);
+  text-decoration: none;
+}
+.nv-tab-bar button[aria-selected='true'],
+.nv-tab-bar input {
+  background: var(--selection);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px var(--selection-line);
+  font-weight: 600;
+}
+.nv-tab-bar input {
+  width: 145px;
+}
+.nv-tab-bar :is(button, input):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.nv-tabset [role='tabpanel'] {
+  min-height: 64px;
+  padding: 12px;
+}
+.nv-tabset .nv-text[role='button']:empty::before {
+  content: 'Write something in this tab…';
+  color: var(--muted-ink);
+}
+.vault-mdx-widget .nv-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.vault-mdx-widget .nv-tabs button {
+  padding: 4px 10px;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+}
+.vault-mdx-widget .nv-tabs [aria-pressed='true'] {
+  border-color: currentColor;
+  font-weight: 600;
+}
+.vault-mdx-widget .nv-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 16px;
+}
+.vault-preview-code-slot:has(> :is(.vault-mdx-code-frame, .vault-mdx-widget)) > pre {
   display: none;
 }
 .vault-mdx-preview a {

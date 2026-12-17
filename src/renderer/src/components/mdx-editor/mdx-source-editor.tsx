@@ -1,4 +1,6 @@
+import { InsertContext, RecentContext } from './mdx-context'
 import {
+  useContext,
   useId,
   useLayoutEffect,
   useRef,
@@ -7,9 +9,14 @@ import {
   type JSX,
   type KeyboardEvent
 } from 'react'
+import { MdxWidget } from './mdx-widget'
+import { replaceWidget } from './widget-parts'
+import { TocSettings } from './mdx-toc'
+import { markdownBlocks } from './markdown-blocks'
 import EditorMdx from '@/components/editor.mdx'
 import {
-  filterSlashCommands,
+  widgetTitle,
+  slashGroups,
   getSlashQuery,
   insertSlashCommand,
   type SlashCommand,
@@ -64,13 +71,26 @@ function getMenuPosition(input: HTMLTextAreaElement, mirror: HTMLDivElement): CS
 }
 
 export function MdxSourceEditor({ value, readOnly, onChange }: MdxSourceProps): JSX.Element {
+  const blocks = !readOnly && /nv-|mermaid|math/i.test(value) ? markdownBlocks(value) : []
+  const [selection, setSelection] = useState<number | null>(null)
+  const widgets = blocks.flatMap((block, index) => {
+    const language = block.language?.toLowerCase()
+    if (!language || language === 'nv-toc') return []
+    const title = widgetTitle(language)
+    return title ? [{ block, index, language, title }] : []
+  })
+  const selected = widgets.find((item) => item.index === selection)
+  const tocs = blocks.filter((block) => block.language?.toLowerCase() === 'nv-toc')
   const menuId = useId()
   const input = useRef<HTMLTextAreaElement>(null)
   const mirror = useRef<HTMLDivElement>(null)
-  const restoreCaret = useRef<number | null>(null)
+  const restoreCaret = useRef<number | null>(!readOnly && !value ? 0 : null)
   const dismissedSlash = useRef<number | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
-  const commands = menu ? filterSlashCommands(menu.query.text) : []
+  const chooseInsert = useContext(InsertContext)
+  const recent = useContext(RecentContext)
+  const groups = menu ? slashGroups(menu.query.text, recent) : []
+  const commands = groups.flatMap((group) => group.commands)
   const activeCommand = menu && commands[menu.activeIndex]
 
   useLayoutEffect(() => {
@@ -110,10 +130,13 @@ export function MdxSourceEditor({ value, readOnly, onChange }: MdxSourceProps): 
     const query = getSlashQuery(editor.value, editor.selectionStart, editor.selectionEnd)
     if (!query) return
 
-    const next = insertSlashCommand(editor.value, query, command)
-    restoreCaret.current = next.caret
+    const source = editor.value
     setMenu(null)
-    onChange(next.value)
+    chooseInsert(command, (payload) => {
+      const next = insertSlashCommand(source, query, command, payload)
+      restoreCaret.current = next.caret
+      onChange(next.value)
+    })
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
@@ -142,39 +165,89 @@ export function MdxSourceEditor({ value, readOnly, onChange }: MdxSourceProps): 
   }
 
   return (
-    <div className="vault-mdx-source-editor">
-      <EditorMdx
-        inputRef={input}
-        value={value}
-        readOnly={readOnly}
-        menuId={menu ? menuId : undefined}
-        activeOptionId={activeCommand ? `${menuId}-${activeCommand.id}` : undefined}
-        onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => {
-          onChange(event.currentTarget.value)
-          if (!(event.nativeEvent as InputEvent).isComposing) refreshMenu(event.currentTarget)
-        }}
-        onCompositionEnd={(event: React.CompositionEvent<HTMLTextAreaElement>) =>
-          refreshMenu(event.currentTarget)
-        }
-        onKeyDown={handleKeyDown}
-        onBlur={() => setMenu(null)}
-        onSelect={() => {
-          if (menu && input.current) refreshMenu(input.current)
-        }}
-        onScroll={() => {
-          if (menu && input.current) refreshMenu(input.current)
-        }}
-      />
-      <div className="vault-mdx-caret-mirror" ref={mirror} aria-hidden="true" />
-      {menu && (
-        <SlashMenu
-          id={menuId}
-          commands={commands}
-          activeIndex={menu.activeIndex}
-          position={menu.position}
-          onChoose={chooseCommand}
-        />
+    <div className="vault-mdx-source-pane">
+      {(tocs.length > 0 || widgets.length > 0) && (
+        <div className="nv-source-settings">
+          {widgets.length > 0 && (
+            <div className="nv-source-controls">
+              <select
+                aria-label="Edit component"
+                value={selected?.index ?? ''}
+                onChange={(e) =>
+                  setSelection(e.target.value === '' ? null : Number(e.target.value))
+                }
+              >
+                <option value="">Edit component…</option>
+                {widgets.map((item, i) => (
+                  <option key={item.index} value={item.index}>
+                    {i + 1}. {item.title}
+                  </option>
+                ))}
+              </select>
+              {selected && (
+                <button type="button" onClick={() => setSelection(null)}>
+                  Done
+                </button>
+              )}
+            </div>
+          )}
+          {selected && (
+            <MdxWidget
+              key={selected.index}
+              language={selected.language}
+              value={value
+                .slice(selected.block.contentStart, selected.block.contentEnd)
+                .replace(/\r\n?/g, '\n')}
+              onChange={(text) => onChange(replaceWidget(value, selected.block, text))}
+            />
+          )}
+          {tocs.map((block, i) => (
+            <TocSettings
+              key={i}
+              source={value}
+              block={block}
+              blocks={blocks}
+              index={tocs.length > 1 ? i : undefined}
+              onChange={onChange}
+            />
+          ))}
+        </div>
       )}
+      <div className="vault-mdx-source-editor" key="editor">
+        <EditorMdx
+          inputRef={input}
+          value={value}
+          readOnly={readOnly}
+          menuId={menu ? menuId : undefined}
+          activeOptionId={activeCommand ? `${menuId}-${activeCommand.id}` : undefined}
+          onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => {
+            setSelection(null)
+            onChange(event.currentTarget.value)
+            if (!(event.nativeEvent as InputEvent).isComposing) refreshMenu(event.currentTarget)
+          }}
+          onCompositionEnd={(event: React.CompositionEvent<HTMLTextAreaElement>) =>
+            refreshMenu(event.currentTarget)
+          }
+          onKeyDown={handleKeyDown}
+          onBlur={() => setMenu(null)}
+          onSelect={() => {
+            if (menu && input.current) refreshMenu(input.current)
+          }}
+          onScroll={() => {
+            if (menu && input.current) refreshMenu(input.current)
+          }}
+        />
+        <div className="vault-mdx-caret-mirror" ref={mirror} aria-hidden="true" />
+        {menu && (
+          <SlashMenu
+            id={menuId}
+            groups={groups}
+            activeId={activeCommand?.id}
+            position={menu.position}
+            onChoose={chooseCommand}
+          />
+        )}
+      </div>
     </div>
   )
 }

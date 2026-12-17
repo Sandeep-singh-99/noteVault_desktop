@@ -26,7 +26,7 @@ export function MdxCallout({
           onChange={(event) => onChange({ ...callout, kind: event.target.value as CalloutKind })}
         >
           {calloutKinds.map((kind) => (
-            <option key={kind} value={kind}>
+            <option key={kind} value={kind} data-tone={kind}>
               {kind[0] + kind.slice(1).toLowerCase()}
             </option>
           ))}

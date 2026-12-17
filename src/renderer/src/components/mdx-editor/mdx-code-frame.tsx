@@ -1,21 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { Check, Code2, Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { highlightCode } from './code-highlighting'
-
-const languages = [
-  'typescript',
-  'javascript',
-  'json',
-  'html',
-  'css',
-  'python',
-  'bash',
-  'sql',
-  'markdown',
-  'mermaid',
-  'mdx'
-]
+import { codeLanguages, highlightCode } from './code-highlighting'
 
 export const codePlaceholder = 'Write code…'
 
@@ -90,8 +76,8 @@ export function MdxCodeFrame({
         />
         {onLanguageChange && (
           <datalist id={listId}>
-            {languages.map((name) => (
-              <option key={name} value={name} />
+            {codeLanguages.map(({ id }) => (
+              <option key={id} value={id} />
             ))}
           </datalist>
         )}

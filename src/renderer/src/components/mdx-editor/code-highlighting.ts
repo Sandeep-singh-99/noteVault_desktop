@@ -1,5 +1,19 @@
 import hljs from 'highlight.js/lib/common'
 
+const languageNames: Record<string, string> = {
+  html: 'HTML',
+  xml: 'XML',
+  ini: 'INI',
+  toml: 'TOML',
+  php: 'PHP',
+  'python-repl': 'Python REPL',
+  mdx: 'MDX',
+  mermaid: 'Mermaid'
+}
+export const codeLanguages = [...new Set([...hljs.listLanguages(), ...Object.keys(languageNames)])]
+  .map((id) => ({ id, name: languageNames[id] ?? hljs.getLanguage(id)?.name ?? id }))
+  .sort((a, b) => a.name.localeCompare(b.name, 'en'))
+
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"' }
 
 export function highlightCode(code: string, language?: string): string | null {
@@ -39,6 +53,8 @@ export function preparePreviewCode(html: string): { html: string; codeBlocks: Pr
       const value = decode(code)
       const language = encodedLanguage ? decode(encodedLanguage) : undefined
       const slot = codeBlocks.push({ value, language }) - 1
+      if (language === 'nv-file')
+        return `<div class="vault-preview-code-slot" data-vault-code-slot="${slot}"></div>`
       const highlighted = highlightCode(value, language) ?? code
       return `<div class="vault-preview-code-slot" data-vault-code-slot="${slot}">${open}${highlighted}${close}</div>`
     }

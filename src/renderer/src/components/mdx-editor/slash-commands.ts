@@ -5,7 +5,7 @@ export const slashCommands = [
   { id: 'bullet-list', title: 'Bulleted list', search: 'bullet unordered list', prefix: '- ' },
   { id: 'number-list', title: 'Numbered list', search: 'number ordered list', prefix: '1. ' },
   { id: 'code-block', title: 'Code block', search: 'code snippet fence', prefix: '```' },
-  { id: 'table', title: 'Table', search: 'table grid cells rows columns', prefix: '|' },
+  { id: 'table', title: 'Table', search: 'table grid cells rows', prefix: '|' },
   { id: 'quote', title: 'Quote', search: 'blockquote quote citation', prefix: '> ' },
   { id: 'divider', title: 'Divider', search: 'divider separator horizontal rule', prefix: '---' },
   { id: 'image', title: 'Image', search: 'image photo picture url', prefix: '![]()' },
@@ -15,10 +15,155 @@ export const slashCommands = [
     search: 'checklist checkbox task to-do',
     prefix: '- [ ] '
   },
-  { id: 'callout', title: 'Callout', search: 'callout note tip alert warning', prefix: '> [!NOTE]' }
+  {
+    id: 'callout',
+    title: 'Callout',
+    search: 'callout note tip alert warning',
+    prefix: '> [!NOTE]'
+  },
+  {
+    id: 'toggle',
+    title: 'Toggle list',
+    search: 'toggle collapse details',
+    prefix: '/toggle',
+    language: 'nv-toggle',
+    body: 'Summary\nHidden content'
+  },
+  {
+    id: 'toc',
+    title: 'Table of contents',
+    search: 'toc outline headings',
+    prefix: '/toc',
+    language: 'nv-toc',
+    body: 'title: Table of contents\nlevels: 1, 2, 3, 4, 5, 6'
+  },
+  {
+    id: 'mermaid',
+    title: 'Mermaid diagram',
+    search: 'mermaid flowchart graph',
+    prefix: '/mermaid',
+    language: 'mermaid',
+    body: 'flowchart LR\n  A[Start] --> B[Finish]'
+  },
+  {
+    id: 'math',
+    title: 'Math equation',
+    search: 'math latex formula',
+    prefix: '/math',
+    language: 'math',
+    body: 'E = mc^2'
+  },
+  {
+    id: 'tabs',
+    title: 'Tabs',
+    search: 'tabs panels',
+    prefix: '/tabs',
+    language: 'nv-tabs',
+    body: 'First tab\nFirst panel\n---\nSecond tab\nSecond panel'
+  },
+  {
+    id: 'note',
+    title: 'Link to note',
+    search: 'note vault note',
+    prefix: '/note',
+    language: 'nv-note'
+  },
+  {
+    id: 'excalidraw',
+    title: 'Excalidraw embed',
+    search: 'excalidraw drawing board',
+    prefix: '/excalidraw',
+    language: 'nv-excalidraw'
+  },
+  {
+    id: 'file',
+    title: 'File attachment',
+    search: 'file attach upload',
+    prefix: '/file',
+    language: 'nv-file'
+  },
+  {
+    id: 'date',
+    title: 'Date and time',
+    search: 'date today tomorrow time now timestamp calendar',
+    prefix: '/date',
+    language: 'nv-date'
+  },
+  {
+    id: 'bookmark',
+    title: 'Web bookmark',
+    search: 'bookmark url website',
+    prefix: '/bookmark',
+    language: 'nv-bookmark'
+  },
+  {
+    id: 'codegroup',
+    title: 'Code group',
+    search: 'codegroup code tabs',
+    prefix: '/codegroup',
+    language: 'nv-codegroup',
+    body: 'javascript\nconsole.log("Hello")\n---\npython\nprint("Hello")'
+  }
 ] as const
 
 export type SlashCommand = (typeof slashCommands)[number]
+
+export function widgetTitle(language: string): string | undefined {
+  // Existing column blocks remain editable after removing the insertion command.
+  if (language === 'nv-columns') return 'Columns'
+  return slashCommands.find((c) => 'language' in c && c.language === language)?.title
+}
+
+type CommandId = SlashCommand['id']
+const categories = {
+  'Basic blocks': [
+    'heading-1',
+    'heading-2',
+    'heading-3',
+    'bullet-list',
+    'number-list',
+    'checklist',
+    'toggle',
+    'quote',
+    'divider',
+    'callout',
+    'date'
+  ],
+  'Advanced blocks': ['table', 'toc', 'tabs'],
+  'Code & math': ['code-block', 'codegroup', 'mermaid', 'math'],
+  'Media & files': ['image', 'file', 'bookmark'],
+  NoteVault: ['note', 'excalidraw']
+} satisfies Record<string, CommandId[]>
+
+export interface SlashGroup {
+  label: string
+  commands: SlashCommand[]
+}
+
+export function recentCommands(ids: unknown): CommandId[] {
+  if (!Array.isArray(ids)) return []
+  const valid = (id: unknown): id is CommandId => slashCommands.some((command) => command.id === id)
+  return [...new Set(ids.filter(valid))].slice(0, 4)
+}
+
+export function slashGroups(query: string, recent: readonly CommandId[]): SlashGroup[] {
+  const remaining = new Map(filterSlashCommands(query).map((command) => [command.id, command]))
+  const groups: SlashGroup[] = []
+  function add(label: string, ids: readonly CommandId[]): void {
+    const commands: SlashCommand[] = []
+    for (const id of ids) {
+      const command = remaining.get(id)
+      if (command) {
+        commands.push(command)
+        remaining.delete(id)
+      }
+    }
+    if (commands.length) groups.push({ label, commands })
+  }
+  if (!query) add('Recently used', recent)
+  for (const [label, ids] of Object.entries(categories)) add(label, ids)
+  return groups
+}
 
 export interface SlashQuery {
   start: number
@@ -50,6 +195,8 @@ export function getSlashQuery(value: string, start: number, end: number): SlashQ
 
 export function filterSlashCommands(query: string): readonly SlashCommand[] {
   if (!query) return slashCommands
+  const exact = slashCommands.find((command) => command.id === query)
+  if (exact) return [exact]
   return slashCommands.filter((command) =>
     `${command.title.toLowerCase()} ${command.search}`.includes(query)
   )
@@ -58,10 +205,22 @@ export function filterSlashCommands(query: string): readonly SlashCommand[] {
 export function insertSlashCommand(
   value: string,
   query: SlashQuery,
-  command: SlashCommand
+  command: SlashCommand,
+  payload?: string
 ): { value: string; caret: number } {
   const before = value.slice(0, query.start)
   const after = value.slice(query.end)
+  if ('language' in command) {
+    const nl = /\r\n|\n|\r/.exec(value)?.[0] ?? '\n'
+    const body = 'body' in command ? command.body : payload
+    if (body === undefined) return { value, caret: query.end }
+    const start = before + '```' + command.language + nl
+    const end = start + body.replace(/\n/g, nl) + nl + '```' + nl + nl
+    return {
+      value: end + after.replace(/^(?:\r\n|\r|\n)/, ''),
+      caret: 'body' in command && body ? start.length : end.length
+    }
+  }
   if (command.id === 'image' || command.id === 'callout') {
     const newline = /\r\n|\n|\r/.exec(value)?.[0] ?? '\n'
     const lead = before.trimEnd() && !before.endsWith(newline.repeat(2)) ? before + newline : before

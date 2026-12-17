@@ -1986,6 +1986,9 @@ export default function Dashboard(): JSX.Element {
                         />
                       ) : isMdx ? (
                         <MdxDocument
+                          key={selected.id}
+                          notes={notes}
+                          openNote={(note) => openNoteInTab(note, true)}
                           heading={documentHeading}
                           value={selected.body}
                           readOnly={selected.trashed}

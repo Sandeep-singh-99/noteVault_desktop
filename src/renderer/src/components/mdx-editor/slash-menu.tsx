@@ -1,5 +1,16 @@
 import { useEffect, useRef, type CSSProperties, type JSX } from 'react'
 import {
+  ChevronRight,
+  ListTree,
+  Workflow,
+  Sigma,
+  PanelsTopLeft,
+  FileText,
+  PencilRuler,
+  Paperclip,
+  CalendarClock,
+  Bookmark,
+  Braces,
   Code,
   Heading1,
   Heading2,
@@ -13,7 +24,7 @@ import {
   SquareCheck,
   Table2
 } from 'lucide-react'
-import type { SlashCommand } from './slash-commands'
+import type { SlashCommand, SlashGroup } from './slash-commands'
 
 const icons = {
   'heading-1': Heading1,
@@ -27,52 +38,75 @@ const icons = {
   divider: Minus,
   image: ImageIcon,
   checklist: SquareCheck,
-  callout: Info
+  callout: Info,
+  toggle: ChevronRight,
+  toc: ListTree,
+  mermaid: Workflow,
+  math: Sigma,
+  tabs: PanelsTopLeft,
+  note: FileText,
+  excalidraw: PencilRuler,
+  file: Paperclip,
+  date: CalendarClock,
+  bookmark: Bookmark,
+  codegroup: Braces
 }
 
 export function SlashMenu({
   id,
-  commands,
-  activeIndex,
+  groups,
+  activeId,
   position,
   onChoose
 }: {
   id: string
-  commands: readonly SlashCommand[]
-  activeIndex: number
+  groups: SlashGroup[]
+  activeId?: string
   position: CSSProperties
   onChoose: (command: SlashCommand) => void
 }): JSX.Element {
   const list = useRef<HTMLDivElement>(null)
 
+  const firstGroup = groups[0]?.label
   useEffect(() => {
-    list.current?.children.item(activeIndex)?.scrollIntoView({ block: 'nearest' })
-  }, [activeIndex, commands])
+    const item = list.current?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (!item) return
+    if (item.previousElementSibling?.classList.contains('vault-slash-label'))
+      item.previousElementSibling?.scrollIntoView({ block: 'nearest' })
+    item.scrollIntoView({ block: 'nearest' })
+  }, [activeId, firstGroup])
 
   return (
     <div className="vault-slash-menu" style={position}>
       <div id={id} role="listbox" aria-label="Insert Markdown block" ref={list}>
-        {commands.map((command, index) => {
-          const Icon = icons[command.id]
-          return (
-            <button
-              key={command.id}
-              id={`${id}-${command.id}`}
-              type="button"
-              role="option"
-              aria-selected={index === activeIndex}
-              tabIndex={-1}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onChoose(command)}
-            >
-              <Icon size={17} aria-hidden="true" />
-              <span>{command.title}</span>
-              <kbd aria-hidden="true">{command.prefix.trim()}</kbd>
-            </button>
-          )
-        })}
+        {groups.map(({ label, commands }) => (
+          <div role="group" key={label} aria-label={label}>
+            <div className="vault-slash-label" aria-hidden="true">
+              {label}
+            </div>
+            {commands.map((command) => {
+              const Icon = icons[command.id]
+              return (
+                <button
+                  key={command.id}
+                  id={`${id}-${command.id}`}
+                  type="button"
+                  role="option"
+                  aria-selected={command.id === activeId}
+                  tabIndex={-1}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => onChoose(command)}
+                >
+                  <Icon size={17} aria-hidden="true" />
+                  <span>{command.title}</span>
+                  <kbd aria-hidden="true">{command.prefix.trim()}</kbd>
+                </button>
+              )
+            })}
+          </div>
+        ))}
       </div>
-      {commands.length === 0 && <p role="status">No matching commands</p>}
+      {groups.length === 0 && <p role="status">No matching commands</p>}
     </div>
   )
 }

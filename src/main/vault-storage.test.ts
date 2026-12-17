@@ -142,6 +142,35 @@ test('vault and external file operations preserve existing data', async (t) => {
     assert.equal(await readFile(join(destination, 'Sample.mdx'), 'utf8'), 'Note body')
   })
 
+  await t.test('round-trips MDX components through a single-note save and vault reload', async () => {
+    const { vaultPath } = await vault.getVaultConfig()
+    const body = [
+      '# Chapter',
+      '```nv-toc',
+      'title: Index',
+      'entry: Contents only',
+      '```',
+      '',
+      '```nv-tabs',
+      'First',
+      'A & B < C',
+      '---',
+      'Second',
+      'Unicode ✓',
+      '```',
+      '',
+      '```nv-file',
+      '{"name":"sample.txt","data":"SGk="}',
+      '```'
+    ].join('\r\n')
+    const note = { ...notes[0], body, updatedAt: 2 }
+    const saved = await invoke('vault:save-note', { vaultPath, note, folders: [] })
+    assert.equal(saved.ok, true, String(saved.error))
+    const loaded = await invoke('vault:load')
+    assert.equal((loaded.notes as typeof notes).find((n) => n.id === note.id)?.body, body)
+    assert.equal(await readFile(join(vaultPath, 'Sample.mdx'), 'utf8'), body)
+  })
+
   await t.test(
     'refuses external PowerPoint edits and finishes independent file saves',
     async () => {

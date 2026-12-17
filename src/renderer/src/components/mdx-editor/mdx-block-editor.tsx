@@ -1,4 +1,9 @@
+import { replaceWidget } from './widget-parts'
+import { TocSettings } from './mdx-toc'
+import { MdxWidget } from './mdx-widget'
+import { InsertContext, RecentContext } from './mdx-context'
 import {
+  useContext,
   useId,
   useLayoutEffect,
   useRef,
@@ -27,7 +32,8 @@ import { codePlaceholder, MdxCodeFrame } from './mdx-code-frame'
 import { MdxImage } from './mdx-image'
 import { MdxTable } from './mdx-table'
 import {
-  filterSlashCommands,
+  widgetTitle,
+  slashGroups,
   getSlashQuery,
   insertSlashCommand,
   type SlashCommand
@@ -78,7 +84,7 @@ export function MdxBlockEditor({
   const id = useId()
   const scrollArea = useRef<HTMLDivElement>(null)
   const fields = useRef(new Map<number, EditorField | HTMLInputElement>())
-  const pendingCaret = useRef<number | null>(null)
+  const pendingCaret = useRef<number | null>(!readOnly && !value ? 0 : null)
   const pendingSlash = useRef(false)
   const activeBlock = useRef<MarkdownBlock | null>(null)
   const dismissed = useRef<number | null>(null)
@@ -86,7 +92,10 @@ export function MdxBlockEditor({
   const [htmlMenu, setHtmlMenu] = useState<HtmlMenuState | null>(null)
   const [formatting, setFormatting] = useState<FormattingSelection | null>(null)
   const blocks = markdownBlocks(value)
-  const commands = menu ? filterSlashCommands(menu.query.text) : []
+  const chooseInsert = useContext(InsertContext)
+  const recent = useContext(RecentContext)
+  const groups = menu ? slashGroups(menu.query.text, recent) : []
+  const commands = groups.flatMap((group) => group.commands)
   const activeCommand = menu && commands[menu.selected]
   const htmlSuggestions = htmlMenu ? filterHtmlTags(htmlMenu.query) : []
   const activeHtmlTag = htmlMenu ? htmlSuggestions[htmlMenu.selected] : undefined
@@ -172,7 +181,8 @@ export function MdxBlockEditor({
       setHtmlMenu(null)
       return
     }
-    const caret = block.contentStart + sourceOffset(source.slice(block.contentStart), selection.start)
+    const caret =
+      block.contentStart + sourceOffset(source.slice(block.contentStart), selection.start)
     const query = getHtmlTagQuery(source.slice(block.contentStart, caret))
     if (!query || filterHtmlTags(query.query).length === 0) {
       setHtmlMenu(null)
@@ -211,10 +221,13 @@ export function MdxBlockEditor({
 
   function choose(command: SlashCommand): void {
     if (!menu || readOnly) return
-    const next = insertSlashCommand(value, menu.query, command)
+    const query = menu.query
     setMenu(null)
     setHtmlMenu(null)
-    commit(next.value, next.caret)
+    chooseInsert(command, (payload) => {
+      const next = insertSlashCommand(value, query, command, payload)
+      commit(next.value, next.caret)
+    })
   }
 
   function showFormatting(field: EditorField, block: MarkdownBlock): void {
@@ -311,7 +324,12 @@ export function MdxBlockEditor({
       setHtmlMenu(null)
       return
     }
-    if (htmlMenu && activeHtmlTag && (event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey) {
+    if (
+      htmlMenu &&
+      activeHtmlTag &&
+      (event.key === 'Enter' || event.key === 'Tab') &&
+      !event.shiftKey
+    ) {
       event.preventDefault()
       chooseHtmlTag(activeHtmlTag)
       return
@@ -479,11 +497,17 @@ export function MdxBlockEditor({
     const raw = value.slice(block.contentStart, block.contentEnd)
     pendingSlash.current = true
     if (block.kind === 'text' && !raw.trim()) {
-      commit(value.slice(0, block.contentStart) + '/' + value.slice(block.contentEnd), block.contentStart + 1)
+      commit(
+        value.slice(0, block.contentStart) + '/' + value.slice(block.contentEnd),
+        block.contentStart + 1
+      )
       return
     }
     const inserted = lineEnding + '/'
-    commit(value.slice(0, block.end) + inserted + value.slice(block.end), block.end + inserted.length)
+    commit(
+      value.slice(0, block.end) + inserted + value.slice(block.end),
+      block.end + inserted.length
+    )
   }
 
   return (
@@ -605,6 +629,39 @@ export function MdxBlockEditor({
             />
           )
         const raw = normalizeLines(value.slice(block.contentStart, block.contentEnd))
+        const language = block.language?.toLowerCase()
+        if (language && widgetTitle(language)) {
+          return wrapBlock(
+            <>
+              {language === 'nv-toc' && !readOnly && (
+                <TocSettings source={value} blocks={blocks} block={block} onChange={onChange} />
+              )}
+              <MdxWidget
+                key={language}
+                language={language}
+                value={raw}
+                onChange={
+                  readOnly ? undefined : (body) => onChange(replaceWidget(value, block, body))
+                }
+                headings={
+                  language === 'nv-toc'
+                    ? blocks
+                        .filter((b) => b.kind === 'heading')
+                        .map((b) => ({
+                          level: b.level ?? 1,
+                          title: value.slice(b.contentStart, b.contentEnd),
+                          jump: () => {
+                            const target = fields.current.get(b.start)
+                            target?.focus()
+                            target?.scrollIntoView({ block: 'start' })
+                          }
+                        }))
+                    : undefined
+                }
+              />
+            </>
+          )
+        }
         const placeholder =
           block.kind === 'heading'
             ? label
@@ -739,8 +796,8 @@ export function MdxBlockEditor({
       {menu && (
         <SlashMenu
           id={id}
-          commands={commands}
-          activeIndex={menu.selected}
+          groups={groups}
+          activeId={activeCommand?.id}
           position={menu.position}
           onChoose={choose}
         />
@@ -761,9 +818,7 @@ export function MdxBlockEditor({
               >
                 <Code size={15} aria-hidden="true" />
                 <span>{`<${tag}>`}</span>
-                <kbd aria-hidden="true">
-                  {VOID_HTML_TAGS.has(tag) ? `<${tag} />` : `</${tag}>`}
-                </kbd>
+                <kbd aria-hidden="true">{VOID_HTML_TAGS.has(tag) ? `<${tag} />` : `</${tag}>`}</kbd>
               </button>
             ))}
           </div>

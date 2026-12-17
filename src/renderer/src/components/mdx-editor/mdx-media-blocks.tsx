@@ -1,5 +1,13 @@
 import { useMemo, useState, type JSX } from 'react'
-import { CirclePlay, Images, Plus, X, ExternalLink } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  CirclePlay,
+  ExternalLink,
+  Images,
+  Plus,
+  Trash2
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { imageUrl, readMarkdownImage, writeMarkdownImage } from './markdown-media'
@@ -242,72 +250,160 @@ export function Gallery({ value, onChange }: { value: string; onChange?: Finish 
     [lines]
   )
   const active = zoom === undefined ? undefined : images[zoom]
+
+  function moveImage(index: number, offset: number): void {
+    const next = index + offset
+    if (!onChange || next < 0 || next >= lines.length) return
+    const copy = [...lines]
+    copy.splice(next, 0, ...copy.splice(index, 1))
+    onChange(copy.join('\n'))
+  }
+
+  const layout =
+    images.length <= 1
+      ? 'single'
+      : images.length === 2
+        ? 'pair'
+        : images.length === 3
+          ? 'trio'
+          : 'grid'
+
   return (
-    <>
-      <div className="nv-gallery">
-        {images.map((image, i) => {
-          const url = image.src
-          const alt = image.alt || 'Image ' + (i + 1)
-          return (
-            <figure key={i}>
-              {url ? (
-                <button type="button" aria-label={'Enlarge ' + alt} onClick={() => setZoom(i)}>
-                  <img
-                    src={url}
-                    alt={alt}
-                    loading="lazy"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                  />
-                </button>
-              ) : (
-                <span>Invalid image URL</span>
-              )}
-              {onChange ? (
-                <>
-                  <input
-                    aria-label={'Caption ' + (i + 1)}
-                    placeholder="Caption"
-                    value={image.alt}
-                    onChange={(e) =>
-                      onChange(
-                        lines
-                          .map((line, j) =>
-                            i === j ? writeMarkdownImage({ ...image, alt: e.target.value }) : line
-                          )
-                          .join('\n')
-                      )
-                    }
-                  />
-                  <button
-                    className="nv-gallery-remove"
-                    type="button"
-                    aria-label={'Remove ' + alt}
-                    onClick={() => onChange(lines.filter((_, j) => i !== j).join('\n'))}
-                  >
-                    <X size={14} />
-                  </button>
-                </>
-              ) : (
-                image.alt && <figcaption>{image.alt}</figcaption>
-              )}
-            </figure>
-          )
-        })}
-      </div>
-      {!lines.length && (
-        <div className="nv-gallery-empty">
-          <Images size={24} />
-          Gallery
-        </div>
-      )}
+    <section className="nv-gallery-shell" data-editing={onChange ? 'true' : undefined}>
       {onChange && (
-        <div className="nv-tools">
-          <button type="button" onClick={() => setAdding(true)}>
-            <Plus size={14} /> Add images
-          </button>
+        <header className="nv-gallery-bar">
+          <div className="nv-gallery-title">
+            <Images size={16} aria-hidden="true" />
+            <span>Gallery</span>
+            <span className="nv-gallery-count">
+              {images.length} {images.length === 1 ? 'image' : 'images'}
+            </span>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={() => setAdding(true)}>
+            <Plus size={14} aria-hidden="true" />
+            Add images
+          </Button>
+        </header>
+      )}
+
+      {!lines.length ? (
+        <div className="nv-gallery-empty">
+          <Images size={24} aria-hidden="true" />
+          <span>No images in gallery</span>
+          {onChange && (
+            <Button type="button" size="sm" variant="secondary" onClick={() => setAdding(true)}>
+              <Plus size={14} aria-hidden="true" />
+              Add images
+            </Button>
+          )}
+        </div>
+      ) : onChange ? (
+        <div className="nv-gallery nv-gallery-edit">
+          {images.map((image, i) => {
+            const url = image.src
+            const alt = image.alt || 'Image ' + (i + 1)
+            return (
+              <figure key={i} className="nv-gallery-card">
+                <div className="nv-gallery-media">
+                  {url ? (
+                    <button
+                      type="button"
+                      className="nv-gallery-zoom"
+                      aria-label={'Enlarge ' + alt}
+                      onClick={() => setZoom(i)}
+                    >
+                      <img
+                        src={url}
+                        alt={alt}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                      />
+                    </button>
+                  ) : (
+                    <span className="nv-gallery-invalid">Invalid image URL</span>
+                  )}
+                  <div className="nv-gallery-actions">
+                    <button
+                      type="button"
+                      aria-label={'Move ' + alt + ' left'}
+                      title="Move left"
+                      disabled={i === 0}
+                      onClick={() => moveImage(i, -1)}
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={'Move ' + alt + ' right'}
+                      title="Move right"
+                      disabled={i === images.length - 1}
+                      onClick={() => moveImage(i, 1)}
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="nv-gallery-remove"
+                      aria-label={'Remove ' + alt}
+                      title="Remove image"
+                      onClick={() => onChange(lines.filter((_, j) => i !== j).join('\n'))}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+                <input
+                  className="nv-gallery-caption-input"
+                  aria-label={'Caption ' + (i + 1)}
+                  placeholder="Add caption…"
+                  value={image.alt}
+                  onChange={(e) =>
+                    onChange(
+                      lines
+                        .map((line, j) =>
+                          i === j ? writeMarkdownImage({ ...image, alt: e.target.value }) : line
+                        )
+                        .join('\n')
+                    )
+                  }
+                />
+              </figure>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="nv-gallery nv-gallery-preview" data-layout={layout}>
+          {images.map((image, i) => {
+            const url = image.src
+            const alt = image.alt || 'Image ' + (i + 1)
+            return (
+              <figure key={i} className="nv-gallery-tile">
+                {url ? (
+                  <button
+                    type="button"
+                    className="nv-gallery-zoom"
+                    aria-label={'Enlarge ' + alt}
+                    onClick={() => setZoom(i)}
+                  >
+                    <img
+                      src={url}
+                      alt={alt}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                    />
+                    {image.alt && <figcaption className="nv-gallery-overlay">{image.alt}</figcaption>}
+                  </button>
+                ) : (
+                  <span className="nv-gallery-invalid">Invalid image URL</span>
+                )}
+              </figure>
+            )
+          })}
         </div>
       )}
+
       {adding && onChange && (
         <Dialog open onOpenChange={setAdding}>
           <DialogContent>
@@ -321,24 +417,69 @@ export function Gallery({ value, onChange }: { value: string; onChange?: Finish 
           </DialogContent>
         </Dialog>
       )}
-      {active && (
+      {active && zoom !== undefined && (
         <Dialog
           open
           onOpenChange={(open) => {
             if (!open) setZoom(undefined)
           }}
         >
-          <DialogContent className="sm:max-w-4xl">
-            <DialogTitle>{active.alt || 'Gallery image'}</DialogTitle>
-            <img
-              className="mx-auto max-h-[75vh] object-contain"
-              src={active.src}
-              alt={active.alt}
-              referrerPolicy="no-referrer"
-            />
+          <DialogContent
+            className="sm:max-w-4xl"
+            onKeyDown={(e) => {
+              if (images.length < 2) return
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault()
+                setZoom((zoom + images.length - 1) % images.length)
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault()
+                setZoom((zoom + 1) % images.length)
+              }
+            }}
+          >
+            <DialogTitle className="flex items-center justify-between gap-3 pr-8">
+              <span className="truncate">{active.alt || 'Gallery image'}</span>
+              {images.length > 1 && (
+                <span className="shrink-0 text-xs font-normal text-muted-foreground">
+                  {zoom + 1} / {images.length}
+                </span>
+              )}
+            </DialogTitle>
+            <div className="relative flex items-center justify-center">
+              {images.length > 1 && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="secondary"
+                  className="absolute left-2 z-10 rounded-full opacity-90 shadow"
+                  aria-label="Previous image"
+                  onClick={() => setZoom((zoom + images.length - 1) % images.length)}
+                >
+                  <ChevronLeft size={18} />
+                </Button>
+              )}
+              <img
+                className="mx-auto max-h-[75vh] rounded-md object-contain"
+                src={active.src}
+                alt={active.alt || 'Gallery image'}
+                referrerPolicy="no-referrer"
+              />
+              {images.length > 1 && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="secondary"
+                  className="absolute right-2 z-10 rounded-full opacity-90 shadow"
+                  aria-label="Next image"
+                  onClick={() => setZoom((zoom + 1) % images.length)}
+                >
+                  <ChevronRight size={18} />
+                </Button>
+              )}
+            </div>
           </DialogContent>
         </Dialog>
       )}
-    </>
+    </section>
   )
 }

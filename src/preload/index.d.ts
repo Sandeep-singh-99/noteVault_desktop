@@ -5,6 +5,15 @@ export interface VaultConfigDTO {
   vaultName: string
 }
 
+export interface StorageReport {
+  total: number
+  sizes: Record<'images' | 'video' | 'audio' | 'documents' | 'other', number>
+  embedded: { images: number; video: number; audio: number }
+  unused: { count: number; bytes: number }
+  duplicates: { count: number; bytes: number }
+  removed: { count: number; bytes: number }
+}
+
 export interface VaultLoadResult {
   exists: boolean
   vaultPath: string
@@ -72,6 +81,7 @@ export interface NoteVaultAPI {
     onChange: (listener: (state: AppUpdateState) => void) => () => void
   }
   vault: {
+    storage: (vaultPath: string, clean?: boolean) => Promise<StorageReport>
     getConfig: () => Promise<VaultConfigDTO>
     pickFolder: () => Promise<string | null>
     openFolder: (targetPath?: string) => Promise<string>

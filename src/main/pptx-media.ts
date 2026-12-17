@@ -23,13 +23,13 @@ const types: Record<string, string> = {
 }
 export const mediaExtensions = ['mp4', 'webm', 'mp3', 'wav', 'ogg', 'm4a']
 const prefix = 'nv-media://vault/'
-const filePattern = /^[a-f0-9]{64}\.(mp4|webm|mp3|wav|ogg|m4a|png|jpg|jpeg|webp|gif|svg)$/
+export const managedMediaName = /^[a-f0-9]{64}\.(mp4|webm|mp3|wav|ogg|m4a|png|jpg|jpeg|webp|gif|svg)$/
 // The ZIP writer uses classic 32-bit offsets. Leave space for the rest of the presentation.
 const maxMediaBytes = 3 * 1024 ** 3
 
 export async function mediaPath(root: string, src: string): Promise<string> {
   const name = src.slice(prefix.length)
-  if (!src.startsWith(prefix) || !filePattern.test(name))
+  if (!src.startsWith(prefix) || !managedMediaName.test(name))
     throw Error('Invalid presentation media reference.')
   return vaultFilePath(root, join('.notevault', 'media', name), true)
 }
@@ -127,7 +127,7 @@ export class PresentationMedia {
   placeholder(src: string): { data: string; extn: string } | undefined {
     if (!src.startsWith(prefix)) return
     const extn = extname(src).slice(1)
-    if (!filePattern.test(src.slice(prefix.length))) throw Error('Invalid media reference.')
+    if (!managedMediaName.test(src.slice(prefix.length))) throw Error('Invalid media reference.')
     const marker = randomUUID()
     this.sources.set(marker, src)
     return {

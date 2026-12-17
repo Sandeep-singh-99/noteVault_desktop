@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react'
+import { useMemo, useState, type JSX } from 'react'
 import { Clock, Eye, FileCode, FileText, Folder, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,19 +11,22 @@ import {
 } from '@/components/ui/dialog'
 import {
   folderColors,
+  folders,
+  matchesTrashSearch,
   trashDaysLeft,
+  trashSnippet,
   type Folder as NoteFolder,
   type Note
 } from '@/pages/dashboard/notes'
 import { MdxPreviewContent } from './mdx-editor/mdx-preview-content'
 
 type TrashFilter = 'all' | 'folders' | 'notes'
+const batchSize = 50
 
 type ConfirmAction =
   { kind: 'empty' } | { kind: 'note'; note: Note } | { kind: 'folder'; folder: NoteFolder }
 
 interface TrashViewProps {
-  trashedNotes: Note[]
   trashedFolders: NoteFolder[]
   allNotes: Note[]
   allFolders: NoteFolder[]
@@ -45,15 +48,7 @@ function formatNoteTitle(note: Note): string {
   return note.fileName ?? (note.title.trim() || 'Untitled note')
 }
 
-function noteFolderLabel(note: Note, allFolders: NoteFolder[]): string | undefined {
-  if (!note.folder) return undefined
-  const builtIn: Record<string, string> = { work: 'Work', personal: 'Personal', ideas: 'Ideas' }
-  if (builtIn[note.folder]) return builtIn[note.folder]
-  return allFolders.find((f) => f.id === note.folder)?.title
-}
-
 export function TrashView({
-  trashedNotes,
   trashedFolders,
   allNotes,
   allFolders,
@@ -68,17 +63,33 @@ export function TrashView({
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [previewNote, setPreviewNote] = useState<Note | null>(null)
   const [feedback, setFeedback] = useState('')
+  const [limit, setLimit] = useState(batchSize)
 
-  const term = searchTerm.trim().toLowerCase()
-  const filteredFolders = trashedFolders.filter((folder) =>
-    folder.title.toLowerCase().includes(term)
+  const folderNames = useMemo(
+    () => new Map([...folders, ...allFolders].map((folder) => [folder.id, folder.title])),
+    [allFolders]
   )
-  const filteredNotes = trashedNotes.filter((note) =>
-    `${formatNoteTitle(note)} ${note.body} ${note.tags.join(' ')}`.toLowerCase().includes(term)
-  )
+  const { trashedNotes, folderCounts } = useMemo(() => {
+    const folderCounts = new Map<string, number>()
+    const trashedNotes: Note[] = []
+    for (const note of allNotes) {
+      if (note.trashed) trashedNotes.push(note)
+      if (note.folder) folderCounts.set(note.folder, (folderCounts.get(note.folder) ?? 0) + 1)
+    }
+    return { trashedNotes, folderCounts }
+  }, [allNotes])
+  const { visibleFolders, visibleNotes } = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase()
+    const folderRows = filter === 'notes' ? [] : trashedFolders
+    const noteRows = filter === 'folders' ? [] : trashedNotes
+    return {
+      visibleFolders: term
+        ? folderRows.filter((folder) => folder.title.toLowerCase().includes(term))
+        : folderRows,
+      visibleNotes: term ? noteRows.filter((note) => matchesTrashSearch(note, term)) : noteRows
+    }
+  }, [filter, searchTerm, trashedFolders, trashedNotes])
 
-  const visibleFolders = filter === 'notes' ? [] : filteredFolders
-  const visibleNotes = filter === 'folders' ? [] : filteredNotes
   const totalCount = trashedFolders.length + trashedNotes.length
   const visibleCount = visibleFolders.length + visibleNotes.length
 
@@ -166,7 +177,10 @@ export function TrashView({
                 role="tab"
                 aria-selected={filter === tab.id}
                 className="vault-trash-filter-pill"
-                onClick={() => setFilter(tab.id)}
+                onClick={() => {
+                  setFilter(tab.id)
+                  setLimit(batchSize)
+                }}
               >
                 {tab.label}
               </button>
@@ -192,9 +206,9 @@ export function TrashView({
               <div className="vault-trash-section">
                 <h2 className="vault-trash-section-label">Folders</h2>
                 <ul className="vault-trash-list">
-                  {visibleFolders.map((folder) => {
+                  {visibleFolders.slice(0, limit).map((folder) => {
                     const days = trashDaysLeft(folder.trashedAt)
-                    const noteCount = allNotes.filter((n) => n.folder === folder.id).length
+                    const noteCount = folderCounts.get(folder.id) ?? 0
                     const urgent = days <= 2
                     return (
                       <li key={folder.id} className="vault-trash-card">
@@ -255,16 +269,16 @@ export function TrashView({
               </div>
             )}
 
-            {visibleNotes.length > 0 && (
+            {visibleNotes.length > 0 && visibleFolders.length < limit && (
               <div className="vault-trash-section">
                 <h2 className="vault-trash-section-label">Notes &amp; Files</h2>
                 <ul className="vault-trash-list">
-                  {visibleNotes.map((note) => {
+                  {visibleNotes.slice(0, limit - visibleFolders.length).map((note) => {
                     const title = formatNoteTitle(note)
                     const days = trashDaysLeft(note.trashedAt)
                     const urgent = days <= 2
-                    const folderLabel = noteFolderLabel(note, allFolders)
-                    const preview = note.body.replace(/\s+/g, ' ').trim()
+                    const folderLabel = note.folder && folderNames.get(note.folder)
+                    const preview = trashSnippet(note.body)
                     return (
                       <li key={note.id} className="vault-trash-card">
                         <div className="vault-trash-card-main">
@@ -334,6 +348,16 @@ export function TrashView({
                   })}
                 </ul>
               </div>
+            )}
+            {visibleCount > limit && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLimit((n) => n + batchSize)}
+              >
+                Show more ({visibleCount - limit} remaining)
+              </Button>
             )}
           </div>
         )}

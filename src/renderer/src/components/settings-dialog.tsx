@@ -5,6 +5,7 @@ import {
   FileCode2,
   FolderCog,
   FolderOpen,
+  HardDrive,
   Info,
   Keyboard,
   NotebookPen,
@@ -30,12 +31,14 @@ import {
 import type { Folder, Note } from '@/pages/dashboard/notes'
 import type { AppUpdateState } from '../../../preload/index.d'
 import { toast } from 'sonner'
+import { StorageManagement } from './storage-management'
 
 export type SettingsTab =
   | 'general'
   | 'appearance'
   | 'editor'
   | 'files'
+  | 'storage'
   | 'shortcuts'
   | 'updates'
   | 'about'
@@ -45,6 +48,7 @@ const tabs: { id: SettingsTab; label: string; icon: typeof SlidersHorizontal }[]
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'editor', label: 'Editor', icon: FileCode2 },
   { id: 'files', label: 'Files', icon: FolderCog },
+  { id: 'storage', label: 'Storage', icon: HardDrive },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
   { id: 'updates', label: 'Updates', icon: RefreshCw },
   { id: 'about', label: 'About', icon: Info }
@@ -72,7 +76,7 @@ interface SettingsDialogProps {
   initialVaultName?: string
   initialVaultPath?: string
   beforeVaultChange: () => Promise<void>
-  beforeUpdateRestart: () => Promise<void>
+  flushVault: () => Promise<void>
   onVaultChanged?: (next: {
     vaultName: string
     vaultPath: string
@@ -94,7 +98,7 @@ export function SettingsDialog({
   initialVaultName = 'Personal Vault',
   initialVaultPath = '',
   beforeVaultChange,
-  beforeUpdateRestart,
+  flushVault,
   onVaultChanged
 }: SettingsDialogProps): JSX.Element {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general')
@@ -162,7 +166,7 @@ export function SettingsDialog({
     setRestarting(true)
     setUpdateError('')
     try {
-      await beforeUpdateRestart()
+      await flushVault()
       const result = await api.restart()
       if (!result.ok) throw new Error(result.error || 'Could not restart to install the update.')
     } catch (error) {
@@ -547,6 +551,12 @@ export function SettingsDialog({
                   <p className="text-xs text-muted-foreground">
                     Save your vault settings before restarting.
                   </p>
+                )}
+              </Tabs.Panel>
+
+              <Tabs.Panel value="storage">
+                {open && activeTab === 'storage' && (
+                  <StorageManagement key={initialVaultPath} path={initialVaultPath} flush={flushVault} />
                 )}
               </Tabs.Panel>
 

@@ -28,6 +28,8 @@ const api = {
     }
   },
   vault: {
+    storage: (vaultPath: string, clean = false) =>
+      ipcRenderer.invoke('vault:storage', { vaultPath, clean }),
     getConfig: () => ipcRenderer.invoke('vault:get-config'),
     pickFolder: () => ipcRenderer.invoke('vault:pick-folder'),
     openFolder: (targetPath?: string) => ipcRenderer.invoke('vault:open-folder', targetPath),

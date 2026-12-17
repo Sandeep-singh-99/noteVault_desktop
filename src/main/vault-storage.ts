@@ -18,6 +18,7 @@ import type { CanvasItem, SlideMaster } from '../renderer/src/components/pptx-ed
 import JSZip from 'jszip'
 import PptxGenJS from 'pptxgenjs'
 import { vaultFilePath } from './vault-path'
+import { mediaReferences, removeUnused, storageReport, unusedMedia } from './vault-media'
 import { replaceFile } from './atomic-file'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
 import { executeSqlQuery } from './sql-service'
@@ -230,6 +231,7 @@ export async function findVaultNoteIdByDiskPath(diskPath: string): Promise<strin
 }
 
 interface CachedVaultMeta {
+  noteIds: string[]
   exportedFiles: string[]
   exportedMeta: Map<string, ExportedFileMeta>
   tags?: string[]
@@ -238,6 +240,47 @@ interface CachedVaultMeta {
 }
 
 const vaultMetaCache = new Map<string, CachedVaultMeta>()
+// Imports can finish before the editor has saved the reference.
+const pendingMedia = new Map<string, Set<string>>()
+
+function protectImport(root: string, src: string): void {
+  const key = pathKey(resolve(root))
+  const pending = pendingMedia.get(key) ?? new Set<string>()
+  pending.add(src.slice('nv-media://vault/'.length))
+  pendingMedia.set(key, pending)
+}
+
+function releaseSavedImports(root: string, notes: VaultNoteRecord[]): void {
+  const key = pathKey(resolve(root))
+  const pending = pendingMedia.get(key)
+  if (!pending) return
+  for (const note of notes) {
+    for (const name of mediaReferences(note.body)) pending.delete(name)
+  }
+  if (!pending.size) pendingMedia.delete(key)
+}
+
+async function inspectMedia(
+  root: string,
+  notes: VaultNoteRecord[]
+): Promise<{ bodies: string[]; unused: Map<string, number> }> {
+  const keep = new Set(pendingMedia.get(pathKey(resolve(root))))
+  const bodies: string[] = []
+  for (const note of notes) {
+    if (typeof note.body !== 'string' || typeof note.id !== 'string')
+      throw new Error('Cannot verify media references in a damaged note.')
+    // Unlike the editor's best-effort load, cleanup must fail closed.
+    let body = note.body
+    if (!body && note.bodyLength !== undefined && note.bodyLength !== 0) {
+      body = await readFile(await noteBodyFilePath(root, note.id), 'utf8')
+      if (body.length !== note.bodyLength) throw new Error('A saved note body is incomplete.')
+    }
+    bodies.push(body)
+    for (const name of mediaReferences(body)) keep.add(name)
+  }
+  return { bodies, unused: await unusedMedia(root, keep) }
+}
+
 const searchIndex = new Map<
   string,
   { title: string; fileName: string; tags: string; bodyLower: string; trashed: boolean }
@@ -258,9 +301,13 @@ function indexNoteForSearch(note: VaultNoteRecord, bodyText = note.body): void {
   })
 }
 
-async function noteBodyFilePath(vaultPath: string, noteId: string): Promise<string> {
+function bodyFileName(noteId: string): string {
   const safeId = noteId.replace(/[^a-zA-Z0-9._-]/g, '_') || 'note'
-  return vaultFilePath(vaultPath, join('.notevault', 'bodies', `${safeId}.txt`), true)
+  return `${safeId}.txt`
+}
+
+async function noteBodyFilePath(vaultPath: string, noteId: string): Promise<string> {
+  return vaultFilePath(vaultPath, join('.notevault', 'bodies', bodyFileName(noteId)), true)
 }
 
 async function resolveNoteBody(vaultPath: string, note: VaultNoteRecord): Promise<string> {
@@ -291,6 +338,7 @@ function cacheStoredVaultMeta(
   size = 0
 ): CachedVaultMeta {
   const entry: CachedVaultMeta = {
+    noteIds: data.notes.map((note) => note.id),
     exportedFiles: data.exportedFiles ?? [],
     exportedMeta: buildExportedMetaMap(data.notes, data.exportedMeta),
     tags: data.tags,
@@ -1096,11 +1144,22 @@ async function saveVaultToPath(
   const cacheKey = pathKey(resolve(vaultPath))
   const indexStat = await stat(indexPath).catch(() => null)
   let cached = vaultMetaCache.get(cacheKey)
-  if (!cached || !indexStat || cached.mtimeMs !== indexStat.mtimeMs || cached.size !== indexStat.size) {
+  if (
+    !cached ||
+    !indexStat ||
+    cached.mtimeMs !== indexStat.mtimeMs ||
+    cached.size !== indexStat.size
+  ) {
     const existing = await readStoredVault(vaultPath)
     cached = existing
       ? cacheStoredVaultMeta(vaultPath, existing, indexStat?.mtimeMs ?? 0, indexStat?.size ?? 0)
-      : { exportedFiles: [], exportedMeta: new Map<string, ExportedFileMeta>(), mtimeMs: 0, size: 0 }
+      : {
+          noteIds: [],
+          exportedFiles: [],
+          exportedMeta: new Map<string, ExportedFileMeta>(),
+          mtimeMs: 0,
+          size: 0
+        }
   }
   const previousFiles = await Promise.all(
     cached.exportedFiles.map((file) => vaultFilePath(vaultPath, file))
@@ -1113,12 +1172,10 @@ async function saveVaultToPath(
     if (copyFrom) {
       const copied = new Set<string>()
       for (const note of notes) {
-        if (!note.fileName?.toLowerCase().endsWith('.pptx')) continue
         // Include references held only by saved slide versions.
-        for (const [src] of note.body.matchAll(
-          /nv-media:\/\/vault\/[a-f0-9]{64}\.(?:mp4|webm|mp3|wav|ogg|m4a)/g
-        )) {
-          if (copied.has(src)) continue
+        for (const name of mediaReferences(note.body)) {
+          const src = 'nv-media://vault/' + name
+          if (copied.has(src) || !note.body.includes(src)) continue
           const dest = await mediaPath(vaultPath, src)
           const source = await mediaPath(copyFrom, src)
           await ensureDir(dirname(dest), createdFolders)
@@ -1165,9 +1222,58 @@ async function saveVaultToPath(
     }
     throw error
   }
+  // Only a committed removal of an ID is permanent. Moving to Trash keeps the ID.
+  releaseSavedImports(vaultPath, notes)
+  const retained = new Set(notes.map((note) => note.id))
+  const deleted = cached.noteIds.filter((id) => !retained.has(id))
+  if (deleted.length) {
+    try {
+      const { unused } = await inspectMedia(vaultPath, notes)
+      await removeUnused(vaultPath, unused)
+      const liveBodies = new Set(notes.map((note) => pathKey(bodyFileName(note.id))))
+      for (const id of deleted) {
+        searchIndex.delete(id)
+        if (!liveBodies.has(pathKey(bodyFileName(id))))
+          await rm(await noteBodyFilePath(vaultPath, id), { force: true })
+      }
+    } catch (error) {
+      // The vault is already committed. A housekeeping failure must never roll it back.
+      console.warn('Vault cleanup incomplete', error)
+    }
+  }
 }
 
 export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): void {
+  let preview: { root: string; unused: Map<string, number> } | undefined
+  ipcMain.handle(
+    'vault:storage',
+    async (event, request: { vaultPath: string; clean?: boolean }) => {
+      const snapshot = await enqueueVaultWrite(async () => {
+        const { vaultPath: root } = await getVaultConfig()
+        if (event.sender !== getMainWindow()?.webContents || request?.vaultPath !== root)
+          throw new Error('Reopen Storage Management for the active vault.')
+        const stored = await readStoredVault(root)
+        if (!stored) throw new Error('Save the vault before checking storage.')
+        const { bodies, unused } = await inspectMedia(root, stored.notes)
+        let removed = { count: 0, bytes: 0 }
+        if (request.clean === true) {
+          if (!preview || preview.root !== root) throw new Error('Refresh storage before cleaning.')
+          // A refresh may have found new orphans. Delete only previously reviewed files.
+          const reviewed = preview.unused
+          preview = undefined
+          const candidates = new Map(
+            [...unused].filter(([name, size]) => reviewed.get(name) === size)
+          )
+          removed = await removeUnused(root, candidates)
+          for (const name of candidates.keys()) unused.delete(name)
+        }
+        preview = { root, unused }
+        return { root, bodies, unused, removed }
+      })
+      // Hashing large files should not hold up autosaves.
+      return storageReport(snapshot.root, snapshot.bodies, snapshot.unused, snapshot.removed)
+    }
+  )
   ipcMain.handle('vault:get-config', async () => getVaultConfig())
 
   ipcMain.handle('vault:pick-folder', async () => {
@@ -1204,7 +1310,11 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
       filters: [{ name: 'Video and audio', extensions: mediaExtensions }]
     })
     if (result.canceled || !result.filePaths.length) return null
-    const clip = await storeMedia(vaultPath, result.filePaths[0])
+    const clip = await enqueueVaultWrite(async () => {
+      const imported = await storeMedia(vaultPath, result.filePaths[0])
+      protectImport(vaultPath, imported.src)
+      return imported
+    })
     if ((await getVaultConfig()).vaultPath !== vaultPath)
       throw Error('Vault changed during import. Please retry.')
     return clip
@@ -1390,6 +1500,7 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
             nextStat?.size ?? 0
           )
           indexNoteForSearch(latest.note, latest.note.body)
+          releaseSavedImports(config.vaultPath, [latest.note])
           logPerf('vault:save-note', started)
           return { ok: true, vaultPath: config.vaultPath }
         } catch (error) {
@@ -1437,7 +1548,11 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
       const ext = m[1].toLowerCase() === 'svg+xml' ? 'svg' : m[1].toLowerCase()
       const bytes = Buffer.from(m[2], 'base64')
       const config = await getVaultConfig()
-      const src = await storeMediaBuffer(config.vaultPath, bytes, ext)
+      const src = await enqueueVaultWrite(async () => {
+        const imported = await storeMediaBuffer(config.vaultPath, bytes, ext)
+        protectImport(config.vaultPath, imported)
+        return imported
+      })
       return { ok: true, src }
     } catch (error) {
       return {

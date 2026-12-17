@@ -287,7 +287,10 @@ export default function Dashboard(): JSX.Element {
 
   const folderDialogOpen = folderDialog !== null
   const activeCustomFolders = customFolders.filter((folder) => !folder.trashed)
-  const trashedFolders = customFolders.filter((folder) => folder.trashed)
+  const trashedFolders = useMemo(
+    () => customFolders.filter((folder) => folder.trashed),
+    [customFolders]
+  )
   const folderOptions = [...folders, ...activeCustomFolders]
   const isFolderView = folderOptions.some(({ id }) => id === view)
   const isTagView = !isFolderView && !library.some(({ id }) => id === view)
@@ -298,7 +301,8 @@ export default function Dashboard(): JSX.Element {
   const sectionName =
     [...library, ...folderOptions].find(({ id }) => id === view)?.title ?? `#${view}`
   const term = query.trim().toLowerCase()
-  const visibleNotes = notes
+  // Trash handles its own search and ordering.
+  const visibleNotes = (view === 'trash' ? [] : notes)
     .filter((note) => inView(note, view))
     .filter((note) => {
       if (typeFilter === 'all') return true
@@ -1657,7 +1661,6 @@ export default function Dashboard(): JSX.Element {
           </p>
         ) : view === 'trash' ? (
           <TrashView
-            trashedNotes={notes.filter((note) => note.trashed)}
             trashedFolders={trashedFolders}
             allNotes={notes}
             allFolders={customFolders}
@@ -2120,9 +2123,9 @@ export default function Dashboard(): JSX.Element {
         tags={customTags}
         initialVaultName={vaultName}
         initialVaultPath={vaultPath}
-        beforeUpdateRestart={async () => {
+        flushVault={async () => {
           if (!activeVaultPath.current || vaultLoadError) {
-            throw new Error('Open the vault successfully before restarting.')
+            throw new Error('Open the vault successfully before continuing.')
           }
           drawingSaveRef.current?.()
           while (diskSaveTimer.current !== null || diskSaveInFlight.current || diskSaveFailed.current) {

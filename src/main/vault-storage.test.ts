@@ -373,4 +373,124 @@ test('vault and external file operations preserve existing data', async (t) => {
       assert.deepEqual(await copy.file(/\.mp4$/)[0].async('nodebuffer'), bytes)
     }
   )
+  await t.test(
+    'storage cleanup preserves shared, trashed, versioned and pending media',
+    async () => {
+      const media = (await import(
+        new URL('./pptx-media.ts', import.meta.url).href
+      )) as typeof import('./pptx-media')
+      const vaultPath = join(root, 'custom-storage')
+      const current = await vault.getVaultConfig()
+      const moved = await invoke('vault:change-location', {
+        currentPath: current.vaultPath,
+        nextPath: vaultPath,
+        vaultName: 'Storage',
+        notes,
+        folders: []
+      })
+      assert.equal(moved.ok, true, String(moved.error))
+      const store = (text: string, ext: string) =>
+        media.storeMediaBuffer(vaultPath, Buffer.from(text), ext)
+      const shared = await store('video', 'mp4')
+      const trash = await store('music', 'mp3')
+      const version = await store('image', 'png')
+      const unique = await store('unique', 'wav')
+      const pending = await handlers.get('vault:store-media-data')!(
+        { sender: window.webContents },
+        'data:image/png;base64,cGVuZGluZw=='
+      )
+      const record = (id: string, body: string, trashed = false) => ({
+        ...notes[0],
+        id,
+        fileName: id + '.mdx',
+        body,
+        trashed
+      })
+      const remaining = [
+        record('active', shared),
+        record('trash', trash, true),
+        record(
+          'history',
+          JSON.stringify({ versions: [{ body: JSON.stringify({ src: version }) }] })
+        )
+      ]
+      const commit = async (records: typeof remaining) => {
+        const result = await invoke('vault:save', { vaultPath, notes: records, folders: [] })
+        assert.equal(result.ok, true, String(result.error))
+      }
+      const scan = async (clean = false) =>
+        (await invoke('vault:storage', {
+          vaultPath,
+          clean
+        })) as unknown as import('../preload/index.d').StorageReport
+      const deleted = record('gone', [shared, trash, version, unique].join(' '))
+      await commit([...remaining, deleted])
+      await commit([...remaining, { ...deleted, trashed: true }])
+      assert.equal((await scan()).unused.count, 0)
+      const untracked = join(vaultPath, '.notevault', 'media', 'personal.mp4')
+      await writeFile(untracked, 'video')
+      const conflict = join(vaultPath, 'blocked.mdx')
+      await writeFile(conflict, 'existing')
+      assert.equal(
+        (
+          await invoke('vault:save', {
+            vaultPath,
+            notes: [...remaining, record('blocked', '')],
+            folders: []
+          })
+        ).ok,
+        false
+      )
+      assert.equal(await readFile(await media.mediaPath(vaultPath, unique), 'utf8'), 'unique')
+      await commit(remaining)
+      await assert.rejects(readFile(await media.mediaPath(vaultPath, unique)), { code: 'ENOENT' })
+      for (const src of [shared, trash, version, String(pending.src)]) {
+        assert.ok((await readFile(await media.mediaPath(vaultPath, src))).length)
+      }
+      const orphan = await store('orphan', 'webm')
+      const duplicate = await store('image', 'jpg')
+      const before = await scan()
+      assert.deepEqual(before.unused, { count: 2, bytes: 11 })
+      assert.deepEqual(before.duplicates, { count: 2, bytes: 10 })
+      assert.equal(before.sizes.video, 16)
+      assert.equal(before.sizes.audio, 5)
+      assert.equal(before.sizes.images, 17)
+      assert.ok(before.sizes.documents > 0 && before.sizes.other > 0)
+      assert.equal(
+        before.total,
+        Object.values(before.sizes).reduce((a, b) => a + b)
+      )
+      await assert.rejects(
+        invoke('vault:storage', { vaultPath: original, clean: true }),
+        /active vault/
+      )
+      const update = {
+        ...remaining[0],
+        updatedAt: 2,
+        body: shared + ' ' + duplicate + ' data:image/png;base64,aW1hZ2U='
+      }
+      assert.equal(
+        (await invoke('vault:save-note', { vaultPath, note: update, folders: [] })).ok,
+        true
+      )
+      const bodyFile = join(vaultPath, '.notevault', 'bodies', 'active.txt')
+      await rm(bodyFile)
+      await assert.rejects(scan(true), { code: 'ENOENT' })
+      await writeFile(bodyFile, update.body)
+      const newOrphan = await store('unreviewed', 'ogg')
+      const cleaned = await scan(true)
+      assert.deepEqual(cleaned.removed, { count: 1, bytes: 6 })
+      assert.equal(cleaned.embedded.images, 5)
+      assert.equal(cleaned.duplicates.count, 3)
+      assert.deepEqual(cleaned.unused, { count: 1, bytes: 10 })
+      assert.equal(await readFile(await media.mediaPath(vaultPath, newOrphan), 'utf8'), 'unreviewed')
+      await assert.rejects(readFile(await media.mediaPath(vaultPath, orphan)), { code: 'ENOENT' })
+      assert.equal(await readFile(await media.mediaPath(vaultPath, duplicate), 'utf8'), 'image')
+      assert.equal(await readFile(untracked, 'utf8'), 'video')
+      await commit([])
+      await assert.rejects(readFile(bodyFile), { code: 'ENOENT' })
+      assert.equal(await readFile(untracked, 'utf8'), 'video')
+      assert.equal((await scan()).unused.count, 0)
+    }
+  )
 })

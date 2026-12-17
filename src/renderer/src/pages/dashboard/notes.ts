@@ -23,6 +23,27 @@ export function readFolderColor(value: unknown): FolderColor {
 
 export const TRASH_RETENTION_DAYS = 10
 export const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 86_400_000
+
+export function trashSnippet(body: string): string {
+  // Bound work before normalizing whitespace. A single line can contain a whole image.
+  return body
+    .slice(0, 240)
+    .replace(/!\[([^\]]*)\]\(<?data:image\/[^)]*\)?/gi, '[$1]')
+    .replace(/data:[\w.+/-]+;base64,[a-z0-9+/=]*/gi, '[embedded media]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160)
+}
+
+export function matchesTrashSearch(note: Note, term: string): boolean {
+  return (
+    !term ||
+    (note.fileName ?? (note.title.trim() || 'Untitled note')).toLowerCase().includes(term) ||
+    note.tags.join(' ').toLowerCase().includes(term) ||
+    note.body.toLowerCase().includes(term)
+  )
+}
+
 export const currentTimestamp = (): number => Date.now()
 
 type FolderId = (typeof folders)[number]['id'] | `folder:${string}`

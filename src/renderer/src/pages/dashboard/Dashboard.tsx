@@ -48,6 +48,7 @@ import {
   type CodeDataKind
 } from '@/components/code-data-editor/code-data-defaults'
 import { SettingsDialog, type SettingsTab } from '@/components/settings-dialog'
+import { FolderView } from '@/components/folder-view'
 import { TrashView } from '@/components/trash-view'
 
 const CodeDataDocument = lazy(() =>
@@ -321,8 +322,17 @@ export default function Dashboard(): JSX.Element {
         ? noteName(a).localeCompare(noteName(b))
         : b.updatedAt - a.updatedAt
     )
-  const selected = activeTabNote ?? visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]
+  const selected =
+    activeTabNote ??
+    (isFolderView ? undefined : (visibleNotes.find(({ id }) => id === selectedId) ?? visibleNotes[0]))
   const showingHome = view === 'all' && !editorOpen
+  const activeFolderOption = isFolderView
+    ? folderOptions.find(({ id }) => id === view)
+    : undefined
+  const activeCustomFolder = activeFolderOption
+    ? activeCustomFolders.find(({ id }) => id === activeFolderOption.id)
+    : undefined
+  const showingFolder = !!activeFolderOption && !editorOpen
   const externalStatus = editorVisible && selected?.externalPath
     ? externalSaveStatus[selected.externalPath]
     : undefined
@@ -1657,6 +1667,48 @@ export default function Dashboard(): JSX.Element {
             onRestoreFolder={restoreFolder}
             onDeleteFolderForever={permanentlyDeleteFolder}
             onEmptyTrash={emptyTrash}
+          />
+        ) : showingFolder && activeFolderOption ? (
+          <FolderView
+            folder={activeFolderOption}
+            customFolder={activeCustomFolder}
+            allCustomFolders={activeCustomFolders}
+            allNotes={notes}
+            files={notes.filter((note) => !note.trashed && note.folder === activeFolderOption.id)}
+            sort={sort}
+            onSortChange={setSort}
+            onNavigate={navigate}
+            onCreateNote={createNote}
+            onCreateFile={() => openFolderDialog({ mode: 'file', folder: activeCustomFolder })}
+            onCreateSubfolder={
+              activeCustomFolder
+                ? () => openFolderDialog({ mode: 'create', parent: activeCustomFolder })
+                : undefined
+            }
+            onRenameFolder={
+              activeCustomFolder
+                ? () => openFolderDialog({ mode: 'rename', folder: activeCustomFolder })
+                : undefined
+            }
+            onDeleteFolder={
+              activeCustomFolder
+                ? () => openFolderDialog({ mode: 'delete', folder: activeCustomFolder })
+                : undefined
+            }
+            onOpenFile={(note) => openNoteInTab(note, true)}
+            onRenameFile={(note) => openFolderDialog({ mode: 'rename-file', note })}
+            onToggleFavorite={(note) =>
+              saveNotes(notes.map((n) => (n.id === note.id ? { ...n, favorite: !n.favorite } : n)))
+            }
+            onDeleteFile={(note) => {
+              saveNotes(
+                notes.map((n) =>
+                  n.id === note.id ? { ...n, trashed: true, trashedAt: Date.now() } : n
+                )
+              )
+              if (selected?.id === note.id) setSelectedId(undefined)
+              if (openTabIds.includes(note.id)) closeTab(note.id)
+            }}
           />
         ) : showingHome ? (
           <HomeDashboard

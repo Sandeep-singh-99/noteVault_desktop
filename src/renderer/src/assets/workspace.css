@@ -1490,6 +1490,26 @@ input:focus-visible + .vault-folder-swatch {
 .vault-mdx-image {
   margin-block: 14px;
 }
+.vault-mdx-image-frame,
+.vault-mdx-image a {
+  display: block;
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+.vault-mdx-image-grip {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--paper);
+  border-radius: 4px;
+  background: var(--accent-ink);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+  cursor: nwse-resize;
+  touch-action: none;
+}
 .vault-mdx-image img {
   display: block;
   max-width: 100%;
@@ -1512,6 +1532,7 @@ input:focus-visible + .vault-folder-swatch {
 }
 .vault-mdx-image-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
 }
 .vault-mdx-callout-heading option,
@@ -2440,6 +2461,10 @@ input:focus-visible + .vault-folder-swatch {
 }
 .vault-mdx-centered {
   text-align: center;
+}
+.vault-mdx-centered .vault-mdx-image > :is(img, a),
+.vault-mdx-image[data-centered] > .vault-mdx-image-frame {
+  margin-inline: auto;
 }
 .vault-mdx-centered p img {
   display: inline-block;

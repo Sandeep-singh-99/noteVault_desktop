@@ -191,8 +191,6 @@ function sanitizeHtml(html: string): string {
   return doc.body.innerHTML
 }
 
-const centeredStart = /^[ \t]*\\?<div[ \t]+align[ \t]*=[ \t]*(?:"center"|'center')[ \t]*>[ \t]*$/i
-const centeredEnd = /^[ \t]*\\?<\/div>[ \t]*$/i
 const pastedBadge =
   /\[([^\]\n]+)\]\((https?:\/\/[^\s()<>]+)\)[ \t]*\(\[image\]\((https:\/\/img\.shields\.io\/[^\s()<>]+)\)\)/g
 
@@ -203,19 +201,12 @@ function renderMarkdown(source: string, galleries: Map<string, string>, centered
     const block = blocks[index]
     let end = block.end
     let html = ''
-    if (!centered && block.kind === 'text' && centeredStart.test(source.slice(block.start, end))) {
-      const close = blocks.findIndex(
-        (candidate, next) =>
-          next > index &&
-          candidate.kind === 'text' &&
-          centeredEnd.test(source.slice(candidate.start, candidate.end))
-      )
-      if (close !== -1) {
-        const body = renderMarkdown(source.slice(end, blocks[close].start), galleries, true)
-        end = blocks[close].end
-        html = `<div class="vault-mdx-centered">${body}</div>`
-        index = close
-      }
+    if (!centered && block.centeredEnd !== undefined) {
+      const close = blocks[block.centeredEnd]
+      const body = renderMarkdown(source.slice(end, close.start), galleries, true)
+      end = close.end
+      html = `<div class="vault-mdx-centered">${body}</div>`
+      index = block.centeredEnd
     }
     if (centered && block.kind === 'text') {
       const text = source.slice(block.start, end)
@@ -227,7 +218,13 @@ function renderMarkdown(source: string, galleries: Map<string, string>, centered
       const url = imageUrl(block.image.url)
       const title = block.image.title ? ` title="${escape(block.image.title)}"` : ''
       if (url) {
-        html = `<figure class="vault-mdx-image"><img src="${escape(url)}" alt="${escape(block.image.alt)}"${title} loading="lazy" referrerpolicy="no-referrer"></figure>`
+        const { width, link, alt } = block.image
+        const size = width ? ` width="${width}"` : ''
+        const img = `<img src="${escape(url)}" alt="${escape(alt)}"${title}${size} loading="lazy" referrerpolicy="no-referrer">`
+        const content = link
+          ? `<a href="${escape(link)}" aria-label="${escape(alt || link)}">${img}</a>`
+          : img
+        html = `<figure class="vault-mdx-image">${content}</figure>`
       } else if (!block.image.url) {
         html = `<p>${escape(block.image.alt || 'Image URL missing')}</p>`
       }

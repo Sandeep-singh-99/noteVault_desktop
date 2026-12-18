@@ -584,6 +584,7 @@ export function MdxBlockEditor({
           return wrapBlock(
             <MdxImage
               image={block.image}
+              centered={block.centeredImage}
               readOnly={readOnly}
               inputRef={registerField}
               onChange={(image) =>

@@ -30,10 +30,15 @@ export interface MarkdownBlock {
   needsBreak?: boolean
   table?: MarkdownTable
   image?: MarkdownImage
+  centeredImage?: boolean
+  centeredEnd?: number
   callout?: MarkdownCallout
   checkOffset?: number
   checked?: boolean
 }
+
+const centeredStart = /^[ \t]*\\?<div[ \t]+align[ \t]*=[ \t]*(?:"center"|'center')[ \t]*>[ \t]*$/i
+const centeredEnd = /^[ \t]*\\?<\/div>[ \t]*$/i
 
 export function markdownBlocks(source: string): MarkdownBlock[] {
   let offset = 0
@@ -158,6 +163,22 @@ export function markdownBlocks(source: string): MarkdownBlock[] {
           : previous.ordinal + 1
         : undefined
     })
+  }
+
+  // Match wrappers only across real blocks, ignoring markup inside code fences.
+  let opening: number | undefined
+  for (const [index, block] of blocks.entries()) {
+    if (block.kind !== 'text') continue
+    const line = source.slice(block.start, block.end)
+    if (opening === undefined) {
+      if (centeredStart.test(line)) opening = index
+    } else if (centeredEnd.test(line)) {
+      blocks[opening].centeredEnd = index
+      for (let i = opening + 1; i < index; i++) {
+        if (blocks[i].image) blocks[i].centeredImage = true
+      }
+      opening = undefined
+    }
   }
 
   return blocks

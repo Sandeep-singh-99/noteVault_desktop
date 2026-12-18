@@ -8,7 +8,6 @@ import {
   HardDrive,
   Info,
   Keyboard,
-  NotebookPen,
   Palette,
   RefreshCw,
   SlidersHorizontal
@@ -302,9 +301,7 @@ export function SettingsDialog({
           {/* Left Navigation Rail */}
           <aside className="vault-settings-sidebar flex shrink-0 flex-col gap-3 p-3 md:w-46 md:gap-5 md:p-4">
             <div className="flex items-center gap-2.5 px-1 pt-1">
-              <span className="vault-brand-icon" aria-hidden="true">
-                <NotebookPen size={18} />
-              </span>
+              <span className="vault-brand-icon" aria-hidden="true" />
               <div className="leading-tight">
                 <h2 className="text-sm font-semibold">Settings</h2>
                 <p className="vault-settings-sidebar-caption mt-0.5 text-[11px]">NoteVault</p>

@@ -1,6 +1,7 @@
 {
   "name": "notevault-desktop",
-  "version": "1.1.1",
+  "desktopName": "notevault-desktop.desktop",
+  "version": "1.1.2",
   "description": "An Electron application with React and TypeScript",
   "main": "./out/main/index.js",
   "author": "example.com",

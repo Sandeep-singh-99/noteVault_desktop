@@ -10,7 +10,6 @@ import {
   FolderPlus,
   Info,
   LibraryBig,
-  NotebookPen,
   Pencil,
   Plus,
   Settings,
@@ -535,9 +534,7 @@ export const AppSidebar = memo(function AppSidebar({
       <div className="vault-sidebar flex min-h-0 flex-1 flex-col">
         <SidebarHeader className="vault-sidebar-header gap-2.5">
           <div className="vault-brand">
-            <span className="vault-brand-icon">
-              <NotebookPen size={16} />
-            </span>
+            <span className="vault-brand-icon" aria-hidden="true" />
             <span className="vault-brand-text">
               <strong>NoteVault</strong>
               <span>Office Suite</span>

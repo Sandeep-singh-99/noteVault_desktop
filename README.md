@@ -84,7 +84,7 @@ If you created your own `notevault.desktop` launcher, give it an icon path. The 
 ```bash
 icon="$HOME/.local/opt/NoteVault/icon.png"
 launcher="${XDG_DATA_HOME:-$HOME/.local/share}/applications/notevault.desktop"
-curl -fL 'https://raw.githubusercontent.com/Sandeep-singh-99/noteVault_desktop/v1.0.0/resources/icon.png' -o "$icon" &&
-  sed -i '/^Icon=/d' "$launcher" &&
-  printf '\nIcon=%s\n' "$icon" >> "$launcher"
+curl -fL 'https://raw.githubusercontent.com/Sandeep-singh-99/noteVault_desktop/main/resources/icon.png' -o "$icon" &&
+  sed -i '/^\[Desktop Entry\]$/,/^\[/ { /^Icon=/d; /^StartupWMClass=/d; }' "$launcher" &&
+  sed -i "/^\[Desktop Entry\]$/a Icon=$icon\nStartupWMClass=notevault-desktop" "$launcher"
 ```

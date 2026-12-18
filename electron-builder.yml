@@ -8,6 +8,8 @@ publish:
 directories:
   buildResources: build
 files:
+  - '!dist/**'
+  - '!portfolio.md'
   - '!**/.vscode/*'
   - '!src/*'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
@@ -92,7 +94,8 @@ mac:
 dmg:
   artifactName: ${name}-${version}.${ext}
 linux:
-  icon: resources/icon.png
+  syncDesktopName: true
+  icon: build/icon.png
   target:
     - AppImage
     - snap

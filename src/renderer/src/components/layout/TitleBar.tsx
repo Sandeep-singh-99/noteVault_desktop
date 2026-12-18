@@ -5,7 +5,6 @@ import {
   Home,
   Minus,
   Moon,
-  NotebookPen,
   Plus,
   RotateCcw,
   Search,
@@ -96,9 +95,7 @@ export function TitleBar({
       }}
     >
       <div className="wps-titlebar-brand app-no-drag">
-        <span className="wps-logo-mark" aria-hidden="true">
-          <NotebookPen size={14} />
-        </span>
+        <span className="wps-logo-mark" aria-hidden="true" />
         <span className="wps-logo-name">NoteVault</span>
       </div>
 

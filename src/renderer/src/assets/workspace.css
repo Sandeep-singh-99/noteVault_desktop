@@ -129,17 +129,14 @@
   gap: 10px;
   min-width: 0;
 }
+.vault-brand-icon,
+.wps-logo-mark {
+  flex: 0 0 auto;
+  background: url('../../../../resources/icon.png') center / contain no-repeat;
+}
 .vault-brand-icon {
-  display: grid;
   width: 30px;
   height: 30px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid #1d4ed8;
-  border-radius: 7px;
-  background: #2563eb;
-  color: #ffffff;
-  box-shadow: 0 1px 2px rgb(37 99 235 / 18%);
 }
 .vault-brand-text {
   display: grid;
@@ -4929,13 +4926,8 @@ input:focus-visible + .vault-folder-swatch {
 }
 
 .wps-logo-mark {
-  display: grid;
   width: 22px;
   height: 22px;
-  place-items: center;
-  border-radius: 5px;
-  background: var(--accent-ink);
-  color: #ffffff;
 }
 
 .wps-logo-name {

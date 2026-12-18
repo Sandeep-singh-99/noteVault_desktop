@@ -48,6 +48,8 @@ export function inlineHtml(source: string): string {
         const open = escapeHtml(source.slice(nodeStart, innerStart))
         const close = escapeHtml(source.slice(innerEnd, nodeEnd))
         html += `<${tag} data-mdx-format="${node.type}" data-mdx-open="${open}" data-mdx-close="${close}">${render(node.children ?? [], innerStart, innerEnd)}</${tag}>`
+        // Chromium needs a distinct caret stop outside the closing code mark.
+        if (tag === 'code') html += '<span data-mdx-caret>\u200b</span>'
       } else html += escapeHtml(source.slice(nodeStart, nodeEnd))
       cursor = nodeEnd
     }

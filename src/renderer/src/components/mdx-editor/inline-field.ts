@@ -11,11 +11,18 @@ function inspectInline(field: HTMLDivElement): { text: string; positions: Map<No
   function walk(node: Node): void {
     if (node.nodeType === Node.TEXT_NODE) {
       const content = node.textContent ?? ''
+      // Only omit the editor's caret stop. Keep text typed into the same span.
+      const stop = node.parentElement?.hasAttribute('data-mdx-caret')
+        ? content.indexOf('\u200b')
+        : -1
       positions.set(
         node,
-        Array.from({ length: content.length + 1 }, (_, index) => text.length + index)
+        Array.from(
+          { length: content.length + 1 },
+          (_, index) => text.length + index - (stop >= 0 && index > stop ? 1 : 0)
+        )
       )
-      text += content
+      text += stop < 0 ? content : content.slice(0, stop) + content.slice(stop + 1)
       return
     }
 
@@ -66,6 +73,7 @@ export function focusEditorField(field: EditorField, offset: number): void {
   let best = { node: field as Node, index: 0, distance: Infinity }
   for (const [node, offsets] of positions) {
     offsets.forEach((position, index) => {
+      if (node.nodeType === Node.TEXT_NODE && position === offsets[index + 1]) return
       const distance = Math.abs(position - offset)
       if (distance < best.distance) best = { node, index, distance }
     })

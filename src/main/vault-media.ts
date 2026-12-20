@@ -58,7 +58,7 @@ function category(name: string): keyof StorageReport['sizes'] {
   if (/\.(png|jpe?g|gif|webp|svg|avif|bmp|heic)$/i.test(name)) return 'images'
   if (/\.(mp4|webm|mov|avi|mkv)$/i.test(name)) return 'video'
   if (/\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(name)) return 'audio'
-  if (/\.(mdx?|docx|pptx|xlsx|excalidraw|csv|json|ya?ml|sql|env|txt|pdf)$/i.test(name))
+  if (/\.(mdx?|docx|pptx|xlsx|excalidraw|archflow|csv|json|ya?ml|sql|env|txt|pdf)$/i.test(name))
     return 'documents'
   return 'other'
 }

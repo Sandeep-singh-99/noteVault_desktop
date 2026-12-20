@@ -496,7 +496,8 @@ export function SettingsDialog({
                   </p>
                   <p>
                     Supports Markdown/MDX, Word (.docx), Spreadsheets (.xlsx/.csv), Presentations
-                    (.pptx), Whiteboards (.excalidraw), JSON, YAML, and SQLite SQL.
+                    (.pptx), Whiteboards (.excalidraw), ArchFlow schemas (.archflow), JSON, YAML,
+                    and SQLite SQL.
                   </p>
                 </div>
               </Tabs.Panel>

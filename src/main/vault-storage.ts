@@ -1011,28 +1011,31 @@ async function syncNoteFilesToDisk(
     const isXlsx = !!note.fileName?.toLowerCase().endsWith('.xlsx')
     const isDocx = !!note.fileName?.toLowerCase().endsWith('.docx')
     const isExcalidraw = !!note.fileName?.toLowerCase().endsWith('.excalidraw')
+    const isArchFlow = !!note.fileName?.toLowerCase().endsWith('.archflow')
     const plainExtMatch = /\.(json|yaml|yml|sql|csv|env)$/i.exec(
       note.fileName ?? ''
     )
     const rawBase = note.fileName
       ? note.fileName.replace(
-          /\.(?:mdx|pptx|xlsx|docx|excalidraw|json|yaml|yml|sql|csv|env)$/i,
+          /\.(?:mdx|pptx|xlsx|docx|excalidraw|archflow|json|yaml|yml|sql|csv|env)$/i,
           ''
         )
       : note.title || 'Untitled'
-    const ext = isExcalidraw
-      ? '.excalidraw'
-      : isPptx
-        ? '.pptx'
-        : isXlsx
-          ? '.xlsx'
-          : isDocx
-            ? '.docx'
-            : plainExtMatch
-              ? `.${plainExtMatch[1].toLowerCase()}`
-              : note.fileName
-                ? '.mdx'
-                : '.md'
+    const ext = isArchFlow
+      ? '.archflow'
+      : isExcalidraw
+        ? '.excalidraw'
+        : isPptx
+          ? '.pptx'
+          : isXlsx
+            ? '.xlsx'
+            : isDocx
+              ? '.docx'
+              : plainExtMatch
+                ? `.${plainExtMatch[1].toLowerCase()}`
+                : note.fileName
+                  ? '.mdx'
+                  : '.md'
     const safeBase = sanitizeSegment(rawBase, 'Untitled')
 
     let candidateRel = join(...dirSegments, `${safeBase}${ext}`)
@@ -1071,6 +1074,21 @@ async function syncNoteFilesToDisk(
       content = await buildXlsxBuffer(noteBody)
     } else if (isDocx) {
       content = await buildDocxBuffer(noteBody, safeBase)
+    } else if (isArchFlow) {
+      content =
+        noteBody.trim() ||
+        JSON.stringify(
+          {
+            type: 'archflow',
+            version: 1,
+            projectName: safeBase || 'Untitled Schema',
+            schemaType: 'sql',
+            nodes: [],
+            edges: []
+          },
+          null,
+          2
+        )
     } else if (isExcalidraw) {
       content =
         noteBody.trim() ||

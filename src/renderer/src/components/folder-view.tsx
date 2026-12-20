@@ -74,6 +74,7 @@ const FILTER_TABS: ReadonlyArray<{ id: FolderFilter; label: string }> = [
   { id: 'notes', label: 'Markdown' },
   { id: 'office', label: 'Docs & Slides' },
   { id: 'draw', label: 'Whiteboard' },
+  { id: 'archflow', label: 'ArchFlow' },
   { id: 'data', label: 'Data & Config' },
   { id: 'favorites', label: 'Starred' }
 ]

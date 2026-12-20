@@ -18,7 +18,8 @@ import {
   Presentation,
   Star,
   TableProperties,
-  Trash2
+  Trash2,
+  Workflow
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,7 +31,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { folderColors, noteExtension, type Note } from '@/pages/dashboard/notes'
 
-export type FileTypeFilter = 'all' | 'notes' | 'office' | 'draw' | 'data'
+export type FileTypeFilter = 'all' | 'notes' | 'office' | 'draw' | 'archflow' | 'data'
 export type FileSortMode = 'updated' | 'title' | 'type'
 type LayoutMode = 'grid' | 'list'
 
@@ -68,6 +69,7 @@ const FILE_FILTER_TABS: Array<{ id: FileTypeFilter; label: string }> = [
   { id: 'notes', label: 'Markdown' },
   { id: 'office', label: 'Docs & Slides' },
   { id: 'draw', label: 'Whiteboard' },
+  { id: 'archflow', label: 'ArchFlow' },
   { id: 'data', label: 'Data & Config' }
 ]
 
@@ -83,6 +85,7 @@ export function matchesFileCategory(fileName: string | undefined, category: File
     return lower.endsWith('.docx') || lower.endsWith('.pptx') || lower.endsWith('.xlsx')
   }
   if (category === 'draw') return lower.endsWith('.excalidraw')
+  if (category === 'archflow') return lower.endsWith('.archflow')
   return (
     lower.endsWith('.json') ||
     lower.endsWith('.yaml') ||
@@ -100,6 +103,7 @@ const FILE_TYPE_META: Record<string, { label: string; icon: typeof FileText; dat
   pptx: { label: 'Slides', icon: Presentation, dataExt: 'pptx' },
   xlsx: { label: 'Spreadsheet', icon: FileSpreadsheet, dataExt: 'xlsx' },
   excalidraw: { label: 'Whiteboard', icon: PenTool, dataExt: 'excalidraw' },
+  archflow: { label: 'ArchFlow Schema', icon: Workflow, dataExt: 'archflow' },
   json: { label: 'JSON', icon: FileJson, dataExt: 'json' },
   yaml: { label: 'YAML', icon: FileCode2, dataExt: 'yaml' },
   yml: { label: 'YAML', icon: FileCode2, dataExt: 'yaml' },
@@ -251,6 +255,7 @@ export function AllFilesView({
     notes: searchMatched.filter((n) => matchesFileCategory(n.fileName, 'notes')).length,
     office: searchMatched.filter((n) => matchesFileCategory(n.fileName, 'office')).length,
     draw: searchMatched.filter((n) => matchesFileCategory(n.fileName, 'draw')).length,
+    archflow: searchMatched.filter((n) => matchesFileCategory(n.fileName, 'archflow')).length,
     data: searchMatched.filter((n) => matchesFileCategory(n.fileName, 'data')).length
   }
 

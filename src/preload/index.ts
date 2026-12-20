@@ -76,6 +76,10 @@ const api = {
   sql: {
     execute: (query: string) => ipcRenderer.invoke('sql:execute', query)
   },
+  archflow: {
+    fetchArchFlowShare: (url: string) => ipcRenderer.invoke('archflow:fetch-share', url),
+    openExternalUrl: (url: string) => ipcRenderer.invoke('archflow:open-external-url', url)
+  },
   docx: {
     importFile: () => ipcRenderer.invoke('docx:import-file'),
     exportFile: (payload: { rawBody: string; defaultName?: string; sourcePath?: string }) =>

@@ -11,11 +11,15 @@ export default defineConfig({
   main: {},
   preload: {},
   renderer: {
+    optimizeDeps: {
+      include: ['@xyflow/react', 'react-compiler-runtime']
+    },
     // Keep small equation fonts on disk so the renderer's self-only font policy permits them.
     build: {
       assetsInlineLimit: (file) => (/\.(?:woff2?|ttf|otf)$/i.test(file) ? false : undefined)
     },
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': resolve('src/renderer/src'),
         '@renderer': resolve('src/renderer/src')

@@ -24,6 +24,7 @@ import {
   TableProperties,
   Tags,
   Trash2,
+  Workflow,
   X
 } from 'lucide-react'
 import { AppSidebar } from '@/components/app-sidebar'
@@ -47,6 +48,10 @@ import {
   createDefaultCodeDataBody,
   type CodeDataKind
 } from '@/components/code-data-editor/code-data-defaults'
+import {
+  createDefaultArchFlowDocument,
+  serializeArchFlowDocument
+} from '../../../../shared/archflow'
 import { SettingsDialog, type SettingsTab } from '@/components/settings-dialog'
 import { FolderView } from '@/components/folder-view'
 import { TrashView } from '@/components/trash-view'
@@ -74,6 +79,11 @@ const MdxDocument = lazy(() =>
 const ExcalidrawDocument = lazy(() =>
   import('@/components/excalidraw-editor/excalidraw-document').then((m) => ({
     default: m.ExcalidrawDocument
+  }))
+)
+const ArchFlowDocument = lazy(() =>
+  import('@/components/archflow-viewer/archflow-document').then((m) => ({
+    default: m.ArchFlowDocument
   }))
 )
 const PptxDocument = lazy(() =>
@@ -160,6 +170,7 @@ const NEW_FILE_TYPES: Array<{
   { ext: '.pptx', label: 'Slides', hint: 'Presentation', icon: Presentation },
   { ext: '.xlsx', label: 'Spreadsheet', hint: 'Sheets & formulas', icon: FileSpreadsheet },
   { ext: '.excalidraw', label: 'Whiteboard', hint: 'Freehand canvas', icon: PenTool },
+  { ext: '.archflow', label: 'ArchFlow', hint: 'Read-only DB schema', icon: Workflow },
   { ext: '.json', label: 'JSON', hint: 'Tree & table', icon: FileJson },
   { ext: '.yaml', label: 'YAML', hint: 'Config & tree', icon: FileCode2 },
   { ext: '.sql', label: 'SQL Query', hint: 'Run SQLite', icon: Database },
@@ -310,6 +321,7 @@ export default function Dashboard(): JSX.Element {
       if (typeFilter === 'notes') return !lower || lower.endsWith('.md') || lower.endsWith('.mdx')
       if (typeFilter === 'office') return lower.endsWith('.docx') || lower.endsWith('.pptx') || lower.endsWith('.xlsx')
       if (typeFilter === 'draw') return lower.endsWith('.excalidraw')
+      if (typeFilter === 'archflow') return lower.endsWith('.archflow')
       return (
         lower.endsWith('.json') ||
         lower.endsWith('.yaml') ||
@@ -345,6 +357,7 @@ export default function Dashboard(): JSX.Element {
   const isXlsx = lowerFileName.endsWith('.xlsx')
   const isDocx = lowerFileName.endsWith('.docx')
   const isExcalidraw = lowerFileName.endsWith('.excalidraw')
+  const isArchFlow = lowerFileName.endsWith('.archflow')
   const isCsv = lowerFileName.endsWith('.csv')
   const codeDataKind: CodeDataKind | null = lowerFileName.endsWith('.json')
     ? 'json'
@@ -361,6 +374,7 @@ export default function Dashboard(): JSX.Element {
     !isXlsx &&
     !isDocx &&
     !isExcalidraw &&
+    !isArchFlow &&
     !isCsv &&
     !codeDataKind
 
@@ -765,6 +779,7 @@ export default function Dashboard(): JSX.Element {
     const isSpreadsheet = lowerNew.endsWith('.xlsx')
     const isWordDoc = lowerNew.endsWith('.docx')
     const isDrawing = lowerNew.endsWith('.excalidraw')
+    const isArchFlowFile = lowerNew.endsWith('.archflow')
     const isCsvFile = lowerNew.endsWith('.csv')
     const newCodeKind: CodeDataKind | null = lowerNew.endsWith('.json')
       ? 'json'
@@ -797,7 +812,9 @@ export default function Dashboard(): JSX.Element {
                 elements: [],
                 appState: { viewBackgroundColor: '#ffffff' }
               })
-            : isCsvFile
+            : isArchFlowFile
+              ? serializeArchFlowDocument(createDefaultArchFlowDocument(fileName))
+              : isCsvFile
               ? 'Name,Role,Status\nAlice,Engineer,Active\nBob,Designer,Active\n'
               : newCodeKind
                 ? createDefaultCodeDataBody(newCodeKind, fileName)
@@ -827,7 +844,9 @@ export default function Dashboard(): JSX.Element {
           ? '.xlsx'
           : lower.endsWith('.docx')
             ? '.docx'
-            : lower.endsWith('.excalidraw')
+            : lower.endsWith('.archflow')
+              ? '.archflow'
+              : lower.endsWith('.excalidraw')
             ? '.excalidraw'
             : lower.endsWith('.json')
               ? '.json'
@@ -1800,6 +1819,7 @@ export default function Dashboard(): JSX.Element {
                       ['notes', 'Notes'],
                       ['office', 'Docs'],
                       ['draw', 'Draw'],
+                      ['archflow', 'ArchFlow'],
                       ['data', 'Data']
                     ] as const
                   ).map(([id, label]) => (
@@ -1898,7 +1918,7 @@ export default function Dashboard(): JSX.Element {
             <section
               className="vault-editor"
               data-mdx={
-                isMdx || isPptx || isXlsx || isDocx || isExcalidraw || isCsv || !!codeDataKind || undefined
+                isMdx || isPptx || isXlsx || isDocx || isExcalidraw || isArchFlow || isCsv || !!codeDataKind || undefined
               }
               aria-label="Note editor"
             >
@@ -1979,6 +1999,18 @@ export default function Dashboard(): JSX.Element {
                       ) : isXlsx ? (
                         <XlsxDocument
                           noteId={selected.id}
+                          heading={documentHeading}
+                          value={selected.body}
+                          readOnly={selected.trashed}
+                          onChange={(body) =>
+                            updateNote(selected.id, { body, updatedAt: Date.now() })
+                          }
+                        />
+                      ) : isArchFlow ? (
+                        <ArchFlowDocument
+                          appTheme={resolvedTheme}
+                          noteId={selected.id}
+                          fileName={selected.fileName ?? 'Schema.archflow'}
                           heading={documentHeading}
                           value={selected.body}
                           readOnly={selected.trashed}

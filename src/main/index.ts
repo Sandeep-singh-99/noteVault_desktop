@@ -25,6 +25,7 @@ import {
 } from './external-files'
 import { registerWindowsFileAssociations } from './windows-associations'
 import { registerUpdates } from './updates'
+import { registerArchFlowIpc } from './archflow-service'
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'nv-media', privileges: { standard: true, secure: true, stream: true } }
@@ -217,6 +218,7 @@ if (!hasSingleInstanceLock) {
       }
     )
     registerVaultIpc(getActiveWindow)
+    registerArchFlowIpc(getActiveWindow)
     registerExternalFileIpc(getActiveWindow, () => {
       const next = pendingExternalFilePath
       pendingExternalFilePath = null

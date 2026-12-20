@@ -1,4 +1,5 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
+import type { ArchFlowDocument } from '../shared/archflow'
 
 export interface VaultConfigDTO {
   vaultPath: string
@@ -155,6 +156,12 @@ export interface NoteVaultAPI {
       durationMs: number
       error?: string
     }>
+  }
+  archflow?: {
+    fetchArchFlowShare: (
+      url: string
+    ) => Promise<{ ok: true; document: ArchFlowDocument } | { ok: false; error: string }>
+    openExternalUrl: (url: string) => Promise<{ ok: true } | { ok: false; error: string }>
   }
   docx?: {
     importFile: () => Promise<{

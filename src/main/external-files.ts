@@ -23,6 +23,7 @@ export const SUPPORTED_EXTERNAL_EXTS = new Set([
   '.csv',
   '.pptx',
   '.excalidraw',
+  '.archflow',
   '.json',
   '.yaml',
   '.yml',
@@ -212,6 +213,7 @@ export function registerExternalFileIpc(
             'csv',
             'pptx',
             'excalidraw',
+            'archflow',
             'json',
             'yaml',
             'yml',
@@ -224,6 +226,7 @@ export function registerExternalFileIpc(
         { name: 'Spreadsheet', extensions: ['xlsx', 'csv'] },
         { name: 'Presentation', extensions: ['pptx'] },
         { name: 'Whiteboard', extensions: ['excalidraw'] },
+        { name: 'ArchFlow Schema', extensions: ['archflow'] },
         { name: 'Data & Config', extensions: ['json', 'yaml', 'yml', 'sql', 'env'] }
       ]
     }

@@ -19,6 +19,7 @@ import {
   Search,
   Star,
   Trash2,
+  Workflow,
   X
 } from 'lucide-react'
 import {
@@ -46,7 +47,7 @@ import {
 import { folderColors, type Note, type NoteFileExt } from '@/pages/dashboard/notes'
 
 export type HomeCategoryFilter =
-  'all' | 'notes' | 'docx' | 'xlsx' | 'pptx' | 'draw' | 'data' | 'favorites'
+  'all' | 'notes' | 'docx' | 'xlsx' | 'pptx' | 'draw' | 'archflow' | 'data' | 'favorites'
 
 interface HomeDashboardProps {
   vaultName: string
@@ -89,6 +90,7 @@ function matchesHomeCategory(note: Note, cat: HomeCategoryFilter): boolean {
   if (cat === 'xlsx') return lower.endsWith('.xlsx') || lower.endsWith('.csv')
   if (cat === 'pptx') return lower.endsWith('.pptx')
   if (cat === 'draw') return lower.endsWith('.excalidraw')
+  if (cat === 'archflow') return lower.endsWith('.archflow')
   return (
     lower.endsWith('.json') ||
     lower.endsWith('.yaml') ||
@@ -161,6 +163,15 @@ const QUICK_ACTIONS: Array<{
     kind: 'file'
   },
   {
+    id: 'archflow',
+    label: 'ArchFlow',
+    sub: '.archflow schema',
+    icon: Workflow,
+    accent: '#0f766e',
+    ext: '.archflow',
+    kind: 'file'
+  },
+  {
     id: 'env',
     label: 'Env Config',
     sub: '.env secrets',
@@ -195,6 +206,7 @@ const CATEGORY_TABS: Array<{ id: HomeCategoryFilter; label: string }> = [
   { id: 'xlsx', label: 'Spreadsheets' },
   { id: 'pptx', label: 'Presentations' },
   { id: 'draw', label: 'Whiteboards' },
+  { id: 'archflow', label: 'ArchFlow' },
   { id: 'data', label: 'Data & SQL' }
 ]
 

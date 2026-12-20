@@ -1,11 +1,11 @@
 # NoteVault Desktop
 
-A local-first desktop workspace built with **Electron**, **React**, **TypeScript**, and **Tailwind CSS** for organizing notes, MDX documents, PowerPoint presentations, and Excel workbooks on your drive.
+A local-first desktop workspace built with **Electron**, **React**, **TypeScript**, and **Tailwind CSS** for organizing notes, MDX documents, PowerPoint presentations, Excel workbooks, and read-only ArchFlow database schemas on your drive.
 
 ## Features
 
 - **Local Drive Vault & Custom Location**
-  - Saves notes, folders, `.mdx`, `.pptx`, and `.xlsx` files directly to your local drive (default: `Documents/NoteVault`, with OneDrive-safe directory handling).
+  - Saves notes, folders, `.mdx`, `.pptx`, `.xlsx`, and `.archflow` files directly to your local drive (default: `Documents/NoteVault`, with OneDrive-safe directory handling).
   - Change your vault folder anytime in **Settings → General** (with native folder picker and **Open in File Explorer**).
 - **Collapsible Folder Tree & 10-Day Trash**
   - Nested folders with custom colors, collapsible sidebar tree, and instant search (`Ctrl+K`).
@@ -20,6 +20,11 @@ A local-first desktop workspace built with **Electron**, **React**, **TypeScript
   - Multi-sheet spreadsheet grid with formula bar (`fx`), multi-cell range selection, `Ctrl+C` / `Ctrl+V` copy/paste, Undo/Redo, and live `Count / Avg / Sum` status bar.
   - Formula engine supporting `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `ABS`, `UPPER`, `LOWER`, `LEN`, `CONCAT`, and arithmetic.
   - Cell formatting (Bold, Italic, Align, Currency `$`, Percent `%`, Fill & Text colors), column sorting (`A→Z` / `Z→A`), **Freeze** header row, **Find**, `.csv` export, and real `.xlsx` file export via `exceljs`.
+- **ArchFlow Database Schema Viewer (`.archflow`)**
+  - Read-only offline viewer for ArchFlow SQL and NoSQL schemas built with `@xyflow/react` (pan, zoom, **Fit View**, **MiniMap**, fullscreen mode, and automatic light/dark theme support).
+  - Renders SQL tables and NoSQL collections (`PK`, `FK`, `UQ`, `IX` indicators and nested fields), **Enum** nodes, **Index** nodes, **Virtual / Materialized View** nodes, **Domain** containers, and color-coded orthogonal crow's-foot (`1:N`, `1:1`, `M:N`), `TYPE`, `INDEX`, and `VIEW` relationship edges.
+  - Click any table or node to highlight connected relationships and open the read-only column/relationship inspector.
+  - **Edit in ArchFlow** opens the project's `studioUrl` in your browser while keeping schema edits in ArchFlow; **Sync** / **Sync URL** fetches updates from `shareUrl` into your local `.archflow` vault file, alongside **Import** (`.archflow`) and **PNG / SVG** export.
 
 ## Recommended IDE Setup
 

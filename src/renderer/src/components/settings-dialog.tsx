@@ -2,6 +2,7 @@ import { ColorSettings, ShortcutSettings } from './desktop-preferences'
 import { useEffect, useState, type JSX } from 'react'
 import {
   Check,
+  Clock,
   ExternalLink,
   FileCode2,
   FolderCog,
@@ -9,9 +10,11 @@ import {
   HardDrive,
   Info,
   Keyboard,
+  Moon,
   Palette,
   RefreshCw,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Sun
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -25,8 +28,13 @@ import {
   applyTheme,
   getStoredDocWidth,
   getStoredTheme,
+  getStoredThemeSchedule,
+  isValidScheduleTime,
+  resolveScheduledTheme,
+  saveThemeSchedule,
   type DocumentWidth,
-  type ThemeMode
+  type ThemeMode,
+  type ThemeSchedule
 } from '@/lib/theme'
 import type { Folder, Note } from '@/pages/dashboard/notes'
 import type { AppUpdateState } from '../../../preload/index.d'
@@ -59,6 +67,7 @@ interface SettingsDialogProps {
   initialTab?: SettingsTab
   onOpenChange: (open: boolean) => void
   onThemeChange?: (theme: ThemeMode) => void
+  onThemeScheduleChange?: (schedule: ThemeSchedule) => void
   onDocWidthChange?: (width: DocumentWidth) => void
   notes?: Note[]
   folders?: Folder[]
@@ -81,6 +90,7 @@ export function SettingsDialog({
   initialTab,
   onOpenChange,
   onThemeChange,
+  onThemeScheduleChange,
   onDocWidthChange,
   notes = [],
   folders = [],
@@ -93,11 +103,26 @@ export function SettingsDialog({
 }: SettingsDialogProps): JSX.Element {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general')
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme())
+  const [themeSchedule, setThemeSchedule] = useState<ThemeSchedule>(() => getStoredThemeSchedule())
   function chooseMode(mode: ThemeMode): void {
     setThemeMode(mode)
-    applyTheme(mode)
+    applyTheme(mode, themeSchedule)
     onThemeChange?.(mode)
   }
+  function updateSchedule(patch: Partial<ThemeSchedule>): void {
+    const next: ThemeSchedule = {
+      lightStart: isValidScheduleTime(patch.lightStart)
+        ? patch.lightStart
+        : themeSchedule.lightStart,
+      darkStart: isValidScheduleTime(patch.darkStart) ? patch.darkStart : themeSchedule.darkStart
+    }
+    setThemeSchedule(next)
+    saveThemeSchedule(next)
+    if (themeMode === 'scheduled') applyTheme('scheduled', next)
+    onThemeScheduleChange?.(next)
+  }
+  const activeScheduledTheme = resolveScheduledTheme(themeSchedule)
+  const sameScheduleTime = themeSchedule.lightStart === themeSchedule.darkStart
   const [docWidth, setDocWidth] = useState<DocumentWidth>(() => getStoredDocWidth())
   const [vaultName, setVaultName] = useState(initialVaultName)
   const [vaultPath, setVaultPath] = useState(initialVaultPath)
@@ -187,6 +212,7 @@ export function SettingsDialog({
   useEffect(() => {
     if (!open) return
     setThemeMode(getStoredTheme())
+    setThemeSchedule(getStoredThemeSchedule())
     setDocWidth(getStoredDocWidth())
     setActiveTab(initialTab && tabs.some((t) => t.id === initialTab) ? initialTab : 'general')
   }, [open, initialTab])
@@ -403,11 +429,12 @@ export function SettingsDialog({
                   </p>
                 </div>
                 <Separator />
-                <div className="grid grid-cols-3 gap-2">
-                  {(['light', 'dark', 'system'] as const).map((mode) => (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Theme mode">
+                  {(['light', 'dark', 'system', 'scheduled'] as const).map((mode) => (
                     <button
                       key={mode}
                       type="button"
+                      disabled={installing}
                       onClick={() => chooseMode(mode)}
                       className="nv-theme-mode"
                       aria-pressed={themeMode === mode}
@@ -416,6 +443,57 @@ export function SettingsDialog({
                     </button>
                   ))}
                 </div>
+                {themeMode === 'scheduled' && (
+                  <section className="nv-schedule-card" aria-label="Theme schedule">
+                    <div className="nv-schedule-header">
+                      <strong>
+                        <Clock size={14} aria-hidden="true" />
+                        Scheduled switch
+                      </strong>
+                      <span className="nv-schedule-badge">
+                        {activeScheduledTheme === 'dark' ? (
+                          <Moon size={12} aria-hidden="true" />
+                        ) : (
+                          <Sun size={12} aria-hidden="true" />
+                        )}
+                        Active: {activeScheduledTheme === 'dark' ? 'Dark' : 'Light'}
+                      </span>
+                    </div>
+                    <div className="nv-schedule-grid">
+                      <label className="nv-schedule-field" htmlFor="theme-light-start">
+                        <span>
+                          <Sun size={13} aria-hidden="true" />
+                          Light starts
+                        </span>
+                        <input
+                          id="theme-light-start"
+                          type="time"
+                          disabled={installing}
+                          value={themeSchedule.lightStart}
+                          onChange={(e) => updateSchedule({ lightStart: e.target.value })}
+                        />
+                      </label>
+                      <label className="nv-schedule-field" htmlFor="theme-dark-start">
+                        <span>
+                          <Moon size={13} aria-hidden="true" />
+                          Dark starts
+                        </span>
+                        <input
+                          id="theme-dark-start"
+                          type="time"
+                          disabled={installing}
+                          value={themeSchedule.darkStart}
+                          onChange={(e) => updateSchedule({ darkStart: e.target.value })}
+                        />
+                      </label>
+                    </div>
+                    <p role="status" className="nv-schedule-note">
+                      {sameScheduleTime
+                        ? 'Choose different times for light and dark themes.'
+                        : `Light from ${themeSchedule.lightStart} to ${themeSchedule.darkStart} · Dark from ${themeSchedule.darkStart} to ${themeSchedule.lightStart} (local time).`}
+                    </p>
+                  </section>
+                )}
                 <ColorSettings onDark={() => chooseMode('dark')} />
               </Tabs.Panel>
 

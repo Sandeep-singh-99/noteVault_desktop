@@ -211,6 +211,82 @@ body:has(.vault-settings[data-open]) [data-slot='dialog-overlay'] {
   border-color: currentColor;
   font-weight: 650;
 }
+.nv-schedule-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--nv-radius, 8px);
+  background: var(--desk);
+}
+.nv-schedule-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nv-schedule-header strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.nv-schedule-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--selection-line);
+  border-radius: 999px;
+  background: var(--selection);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.nv-schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.nv-schedule-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted-ink);
+}
+.nv-schedule-field > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.nv-schedule-field input[type='time'] {
+  height: 34px;
+  min-width: 0;
+  padding-inline: 10px;
+  border: 1px solid var(--rule);
+  border-radius: min(var(--nv-radius, 7px), 12px);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.nv-schedule-field input[type='time']:focus-visible {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.nv-schedule-note {
+  font-size: 11px;
+  color: var(--muted-ink);
+}
+@media (max-width: 440px) {
+  .nv-schedule-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .nv-theme-sample[data-black] { background: #000 !important; }
 .nv-theme-sample[data-black]::before { background: #1c1c1c; }
 .nv-theme-sample[data-black] svg { color: #fff; }

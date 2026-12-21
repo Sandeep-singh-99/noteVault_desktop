@@ -45,8 +45,11 @@ import {
 import {
   applyTheme,
   getStoredTheme,
+  getStoredThemeSchedule,
+  msUntilNextScheduleChange,
   resolveTheme,
-  type ThemeMode
+  type ThemeMode,
+  type ThemeSchedule
 } from '@/lib/theme'
 import {
   createDefaultCodeDataBody,
@@ -267,18 +270,44 @@ export default function Dashboard(): JSX.Element {
   const [sessionKey, setSessionKey] = useState('')
   const [zoom, setZoom] = useState(100)
   const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme())
-  const [resolvedTheme, setResolvedTheme] = useState(() => resolveTheme(theme))
+  const [themeSchedule, setThemeSchedule] = useState<ThemeSchedule>(() => getStoredThemeSchedule())
+  const [resolvedTheme, setResolvedTheme] = useState(() =>
+    resolveTheme(theme, themeSchedule)
+  )
   useEffect(() => {
     const refresh = (): void => {
-      applyTheme(theme)
-      setResolvedTheme(resolveTheme(theme))
+      applyTheme(theme, themeSchedule)
+      setResolvedTheme(resolveTheme(theme, themeSchedule))
     }
     refresh()
-    if (theme !== 'system') return
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    media.addEventListener('change', refresh)
-    return () => media.removeEventListener('change', refresh)
-  }, [theme])
+    if (theme === 'system') {
+      const media = window.matchMedia('(prefers-color-scheme: dark)')
+      media.addEventListener('change', refresh)
+      return () => media.removeEventListener('change', refresh)
+    }
+    if (theme !== 'scheduled') return
+    let timer: number | undefined
+    const scheduleNext = (): void => {
+      if (timer !== undefined) window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        refresh()
+        scheduleNext()
+      }, msUntilNextScheduleChange(themeSchedule))
+    }
+    const onWake = (): void => {
+      if (document.visibilityState === 'hidden') return
+      refresh()
+      scheduleNext()
+    }
+    scheduleNext()
+    window.addEventListener('focus', onWake)
+    document.addEventListener('visibilitychange', onWake)
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer)
+      window.removeEventListener('focus', onWake)
+      document.removeEventListener('visibilitychange', onWake)
+    }
+  }, [theme, themeSchedule])
   const [commandOpen, setCommandOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
@@ -2304,6 +2333,7 @@ export default function Dashboard(): JSX.Element {
         initialTab={settingsTab}
         onOpenChange={setSettingsOpen}
         onThemeChange={setTheme}
+        onThemeScheduleChange={setThemeSchedule}
         notes={notes}
         folders={customFolders}
         tags={customTags}

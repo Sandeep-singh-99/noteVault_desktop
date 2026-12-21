@@ -24,15 +24,32 @@ async function testPalette() {
   }
   await win.loadFile(join(__dirname, '../../out/renderer/index.html'))
   await waitFor('!!document.querySelector(".wps-titlebar")')
-  await evaluate(`document.querySelector('[aria-label="Global search"]').click()`)
-  await waitFor('document.activeElement.matches("[cmdk-input]")')
-  await page.insertText('no-such-command-7642')
-  await waitFor('!!document.querySelector("[cmdk-empty]")')
+  assert.equal(
+    await evaluate('!!document.querySelector(".wps-titlebar [aria-label=\'Global search\']")'),
+    false
+  )
+  await waitFor('!!document.querySelector(".wps-home-search input")')
   const press = async (key, ctrlKey = false) => {
     await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
       key: ${JSON.stringify(key)}, ctrlKey: ${ctrlKey}, bubbles: true, cancelable: true
     }))`)
   }
+  assert.equal(
+    await evaluate('!!document.querySelector(".wps-titlebar [aria-label^=Settings]")'),
+    false
+  )
+  await evaluate('document.querySelector("[aria-label=Settings]").click()')
+  await waitFor('!!document.querySelector(".vault-settings")')
+  await press('Escape')
+  await waitFor('!document.querySelector(".vault-settings")')
+  await press(',', true)
+  await waitFor('!!document.querySelector(".vault-settings")')
+  await press('Escape')
+  await waitFor('!document.querySelector(".vault-settings")')
+  await press('k', true)
+  await waitFor('document.activeElement.matches("[cmdk-input]")')
+  await page.insertText('no-such-command-7642')
+  await waitFor('!!document.querySelector("[cmdk-empty]")')
   await press('Escape')
   await waitFor('!document.querySelector("[cmdk-root]")')
   await press('k', true)

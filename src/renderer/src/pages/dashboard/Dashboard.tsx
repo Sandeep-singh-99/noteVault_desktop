@@ -1777,9 +1777,7 @@ export default function Dashboard(): JSX.Element {
         onReopenClosedTab={reopenClosedTab}
         onReorderTabs={reorderTabs}
         onNewDocument={() => openFolderDialog({ mode: 'file' })}
-        onOpenSearch={() => setCommandOpen(true)}
         onToggleTheme={toggleThemeMode}
-        onOpenSettings={() => openSettings()}
       />
       <div className="wps-shell-body">
       <AppSidebar

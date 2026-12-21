@@ -14,8 +14,6 @@ import {
   Moon,
   Plus,
   RotateCcw,
-  Search,
-  Settings,
   Square,
   Sun,
   X
@@ -60,9 +58,7 @@ interface TitleBarProps {
   onReopenClosedTab: () => void
   onReorderTabs: (fromId: string, toId: string) => void
   onNewDocument: () => void
-  onOpenSearch: () => void
   onToggleTheme: () => void
-  onOpenSettings: () => void
 }
 
 export function TitleBar({
@@ -87,9 +83,7 @@ export function TitleBar({
   onReopenClosedTab,
   onReorderTabs,
   onNewDocument,
-  onOpenSearch,
-  onToggleTheme,
-  onOpenSettings
+  onToggleTheme
 }: TitleBarProps): JSX.Element {
   const [maximized, setMaximized] = useState(false)
   const { keys } = usePreferences()
@@ -440,15 +434,6 @@ export function TitleBar({
         <button
           type="button"
           className="wps-title-tool"
-          aria-label="Global search"
-          title={'Search · ' + keys.Search}
-          onClick={onOpenSearch}
-        >
-          <Search size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="wps-title-tool"
           aria-label="Toggle theme"
           title={theme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'}
           onClick={onToggleTheme}
@@ -458,15 +443,6 @@ export function TitleBar({
           ) : (
             <Moon size={14} aria-hidden="true" />
           )}
-        </button>
-        <button
-          type="button"
-          className="wps-title-tool"
-          aria-label={'Settings · ' + keys.Settings}
-          title={'Settings · ' + keys.Settings}
-          onClick={onOpenSettings}
-        >
-          <Settings size={14} aria-hidden="true" />
         </button>
 
         {window.api?.window && (

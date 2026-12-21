@@ -17,7 +17,68 @@ export const themes = {
 export type Palette = keyof typeof themes
 export const workspaceEffects = ['Solid', 'Transparent', 'Frosted', 'Gradient'] as const
 export const accentEffects = ['Solid', 'Transparent', 'Glow', 'Gradient'] as const
+export const densities = ['Compact', 'Comfortable', 'Spacious'] as const
+export const motionSpeeds = ['Off', 'Fast', 'Normal', 'Slow'] as const
+export const textFonts = {
+  Default: '',
+  System: 'system-ui, sans-serif',
+  'Segoe UI': '"Segoe UI", system-ui, sans-serif',
+  Arial: 'Arial, "Liberation Sans", sans-serif',
+  Verdana: 'Verdana, "DejaVu Sans", sans-serif',
+  Georgia: 'Georgia, "Liberation Serif", serif',
+  Cambria: 'Cambria, "DejaVu Serif", serif'
+}
+export const codeFonts = {
+  Default: '',
+  Consolas: 'Consolas, "Liberation Mono", monospace',
+  'Cascadia Mono': '"Cascadia Mono", "DejaVu Sans Mono", monospace',
+  'Courier New': '"Courier New", "Liberation Mono", monospace',
+  System: 'ui-monospace, monospace'
+}
+export interface Appearance {
+  glass: number
+  radius: number | null
+  density: (typeof densities)[number]
+  motion: (typeof motionSpeeds)[number]
+  uiFont: keyof typeof textFonts
+  editorFont: keyof typeof textFonts
+  codeFont: keyof typeof codeFonts
+  editorSize: number
+  codeSize: number
+}
+export const defaultAppearance: Appearance = {
+  glass: 0,
+  radius: null,
+  density: 'Comfortable',
+  motion: 'Normal',
+  uiFont: 'Default',
+  editorFont: 'Default',
+  codeFont: 'Default',
+  editorSize: 16,
+  codeSize: 14
+}
+
+function readAppearance(raw?: Partial<Appearance>): Appearance {
+  const number = (value: number | undefined, min: number, max: number, fallback: number): number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+      ? value
+      : fallback
+  return {
+    glass: amount(raw?.glass, 0),
+    radius: raw?.radius == null ? null : number(raw.radius, 0, 20, 8),
+    density: densities.find((d) => d === raw?.density) ?? defaultAppearance.density,
+    motion: motionSpeeds.find((m) => m === raw?.motion) ?? defaultAppearance.motion,
+    uiFont: raw?.uiFont && Object.hasOwn(textFonts, raw.uiFont) ? raw.uiFont : 'Default',
+    editorFont:
+      raw?.editorFont && Object.hasOwn(textFonts, raw.editorFont) ? raw.editorFont : 'Default',
+    codeFont: raw?.codeFont && Object.hasOwn(codeFonts, raw.codeFont) ? raw.codeFont : 'Default',
+    editorSize: number(raw?.editorSize, 12, 24, defaultAppearance.editorSize),
+    codeSize: number(raw?.codeSize, 11, 22, defaultAppearance.codeSize)
+  }
+}
+
 export type Colors = {
+  appearance: Appearance
   palette: Palette
   accent: string
   tint: string
@@ -29,6 +90,7 @@ export type Colors = {
 }
 export type SavedTheme = Colors & { name: string }
 export const defaultColors: Colors = {
+  appearance: defaultAppearance,
   palette: 'Default',
   accent: '',
   tint: '',
@@ -50,6 +112,7 @@ function amount(value: number | undefined, fallback: number): number {
 export function readColors(raw: Partial<Colors>): Colors {
   const strength = raw.strength ?? defaultColors.strength
   return {
+    appearance: readAppearance(raw.appearance),
     workspaceEffect: workspaceEffects.find((value) => value === raw.workspaceEffect) ?? 'Solid',
     accentEffect: accentEffects.find((value) => value === raw.accentEffect) ?? 'Solid',
     workspaceAmount: amount(raw.workspaceAmount, defaultColors.workspaceAmount),

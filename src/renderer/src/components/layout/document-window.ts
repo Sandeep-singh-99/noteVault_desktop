@@ -18,6 +18,15 @@ export function openDocumentWindow(id: string, onClose: () => void) {
     doc.documentElement.style.cssText = root.style.cssText
     for (const name of [
       'data-theme',
+      'data-glass',
+      'data-radius',
+      'data-density',
+      'data-motion',
+      'data-ui-font',
+      'data-note-font',
+      'data-code-font',
+      'data-note-size',
+      'data-code-size',
       'data-doc-width',
       'data-palette',
       'data-accent',

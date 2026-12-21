@@ -43,7 +43,7 @@ test('desktop colors preserve legacy choices and validate custom themes', async 
     workspaceAmount: 75,
     accentAmount: 12
   }
-  assert.deepEqual(readSavedThemes([{ ...custom, ...effects }]), [{ ...custom, ...effects }])
+  assert.deepEqual(readSavedThemes([{ ...custom, ...effects }]), [{ ...defaultColors, ...custom, ...effects }])
   assert.deepEqual(
     readColors({
       workspaceEffect: 'Glow',
@@ -52,5 +52,39 @@ test('desktop colors preserve legacy choices and validate custom themes', async 
       accentAmount: 101
     }),
     defaultColors
+  )
+})
+
+test('advanced appearance survives theme saves and rejects unsupported settings', async () => {
+  const { defaultAppearance, readColors, readSavedThemes } = await import(
+    new URL('../../lib/desktop-colors.ts', import.meta.url).href
+  )
+  const appearance = {
+    glass: 70,
+    radius: 0,
+    density: 'Compact',
+    motion: 'Off',
+    uiFont: 'Verdana',
+    editorFont: 'Georgia',
+    codeFont: 'Consolas',
+    editorSize: 18,
+    codeSize: 12
+  }
+  assert.deepEqual(readSavedThemes([{ name: 'Study', appearance }])[0].appearance, appearance)
+  assert.deepEqual(readColors({}).appearance, defaultAppearance)
+  assert.deepEqual(
+    readColors({
+      appearance: {
+        glass: 120,
+        density: 'Tiny',
+        motion: 'Unknown',
+        uiFont: 'invalid',
+        editorFont: '__proto__',
+        codeFont: 'constructor',
+        codeSize: 90,
+        editorSize: -2
+      }
+    }).appearance,
+    defaultAppearance
   )
 })

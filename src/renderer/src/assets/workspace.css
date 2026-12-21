@@ -5853,3 +5853,116 @@ input:focus-visible + .vault-folder-swatch {
     color-mix(in srgb, var(--effect-color) calc(100% - var(--accent-amount) * 100%), var(--gradient-end)));
   color: var(--effect-label);
 }
+
+/* Personalization only affects application chrome and plain-text editors. */
+:root[data-glass] :is(.vault-shell, .vault-settings) {
+  --glass-blur: blur(calc(2px + 22px * var(--nv-glass))) saturate(145%);
+  --glass-fill: color-mix(in srgb, var(--paper) calc(98% - 44% * var(--nv-glass)), transparent);
+  --glass-stroke: color-mix(in srgb, var(--ink) 13%, transparent);
+  --glass-light: color-mix(in srgb, var(--theme-accent) calc(30% * var(--nv-glass)), transparent);
+}
+:root[data-glass] :is(.wps-shell-body, body.vault-shell > .vault-main, .nv-workspace-preview) {
+  background-image:
+    radial-gradient(ellipse at 8% 0%, var(--glass-light), transparent 55%),
+    radial-gradient(ellipse at 100% 100%, var(--glass-light), transparent 52%);
+}
+:root[data-glass] .vault-shell :is(.wps-home, .wps-quick-create, .vault-files-view, .vault-sidebar,
+  .vault-editor, [data-slot='sidebar-inner'], [data-slot='sidebar-container']) {
+  background: transparent;
+}
+:root[data-glass] :is(.vault-shell, .vault-settings) :is(
+  .wps-titlebar, .vault-topbar, .wps-statusbar, .wps-quick-tile, .vault-file-card,
+  .nv-preview-nav, [data-slot='sidebar-inner'], .wps-home-toolbar
+) {
+  background: var(--glass-fill);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-stroke);
+  box-shadow: inset 0 1px rgb(255 255 255 / 12%);
+}
+:root[data-glass] .vault-shell :is(.wps-quick-tile, .vault-file-card):hover {
+  background: var(--selection);
+  border-color: var(--selection-line);
+}
+:root[data-glass] .vault-settings {
+  background: color-mix(in srgb, var(--paper) calc(100% - 16% * var(--nv-glass)), transparent);
+  backdrop-filter: var(--glass-blur);
+}
+:root[data-radius] :is(
+  .vault-file-card, .wps-quick-tile, .vault-settings, .vault-note-row, .nv-effect-preview,
+  [data-slot='dialog-content'], [data-slot='dropdown-menu-content'], [data-slot='context-menu-content']
+) {
+  border-radius: var(--nv-radius);
+}
+:root[data-radius] .nv-effect-preview { clip-path: inset(0 round var(--nv-radius)); }
+:root[data-radius] :is(.vault-shell, .vault-settings) :is(
+  .vault-tree-row, .vault-nav-button, .vault-create, .vault-search, .wps-home-search,
+  .vault-files-new-btn, .wps-title-tool, .wps-quick-tile-icon, .nv-preview-nav span,
+  .nv-choice-row button, .nv-color-field, .nv-effect-select select, .nv-theme-mode,
+  .nv-theme-grid button, .nv-save-theme, .nv-save-row input, .vault-settings-tab
+) {
+  border-radius: min(var(--nv-radius), 16px);
+}
+:root[data-radius] :is(.wps-doc-tab, .wps-home-tab) {
+  border-radius: min(12px, var(--nv-radius)) min(12px, var(--nv-radius)) 0 0;
+}
+
+:root[data-density='Compact'] { --nv-spacing: -3px; }
+:root[data-density='Spacious'] { --nv-spacing: 4px; }
+:root:is([data-density='Compact'], [data-density='Spacious']) {
+  .vault-tree-row { height: calc(28px + 2 * var(--nv-spacing)); }
+  .vault-nav-button { height: calc(32px + 2 * var(--nv-spacing)); }
+  .vault-navigation [data-slot='sidebar-menu-badge'] { top: calc(7px + var(--nv-spacing)); }
+  .vault-files-table :is(th, td), .vault-note-row { padding-block: calc(10px + var(--nv-spacing)); }
+  .wps-quick-tile { padding-block: calc(9px + var(--nv-spacing)); }
+  .vault-file-card { padding: calc(15px + var(--nv-spacing)); gap: calc(14px + var(--nv-spacing)); }
+  .wps-quick-create { gap: calc(8px + var(--nv-spacing)); }
+  .nv-preview-nav span { padding-block: calc(6px + var(--nv-spacing)); }
+}
+:root[data-ui-font] :is(.vault-shell, .vault-settings, [data-slot='dialog-content'],
+  [data-slot='dropdown-menu-content'], [data-slot='context-menu-content']) {
+  font-family: var(--nv-ui-font);
+}
+:root[data-note-font] :is(.vault-document-body, .vault-mdx-block-editor, .vault-mdx-preview, .nv-type-sample span) {
+  font-family: var(--nv-editor-font);
+}
+:root[data-note-size] :is(.vault-document-body, .vault-mdx-block-editor, .vault-mdx-preview) {
+  font-size: var(--nv-editor-size);
+}
+:root[data-code-font] :is(.vault-mdx-code-frame, .vault-mdx-preview pre, .vault-mdx-preview code,
+  .vault-mdx-source .cm-scroller, .vault-code-data-document .cm-scroller, .nv-type-sample code) {
+  font-family: var(--nv-code-font);
+}
+:root[data-code-size] :is(.vault-mdx-code-frame, .vault-mdx-preview pre, .vault-mdx-preview pre code,
+  .vault-mdx-source .cm-scroller, .vault-code-data-document .cm-scroller) {
+  font-size: var(--nv-code-size);
+}
+:root[data-motion='Fast'] { --nv-speed: 75ms; }
+:root[data-motion='Slow'] { --nv-speed: 320ms; }
+:root:is([data-motion='Fast'], [data-motion='Slow']) :is(
+  .wps-title-tool, .wps-doc-tab, .wps-home-tab, .wps-quick-tile, .vault-create,
+  .vault-tree-row, .vault-nav-button, .vault-file-card, .vault-note-row, .vault-files-row,
+  .vault-settings-tab, .nv-choice-row button, [data-slot='sidebar-container'],
+  [data-slot='sidebar-gap'], [data-slot='dialog-content'], [data-slot='dialog-overlay'],
+  [data-slot='dropdown-menu-content'], [data-slot='context-menu-content']
+) {
+  transition-duration: var(--nv-speed);
+  animation-duration: var(--nv-speed);
+}
+:root[data-motion='Off'] :is(
+  .wps-titlebar *, .vault-sidebar *, .wps-home *, .vault-file-card, .vault-note-row,
+  .vault-files-row, .vault-settings *, [data-slot='sidebar-container'], [data-slot='sidebar-gap'],
+  [data-slot='dialog-content'], [data-slot='dialog-overlay'], [data-slot='dropdown-menu-content'],
+  [data-slot='context-menu-content']
+) {
+  transition-duration: 0s;
+  animation-duration: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-motion] :is(.wps-titlebar, .vault-sidebar, .wps-home, .vault-settings, .vault-main) *,
+  :root[data-motion] :is([data-slot='sidebar-container'], [data-slot='sidebar-gap'],
+    [data-slot='dialog-content'], [data-slot='dialog-overlay'], [data-slot='dropdown-menu-content'],
+    [data-slot='context-menu-content']) {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

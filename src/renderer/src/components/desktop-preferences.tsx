@@ -1,5 +1,9 @@
+import { AdvancedAppearance } from './advanced-appearance'
 import {
   defaultColors,
+  defaultAppearance,
+  textFonts,
+  codeFonts,
   workspaceEffects,
   accentEffects,
   themes,
@@ -61,7 +65,25 @@ try {
 let lastMaterial: 'none' | 'mica' | 'acrylic' | undefined
 function applyColors(): void {
   const root = document.documentElement
-  const { tint, strength, palette, accent } = preferences
+  const { tint, strength, palette, accent, appearance } = preferences
+  const { glass, radius, density, motion, uiFont, editorFont, codeFont, editorSize, codeSize } =
+    appearance
+  root.dataset.density = density
+  root.dataset.motion = motion
+  root.toggleAttribute('data-glass', glass > 0)
+  root.toggleAttribute('data-radius', radius !== null)
+  root.toggleAttribute('data-ui-font', uiFont !== 'Default')
+  root.toggleAttribute('data-note-font', editorFont !== 'Default')
+  root.toggleAttribute('data-code-font', codeFont !== 'Default')
+  root.toggleAttribute('data-note-size', editorSize !== defaultAppearance.editorSize)
+  root.toggleAttribute('data-code-size', codeSize !== defaultAppearance.codeSize)
+  root.style.setProperty('--nv-glass', String(glass / 100))
+  root.style.setProperty('--nv-radius', radius === null ? '' : radius + 'px')
+  root.style.setProperty('--nv-ui-font', textFonts[uiFont])
+  root.style.setProperty('--nv-editor-font', textFonts[editorFont])
+  root.style.setProperty('--nv-code-font', codeFonts[codeFont])
+  root.style.setProperty('--nv-editor-size', editorSize + 'px')
+  root.style.setProperty('--nv-code-size', codeSize + 'px')
   const { workspaceEffect, accentEffect, workspaceAmount, accentAmount } = preferences
   root.dataset.workspaceEffect = workspaceEffect
   root.dataset.accentEffect = accentEffect
@@ -322,12 +344,14 @@ export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
     tint,
     strength,
     savedThemes,
+    appearance,
     workspaceEffect,
     accentEffect,
     workspaceAmount,
     accentAmount
   } = usePreferences()
-  const effects = { workspaceEffect, accentEffect, workspaceAmount, accentAmount }
+  const effects = { workspaceEffect, accentEffect, workspaceAmount, accentAmount, appearance }
+  const [advanced, setAdvanced] = useState(false)
   const [name, setName] = useState('')
   const [base, primary] = themes[palette]
   const custom = !!accent || !!tint || strength !== defaultColors.strength
@@ -346,103 +370,138 @@ export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
   }
   return (
     <div className="nv-theme-panel">
-      <div className="flex items-center justify-between">
-        <strong>Workspace theme</strong>
-        <button type="button" className="nv-text-action" onClick={() => save(defaultColors)}>
-          Reset appearance
+      <div className="nv-choice-row" role="group" aria-label="Appearance controls">
+        <button type="button" aria-pressed={!advanced} onClick={() => setAdvanced(false)}>
+          Themes & colors
+        </button>
+        <button type="button" aria-pressed={advanced} onClick={() => setAdvanced(true)}>
+          Advanced
         </button>
       </div>
-      <div className="nv-theme-grid">
-        {(Object.keys(themes) as Palette[]).map((key) => {
-          const [surface, color] = themes[key]
-          return (
+      {advanced ? (
+        <>
+          <div className="flex items-center justify-between">
+            <strong>Live preview</strong>
             <button
-              key={key}
               type="button"
-              aria-pressed={palette === key && !custom}
-              onClick={() => choose({ ...defaultColors, ...effects, palette: key })}
+              className="nv-text-action"
+              onClick={() => save({ appearance: defaultAppearance })}
             >
-              <span
-                className="nv-theme-sample"
-                data-black={key === 'Pure Black' || undefined}
-                style={{
-                  background: 'color-mix(in srgb,' + surface + ' 16%,light-dark(white,#17181c))',
-                  color
-                }}
-              >
-                <i />
-                <i />
-                <i />
-                {palette === key && !custom && <Check size={13} aria-hidden="true" />}
-              </span>
-              {key}
+              Reset advanced
             </button>
-          )
-        })}
-      </div>
-      <div className="nv-effects-heading">
-        <strong>Colors & effects</strong>
-        <span>Live preview</span>
-      </div>
-      <WorkspacePreview />
-      <div className="nv-color-fields">
-        <section className="nv-effect-card" aria-label="Workspace tint">
-          <ColorField
-            label="Workspace tint"
-            reset={() =>
-              save({
-                tint: '',
-                strength: defaultColors.strength,
-                workspaceEffect: 'Solid',
-                workspaceAmount: defaultColors.workspaceAmount
-              })
-            }
-            value={tint || base}
-            onChange={(color) => choose({ palette, tint: color, accent, strength, ...effects })}
+          </div>
+          <WorkspacePreview />
+          <AdvancedAppearance
+            value={appearance}
+            change={(patch) => save({ appearance: { ...appearance, ...patch } })}
           />
-          <EffectControl
-            label="Workspace"
-            options={workspaceEffects}
-            effect={workspaceEffect}
-            amount={workspaceAmount}
-            change={(workspaceEffect) => save({ workspaceEffect })}
-            adjust={(workspaceAmount) => save({ workspaceAmount })}
-          />
-          {(tint || base) !== '#000000' && (
-            <label className="nv-effect-slider">
-              Tint strength
-              <span>{strength}%</span>
-              <input
-                type="range"
-                min={0}
-                max={28}
-                style={{ backgroundSize: (strength / 28) * 100 + '% 100%' }}
-                aria-valuetext={strength + '%'}
-                value={strength}
-                onChange={(e) => save({ strength: e.target.valueAsNumber, tint: tint || base })}
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-between">
+            <strong>Workspace theme</strong>
+            <button type="button" className="nv-text-action" onClick={() => save(defaultColors)}>
+              Reset appearance
+            </button>
+          </div>
+          <div className="nv-theme-grid">
+            {(Object.keys(themes) as Palette[]).map((key) => {
+              const [surface, color] = themes[key]
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={palette === key && !custom}
+                  onClick={() => choose({ ...defaultColors, ...effects, palette: key })}
+                >
+                  <span
+                    className="nv-theme-sample"
+                    data-black={key === 'Pure Black' || undefined}
+                    style={{
+                      background:
+                        'color-mix(in srgb,' + surface + ' 16%,light-dark(white,#17181c))',
+                      color
+                    }}
+                  >
+                    <i />
+                    <i />
+                    <i />
+                    {palette === key && !custom && <Check size={13} aria-hidden="true" />}
+                  </span>
+                  {key}
+                </button>
+              )
+            })}
+          </div>
+          <div className="nv-effects-heading">
+            <strong>Colors & effects</strong>
+            <span>Live preview</span>
+          </div>
+          <WorkspacePreview />
+          <div className="nv-color-fields">
+            <section className="nv-effect-card" aria-label="Workspace tint">
+              <ColorField
+                label="Workspace tint"
+                reset={() =>
+                  save({
+                    tint: '',
+                    strength: defaultColors.strength,
+                    workspaceEffect: 'Solid',
+                    workspaceAmount: defaultColors.workspaceAmount
+                  })
+                }
+                value={tint || base}
+                onChange={(color) => choose({ palette, tint: color, accent, strength, ...effects })}
               />
-            </label>
-          )}
-        </section>
-        <section className="nv-effect-card" aria-label="Accent">
-          <ColorField
-            label="Accent"
-            reset={() =>
-              save({ accent: '', accentEffect: 'Solid', accentAmount: defaultColors.accentAmount })
-            }
-            value={accent || primary}
-            onChange={(color) => save({ accent: color })}
-          />
-          <EffectControl
-            label="Accent"
-            options={accentEffects}
-            effect={accentEffect}
-            amount={accentAmount}
-            change={(accentEffect) => save({ accentEffect })}
-            adjust={(accentAmount) => save({ accentAmount })}
-          />
-        </section>
-      </div>
+              <EffectControl
+                label="Workspace"
+                options={workspaceEffects}
+                effect={workspaceEffect}
+                amount={workspaceAmount}
+                change={(workspaceEffect) => save({ workspaceEffect })}
+                adjust={(workspaceAmount) => save({ workspaceAmount })}
+              />
+              {(tint || base) !== '#000000' && (
+                <label className="nv-effect-slider">
+                  Tint strength
+                  <span>{strength}%</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={28}
+                    style={{ backgroundSize: (strength / 28) * 100 + '% 100%' }}
+                    aria-valuetext={strength + '%'}
+                    value={strength}
+                    onChange={(e) => save({ strength: e.target.valueAsNumber, tint: tint || base })}
+                  />
+                </label>
+              )}
+            </section>
+            <section className="nv-effect-card" aria-label="Accent">
+              <ColorField
+                label="Accent"
+                reset={() =>
+                  save({
+                    accent: '',
+                    accentEffect: 'Solid',
+                    accentAmount: defaultColors.accentAmount
+                  })
+                }
+                value={accent || primary}
+                onChange={(color) => save({ accent: color })}
+              />
+              <EffectControl
+                label="Accent"
+                options={accentEffects}
+                effect={accentEffect}
+                amount={accentAmount}
+                change={(accentEffect) => save({ accentEffect })}
+                adjust={(accentAmount) => save({ accentAmount })}
+              />
+            </section>
+          </div>
+        </>
+      )}
       <div className="nv-save-row">
         <input
           placeholder="Name your theme"
@@ -481,7 +540,10 @@ export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
               item.workspaceEffect === workspaceEffect &&
               item.accentEffect === accentEffect &&
               item.workspaceAmount === workspaceAmount &&
-              item.accentAmount === accentAmount && <Check size={14} />}
+              item.accentAmount === accentAmount &&
+              Object.entries(appearance).every(
+                ([key, value]) => item.appearance[key as keyof typeof appearance] === value
+              ) && <Check size={14} />}
           </button>
           <button
             type="button"

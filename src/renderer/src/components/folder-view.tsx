@@ -50,6 +50,7 @@ import {
 type FolderFilter = FileTypeFilter | 'favorites'
 
 interface FolderViewProps {
+  icons: Record<string, string>
   folder: { id: string; title: string; color?: FolderColor }
   customFolder?: NoteFolder
   allCustomFolders: readonly NoteFolder[]
@@ -93,6 +94,7 @@ function formatBytes(text: string): string {
 }
 
 export function FolderView({
+  icons,
   folder,
   customFolder,
   allCustomFolders,
@@ -282,7 +284,7 @@ export function FolderView({
                 borderColor: `color-mix(in srgb, ${fill} 55%, var(--rule))`
               }}
             >
-              <Folder size={20} color="#3f3f46" fill={fill} aria-hidden="true" />
+              {icons[folder.id] || <Folder size={20} color="#3f3f46" fill={fill} aria-hidden="true" />}
             </div>
             <div className="min-w-0">
               <h1 className="truncate" title={folder.title}>
@@ -410,7 +412,7 @@ export function FolderView({
                         borderColor: `color-mix(in srgb, ${sfColor} 50%, var(--rule))`
                       }}
                     >
-                      <Folder size={16} color="#3f3f46" fill={sfColor} aria-hidden="true" />
+                      {icons[sf.id] || <Folder size={16} color="#3f3f46" fill={sfColor} aria-hidden="true" />}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-semibold tracking-[-0.01em] text-[var(--ink)]">
@@ -706,7 +708,7 @@ export function FolderView({
                   border: `1px solid color-mix(in srgb, ${fill} 50%, var(--rule))`
                 }}
               >
-                <Folder size={22} color="#3f3f46" fill={fill} aria-hidden="true" />
+                {icons[folder.id] || <Folder size={22} color="#3f3f46" fill={fill} aria-hidden="true" />}
               </div>
               <h2>{isFiltered ? 'No matching files' : 'This folder is empty'}</h2>
               <p>

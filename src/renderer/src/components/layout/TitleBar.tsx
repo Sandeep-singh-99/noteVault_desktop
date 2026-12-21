@@ -1,5 +1,12 @@
+import { usePreferences } from '../desktop-preferences'
 import { useEffect, useRef, useState, type JSX } from 'react'
 import {
+  AppWindow,
+  ExternalLink,
+  ArrowDownLeft,
+  Pin,
+  Focus,
+  Maximize,
   ChevronDown,
   Copy,
   Home,
@@ -33,9 +40,17 @@ import type { ThemeMode } from '@/lib/theme'
 
 interface TitleBarProps {
   openTabs: Note[]
+  detachedTabs: Note[]
+  onDock: (id?: string) => void
   activeTabId: string | 'home'
   dirtyTabIds: Set<string>
-  closedTabIds: string[]
+  closedTabs: Note[]
+  pins: string[]
+  onPin: (id: string) => void
+  onDetach: (id: string) => void
+  onRestore: (note: Note) => void
+  mode: string
+  onMode: (mode: 'focus' | 'zen') => void
   theme: ThemeMode
   onSelectHome: () => void
   onSelectTab: (noteId: string) => void
@@ -52,9 +67,17 @@ interface TitleBarProps {
 
 export function TitleBar({
   openTabs,
+  detachedTabs,
+  onDock,
   activeTabId,
   dirtyTabIds,
-  closedTabIds,
+  closedTabs,
+  pins,
+  onPin,
+  onDetach,
+  onRestore,
+  mode,
+  onMode,
   theme,
   onSelectHome,
   onSelectTab,
@@ -69,8 +92,35 @@ export function TitleBar({
   onOpenSettings
 }: TitleBarProps): JSX.Element {
   const [maximized, setMaximized] = useState(false)
-  const [dragTabId, setDragTabId] = useState<string | null>(null)
+  const { keys } = usePreferences()
+  const [dragging, setDragging] = useState<{
+    id: string
+    label: string
+    detach: boolean
+    target?: string
+  }>()
+  const ghost = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ x: number; y: number } | null>(null)
   const tabsStripRef = useRef<HTMLDivElement>(null)
+
+  function dragDestination(x: number, y: number, from: string) {
+    const detach = x < 0 || y < 0 || x >= innerWidth || y >= Math.min(innerHeight, 90)
+    const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tab-id]')
+      ?.dataset.tabId
+    const allowed = target && target !== from && pins.includes(target) === pins.includes(from)
+    return { detach, target: allowed ? target : undefined }
+  }
+
+  useEffect(() => {
+    function cancel(event: KeyboardEvent): void {
+      if (event.key !== 'Escape' || !drag.current) return
+      event.stopPropagation()
+      drag.current = null
+      setDragging(undefined)
+    }
+    window.addEventListener('keydown', cancel, true)
+    return () => window.removeEventListener('keydown', cancel, true)
+  }, [])
 
   useEffect(() => {
     const winApi = window.api?.window
@@ -94,6 +144,11 @@ export function TitleBar({
         void window.api?.window?.toggleMaximize()
       }}
     >
+      <div ref={ghost} hidden={!dragging} className="nv-tab-ghost">
+        {dragging?.detach ? <ExternalLink size={15} /> : <AppWindow size={15} />}
+        <span className="truncate">{dragging?.label}</span>
+        <small>{dragging?.detach ? 'Release to open a window' : 'Drag down to detach'}</small>
+      </div>
       <div className="wps-titlebar-brand">
         <span className="wps-logo-mark" aria-hidden="true" />
         <span className="wps-logo-name">NoteVault</span>
@@ -135,33 +190,77 @@ export function TitleBar({
                     aria-selected={isActive}
                     data-active={isActive || undefined}
                     className="wps-doc-tab app-no-drag"
-                    draggable
-                    title={label}
-                    onClick={() => onSelectTab(tab.id)}
+                    data-tab-id={tab.id}
+                    data-dragging={dragging?.id === tab.id || undefined}
+                    data-drop-side={
+                      dragging?.target === tab.id
+                        ? openTabs.findIndex((item) => item.id === dragging.id) <
+                          openTabs.indexOf(tab)
+                          ? 'right'
+                          : 'left'
+                        : undefined
+                    }
+                    title={label + ' · Drag down or outside to open a window'}
+                    onClick={(event) => {
+                      if (!event.detail) onSelectTab(tab.id)
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()
                         onSelectTab(tab.id)
                       }
                     }}
-                    onDragStart={(e) => {
-                      setDragTabId(tab.id)
-                      e.dataTransfer.effectAllowed = 'move'
-                      e.dataTransfer.setData('text/plain', tab.id)
+                    onPointerDown={(event) => {
+                      if (event.button !== 0 || (event.target as Element).closest('button')) return
+                      drag.current = { x: event.clientX, y: event.clientY }
+                      event.currentTarget.setPointerCapture(event.pointerId)
                     }}
-                    onDragOver={(e) => {
-                      if (dragTabId && dragTabId !== tab.id) e.preventDefault()
+                    onPointerMove={(event) => {
+                      const start = drag.current
+                      if (
+                        start &&
+                        Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 6
+                      ) {
+                        const { clientX: x, clientY: y } = event
+                        if (ghost.current) {
+                          ghost.current.style.left =
+                            Math.max(4, Math.min(innerWidth - 270, x + 10)) + 'px'
+                          ghost.current.style.top =
+                            Math.max(4, Math.min(innerHeight - 68, y + 14)) + 'px'
+                        }
+                        const { detach, target } = dragDestination(x, y, tab.id)
+                        if (
+                          dragging?.id !== tab.id ||
+                          dragging.detach !== detach ||
+                          dragging.target !== target
+                        ) {
+                          setDragging({ id: tab.id, label, detach, target })
+                        }
+                      }
                     }}
-                    onDrop={(e) => {
-                      e.preventDefault()
-                      if (dragTabId && dragTabId !== tab.id) onReorderTabs(dragTabId, tab.id)
-                      setDragTabId(null)
+                    onLostPointerCapture={() => {
+                      drag.current = null
+                      setDragging(undefined)
                     }}
-                    onDragEnd={() => setDragTabId(null)}
+                    onPointerUp={(event) => {
+                      const start = drag.current
+                      drag.current = null
+                      if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+                      const { clientX: x, clientY: y } = event
+                      if (Math.hypot(x - start.x, y - start.y) < 6) onSelectTab(tab.id)
+                      else {
+                        const { detach, target } = dragDestination(x, y, tab.id)
+                        if (detach) onDetach(tab.id)
+                        else if (target) onReorderTabs(tab.id, target)
+                      }
+                    }}
                   />
                 }
               >
-                <span className="wps-doc-tab-icon">{renderFileTypeIcon(tab.fileName ?? '', 13)}</span>
+                {pins.includes(tab.id) && <Pin size={12} aria-label="Pinned" />}
+                <span className="wps-doc-tab-icon">
+                  {renderFileTypeIcon(tab.fileName ?? '', 13)}
+                </span>
                 <span className="wps-doc-tab-label">{label}</span>
                 {isDirty && <span className="wps-doc-tab-dirty" title="Unsaved changes" />}
                 <button
@@ -177,6 +276,13 @@ export function TitleBar({
                 </button>
               </ContextMenuTrigger>
               <ContextMenuContent className="w-48">
+                <ContextMenuItem onClick={() => onPin(tab.id)}>
+                  {pins.includes(tab.id) ? 'Unpin tab' : 'Pin tab'}
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => onDetach(tab.id)}>
+                  Move to new window
+                </ContextMenuItem>
+                <ContextMenuSeparator />
                 <ContextMenuItem onClick={() => onCloseTab(tab.id)}>Close</ContextMenuItem>
                 <ContextMenuItem
                   disabled={openTabs.length <= 1}
@@ -184,9 +290,9 @@ export function TitleBar({
                 >
                   Close others
                 </ContextMenuItem>
-                <ContextMenuItem onClick={onCloseAllTabs}>Close all</ContextMenuItem>
+                <ContextMenuItem onClick={onCloseAllTabs}>Close unpinned tabs</ContextMenuItem>
                 <ContextMenuSeparator />
-                <ContextMenuItem disabled={closedTabIds.length === 0} onClick={onReopenClosedTab}>
+                <ContextMenuItem disabled={closedTabs.length === 0} onClick={onReopenClosedTab}>
                   <RotateCcw size={13} />
                   Reopen closed tab
                 </ContextMenuItem>
@@ -198,14 +304,14 @@ export function TitleBar({
         <button
           type="button"
           className="wps-tab-add app-no-drag"
-          aria-label="New document (Ctrl+N)"
-          title="New document (Ctrl+N)"
+          aria-label="New document"
+          title="New document"
           onClick={onNewDocument}
         >
           <Plus size={14} aria-hidden="true" />
         </button>
 
-        {(openTabs.length > 0 || closedTabIds.length > 0) && (
+        {(openTabs.length > 0 || closedTabs.length > 0) && (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -219,20 +325,36 @@ export function TitleBar({
             >
               <ChevronDown size={13} aria-hidden="true" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-52">
+            <DropdownMenuContent align="start" className="w-60 max-h-[70vh] overflow-y-auto">
               {openTabs.map((tab) => (
                 <DropdownMenuItem key={tab.id} onClick={() => onSelectTab(tab.id)}>
                   {renderFileTypeIcon(tab.fileName ?? '', 13)}
-                  <span className="truncate">{tab.fileName ?? (tab.title.trim() || 'Untitled note')}</span>
+                  <span className="truncate">
+                    {tab.fileName ?? (tab.title.trim() || 'Untitled note')}
+                  </span>
                 </DropdownMenuItem>
               ))}
               {openTabs.length > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuItem disabled={closedTabIds.length === 0} onClick={onReopenClosedTab}>
+              <DropdownMenuItem disabled={closedTabs.length === 0} onClick={onReopenClosedTab}>
                 <RotateCcw size={13} />
                 Reopen closed tab
               </DropdownMenuItem>
+              {closedTabs.length > 0 && (
+                <>
+                  <div className="px-2 py-1 text-xs text-muted-foreground">Recently closed</div>
+                  {closedTabs.map((note) => (
+                    <DropdownMenuItem key={note.id} onClick={() => onRestore(note)}>
+                      {renderFileTypeIcon(note.fileName ?? '', 13)}
+                      <span className="truncate">
+                        {note.fileName || note.title || 'Untitled note'}
+                      </span>
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                </>
+              )}
               {openTabs.length > 0 && (
-                <DropdownMenuItem onClick={onCloseAllTabs}>Close all tabs</DropdownMenuItem>
+                <DropdownMenuItem onClick={onCloseAllTabs}>Close unpinned tabs</DropdownMenuItem>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -240,11 +362,86 @@ export function TitleBar({
       </div>
 
       <div className="wps-titlebar-actions app-no-drag">
+        {detachedTabs.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  className="nv-window-count"
+                  aria-label="Detached windows"
+                  title="Detached windows"
+                />
+              }
+            >
+              <AppWindow size={14} />
+              {detachedTabs.length}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64 max-h-[70vh] overflow-y-auto">
+              <div className="px-2 py-1 text-xs text-muted-foreground">Detached windows</div>
+              {detachedTabs.map((note) => {
+                const label = note.fileName || note.title || 'Untitled'
+                return (
+                  <div className="flex items-center" key={note.id}>
+                    <DropdownMenuItem
+                      className="flex-1 min-w-0"
+                      onClick={() => onSelectTab(note.id)}
+                    >
+                      {renderFileTypeIcon(note.fileName || '', 14)}
+                      <span className="truncate">{label}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      aria-label={'Return ' + label}
+                      title="Return to tab bar"
+                      onClick={() => onDock(note.id)}
+                    >
+                      <ArrowDownLeft size={15} />
+                    </DropdownMenuItem>
+                  </div>
+                )
+              })}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onDock()}>Return all to tab bar</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {activeTabId !== 'home' && (
+          <button
+            type="button"
+            className="wps-title-tool"
+            title={'Move to new window · ' + keys['Detach tab']}
+            aria-label="Detach tab"
+            onClick={() => onDetach(activeTabId)}
+          >
+            <ExternalLink size={14} />
+          </button>
+        )}
+        {activeTabId !== 'home' && (
+          <>
+            <button
+              className="wps-title-tool"
+              title={'Focus mode · ' + keys['Focus mode']}
+              aria-label="Focus mode"
+              aria-pressed={mode === 'focus'}
+              onClick={() => onMode('focus')}
+            >
+              <Focus size={14} />
+            </button>
+            <button
+              className="wps-title-tool"
+              title={'Distraction-free mode · ' + keys['Distraction-free mode']}
+              aria-label="Distraction-free mode"
+              onClick={() => onMode('zen')}
+            >
+              <Maximize size={14} />
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="wps-title-tool"
-          aria-label="Global search (Ctrl+K)"
-          title="Search & Command Palette (Ctrl+K)"
+          aria-label="Global search"
+          title={'Search · ' + keys.Search}
           onClick={onOpenSearch}
         >
           <Search size={14} aria-hidden="true" />
@@ -256,13 +453,17 @@ export function TitleBar({
           title={theme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'}
           onClick={onToggleTheme}
         >
-          {theme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
+          {theme === 'dark' ? (
+            <Sun size={14} aria-hidden="true" />
+          ) : (
+            <Moon size={14} aria-hidden="true" />
+          )}
         </button>
         <button
           type="button"
           className="wps-title-tool"
-          aria-label="Settings (Ctrl+,)"
-          title="Settings (Ctrl+,)"
+          aria-label={'Settings · ' + keys.Settings}
+          title={'Settings · ' + keys.Settings}
           onClick={onOpenSettings}
         >
           <Settings size={14} aria-hidden="true" />
@@ -286,7 +487,11 @@ export function TitleBar({
               title={maximized ? 'Restore' : 'Maximize'}
               onClick={() => void window.api?.window?.toggleMaximize()}
             >
-              {maximized ? <Copy size={11} aria-hidden="true" /> : <Square size={11} aria-hidden="true" />}
+              {maximized ? (
+                <Copy size={11} aria-hidden="true" />
+              ) : (
+                <Square size={11} aria-hidden="true" />
+              )}
             </button>
             <button
               type="button"

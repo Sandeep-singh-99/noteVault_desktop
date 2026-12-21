@@ -8,6 +8,7 @@ import {
   nativeImage,
   session
 } from 'electron'
+import { release } from 'node:os'
 import { existsSync } from 'node:fs'
 import { join } from 'path'
 import { optimizer, is } from '@electron-toolkit/utils'
@@ -61,6 +62,20 @@ function resolveWindowIconPath(): string {
   if (process.platform !== 'win32') return icon
   const unpacked = join(process.resourcesPath, 'app.asar.unpacked', 'resources', 'icon.ico')
   return app.isPackaged && existsSync(unpacked) ? unpacked : winIcon
+}
+
+type WindowMaterial = 'none' | 'mica' | 'acrylic'
+let workspaceMaterial: WindowMaterial = 'none'
+
+function applyWindowMaterial(win: BrowserWindow): boolean {
+  if (process.platform !== 'win32' || Number(release().split('.')[2]) < 22621) return false
+  try {
+    win.setBackgroundMaterial(workspaceMaterial)
+    win.setBackgroundColor(workspaceMaterial === 'none' ? '#ffffff' : '#00000000')
+    return workspaceMaterial !== 'none'
+  } catch {
+    return false
+  }
 }
 
 function createWindow(): void {
@@ -128,7 +143,29 @@ function createWindow(): void {
     if (mainWindowRef === mainWindow) mainWindowRef = null
   })
 
+  mainWindow.webContents.on('did-create-window', (child) => {
+    if (workspaceMaterial !== 'none') applyWindowMaterial(child)
+    child.webContents.on('will-navigate', (event) => event.preventDefault())
+    child.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url)) void shell.openExternal(url).catch(() => undefined)
+      return { action: 'deny' }
+    })
+  })
   mainWindow.webContents.setWindowOpenHandler((details) => {
+    if (details.url === 'about:blank' && details.frameName.startsWith('notevault-document-')) {
+      const point = screen.getCursorScreenPoint()
+      const area = screen.getDisplayNearestPoint(point).workArea
+      const width = Math.min(1000, area.width)
+      const height = Math.min(760, area.height)
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width, height, frame: true, autoHideMenuBar: true, icon: windowIcon,
+          x: Math.max(area.x, Math.min(point.x - Math.floor(width / 2), area.x + area.width - width)),
+          y: Math.max(area.y, Math.min(point.y - 20, area.y + area.height - height))
+        }
+      }
+    }
     if (/^https?:\/\//i.test(details.url))
       void shell.openExternal(details.url).catch(() => undefined)
     return { action: 'deny' }
@@ -189,6 +226,16 @@ if (!hasSingleInstanceLock) {
     ipcMain.on('ping', () => console.log('pong'))
     const getActiveWindow = (): BrowserWindow | null =>
       BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
+    ipcMain.handle('window:material', (event, material: unknown) => {
+      if (event.sender !== mainWindowRef?.webContents) return false
+      if (material !== 'none' && material !== 'mica' && material !== 'acrylic') return false
+      workspaceMaterial = material
+      const enabled = applyWindowMaterial(mainWindowRef)
+      for (const child of BrowserWindow.getAllWindows()) {
+        if (child.webContents.opener === event.sender.mainFrame) applyWindowMaterial(child)
+      }
+      return enabled
+    })
     ipcMain.handle('window:minimize', () => {
       getActiveWindow()?.minimize()
     })

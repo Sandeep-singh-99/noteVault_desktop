@@ -5,6 +5,8 @@ import type { AppUpdateState, ExternalFilePayload } from './index.d'
 // Custom APIs for renderer
 const api = {
   window: {
+    setMaterial: (material: 'none' | 'mica' | 'acrylic') =>
+      ipcRenderer.invoke('window:material', material),
     minimize: () => ipcRenderer.invoke('window:minimize'),
     toggleMaximize: () => ipcRenderer.invoke('window:maximize-toggle'),
     close: () => ipcRenderer.invoke('window:close'),

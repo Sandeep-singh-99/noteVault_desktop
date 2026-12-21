@@ -1,3 +1,4 @@
+import { ColorSettings, ShortcutSettings } from './desktop-preferences'
 import { useEffect, useState, type JSX } from 'react'
 import {
   Check,
@@ -53,16 +54,6 @@ const tabs: { id: SettingsTab; label: string; icon: typeof SlidersHorizontal }[]
   { id: 'about', label: 'About', icon: Info }
 ]
 
-const shortcuts = [
-  { action: 'Create new note', keys: ['Ctrl', 'N'] },
-  { action: 'Open local file', keys: ['Ctrl', 'O'] },
-  { action: 'Close active tab', keys: ['Ctrl', 'W'] },
-  { action: 'Switch next tab', keys: ['Ctrl', 'Tab'] },
-  { action: 'Global search & commands', keys: ['Ctrl', 'K'] },
-  { action: 'Toggle sidebar', keys: ['Ctrl', 'B'] },
-  { action: 'Open settings', keys: ['Ctrl', ','] }
-]
-
 interface SettingsDialogProps {
   open: boolean
   initialTab?: SettingsTab
@@ -102,6 +93,11 @@ export function SettingsDialog({
 }: SettingsDialogProps): JSX.Element {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general')
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme())
+  function chooseMode(mode: ThemeMode): void {
+    setThemeMode(mode)
+    applyTheme(mode)
+    onThemeChange?.(mode)
+  }
   const [docWidth, setDocWidth] = useState<DocumentWidth>(() => getStoredDocWidth())
   const [vaultName, setVaultName] = useState(initialVaultName)
   const [vaultPath, setVaultPath] = useState(initialVaultPath)
@@ -233,6 +229,10 @@ export function SettingsDialog({
   const handleSave = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
     if (saving || saved || installing) return
+    if (!unsavedSettings) {
+      onOpenChange(false)
+      return
+    }
     if (!window.api?.vault || !vaultPath.trim()) {
       setSaveError('Choose a vault folder in the desktop app.')
       return
@@ -296,7 +296,11 @@ export function SettingsDialog({
           value={activeTab}
           onValueChange={setActiveTab}
           orientation={isMobile ? 'horizontal' : 'vertical'}
-          className="flex h-[min(29rem,calc(100dvh-2rem))] min-h-0 flex-col md:flex-row"
+          className={`flex min-h-0 flex-col md:flex-row ${
+            activeTab === 'appearance'
+              ? 'h-[min(41rem,calc(100dvh-2rem))]'
+              : 'h-[min(29rem,calc(100dvh-2rem))]'
+          }`}
         >
           {/* Left Navigation Rail */}
           <aside className="vault-settings-sidebar flex shrink-0 flex-col gap-3 p-3 md:w-46 md:gap-5 md:p-4">
@@ -395,7 +399,7 @@ export function SettingsDialog({
                 <div>
                   <h3 className="text-base font-semibold text-foreground">Appearance</h3>
                   <p className="text-xs text-muted-foreground">
-                    Choose light, dark, or system-matched desktop appearance.
+                    Theme and color changes apply immediately to all windows.
                   </p>
                 </div>
                 <Separator />
@@ -404,21 +408,15 @@ export function SettingsDialog({
                     <button
                       key={mode}
                       type="button"
-                      onClick={() => {
-                        setThemeMode(mode)
-                        applyTheme(mode)
-                        onThemeChange?.(mode)
-                      }}
-                      className={`cursor-pointer rounded-md border px-3 py-2 text-xs font-medium capitalize transition-colors ${
-                        themeMode === mode
-                          ? 'border-primary bg-accent text-accent-foreground'
-                          : 'border-border bg-card text-foreground hover:bg-muted'
-                      }`}
+                      onClick={() => chooseMode(mode)}
+                      className="nv-theme-mode"
+                      aria-pressed={themeMode === mode}
                     >
                       {mode}
                     </button>
                   ))}
                 </div>
+                <ColorSettings onDark={() => chooseMode('dark')} />
               </Tabs.Panel>
 
               <Tabs.Panel value="editor" className="space-y-5">
@@ -568,26 +566,7 @@ export function SettingsDialog({
 
                 <Separator />
 
-                <div className="divide-y divide-border rounded-lg border border-border">
-                  {shortcuts.map((item) => (
-                    <div
-                      key={item.action}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
-                    >
-                      <span className="text-foreground">{item.action}</span>
-                      <div className="flex items-center gap-1">
-                        {item.keys.map((key) => (
-                          <kbd
-                            key={key}
-                            className="rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
-                          >
-                            {key}
-                          </kbd>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <ShortcutSettings />
               </Tabs.Panel>
             </div>
 

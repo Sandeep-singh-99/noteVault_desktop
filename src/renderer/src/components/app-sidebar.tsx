@@ -1,3 +1,4 @@
+import { folderIcons as iconChoices } from '@/pages/dashboard/desktop-session'
 import { memo, useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
 import {
   ChevronRight,
@@ -91,6 +92,10 @@ interface AppSidebarProps {
   tags: string[]
   folderAction: JSX.Element
   shortcut: string
+  folderPins: string[]
+  folderIcons: Record<string, string>
+  onPinFolder: (id: string) => void
+  onFolderIcon: (id: string, icon: string) => void
   onNavigate: (view: View) => void
   onFolderAction: (mode: 'create' | 'file' | 'rename' | 'delete', folder: Folder) => void
   onCreateRootFile: () => void
@@ -113,7 +118,7 @@ export const AppSidebar = memo(function AppSidebar({
   folders,
   tags,
   folderAction,
-  shortcut,
+  shortcut, folderPins, folderIcons, onPinFolder, onFolderIcon,
   onNavigate,
   onFolderAction,
   onCreateRootFile,
@@ -424,7 +429,9 @@ export const AppSidebar = memo(function AppSidebar({
                       hasChildren ? 'opacity-85' : 'opacity-30'
                     }`}
                   />
-                  {isExpanded ? (
+                  {folderIcons[folder.id] ? (
+                    <span aria-hidden="true">{folderIcons[folder.id]}</span>
+                  ) : isExpanded ? (
                     <FolderOpen
                       size={15}
                       color={folderInkColors[folder.color]}
@@ -494,6 +501,21 @@ export const AppSidebar = memo(function AppSidebar({
                       >
                         New file
                       </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onPinFolder(folder.id)}>
+                        {folderPins.includes(folder.id) ? 'Unpin folder' : 'Pin folder'}
+                      </DropdownMenuItem>
+                      <div className="px-2 pt-1 text-xs text-muted-foreground">Folder icon</div>
+                      <div className="grid grid-cols-5">
+                        {iconChoices.map((icon) => (
+                          <DropdownMenuItem key={icon} aria-label={'Use ' + icon}
+                            className="justify-center" onClick={() => onFolderIcon(folder.id, icon)}>
+                            {icon}
+                          </DropdownMenuItem>
+                        ))}
+                      </div>
+                      {folderIcons[folder.id] && (
+                        <DropdownMenuItem onClick={() => onFolderIcon(folder.id, '')}>Reset icon</DropdownMenuItem>
+                      )}
                       <DropdownMenuItem onClick={() => onFolderAction('rename', folder)}>
                         Rename
                       </DropdownMenuItem>
@@ -563,6 +585,16 @@ export const AppSidebar = memo(function AppSidebar({
               })}
             </SidebarMenu>
           </SidebarGroup>
+          {folders.some((f) => !f.trashed && folderPins.includes(f.id)) && (
+            <SidebarGroup>
+              <SidebarGroupLabel>Pinned folders</SidebarGroupLabel>
+              <SidebarMenu>
+                {folders.filter((f) => !f.trashed && folderPins.includes(f.id)).map((f) =>
+                  navItem(f.id, f.title, folderIcons[f.id] ? <span>{folderIcons[f.id]}</span> : <FolderIcon />, { showCount: false })
+                )}
+              </SidebarMenu>
+            </SidebarGroup>
+          )}
           <SidebarGroup className="vault-folders-group">
             <div className="vault-folders-header">
               <SidebarGroupLabel className="vault-folders-label">Files</SidebarGroupLabel>
@@ -822,7 +854,7 @@ export const AppSidebar = memo(function AppSidebar({
               >
                 <Settings />
                 <span>Settings</span>
-                <kbd>{shortcut},</kbd>
+                <kbd>{shortcut}</kbd>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

@@ -1,0 +1,497 @@
+import {
+  defaultColors,
+  workspaceEffects,
+  accentEffects,
+  themes,
+  readColors,
+  readSavedThemes,
+  validColor,
+  type Palette,
+  type Colors,
+  type SavedTheme
+} from '@/lib/desktop-colors'
+import {
+  Check,
+  ChevronDown,
+  FileText,
+  Layers,
+  Paintbrush,
+  Pipette,
+  Plus,
+  RotateCcw,
+  Star,
+  Trash2
+} from 'lucide-react'
+import { useState, useSyncExternalStore, type JSX } from 'react'
+
+const defaults = {
+  'New note': 'Ctrl+N',
+  'Open file': 'Ctrl+O',
+  'Close tab': 'Ctrl+W',
+  'Detach tab': 'Ctrl+Shift+U',
+  'Reopen closed tab': 'Ctrl+Shift+T',
+  'Next tab': 'Ctrl+Tab',
+  'Previous tab': 'Ctrl+Shift+Tab',
+  Search: 'Ctrl+K',
+  Sidebar: 'Ctrl+B',
+  Settings: 'Ctrl+,',
+  'Focus mode': 'Ctrl+Shift+F',
+  'Distraction-free mode': 'Ctrl+Shift+D'
+}
+type Shortcuts = typeof defaults
+type Preferences = Colors & { keys: Shortcuts; savedThemes: SavedTheme[] }
+const storage = 'notevault.desktop.preferences'
+let preferences: Preferences = { keys: defaults, ...defaultColors, savedThemes: [] }
+try {
+  const saved = JSON.parse(localStorage.getItem(storage) || '{}')
+  preferences = {
+    keys: Object.fromEntries(
+      Object.entries(defaults).map(([action, key]) => [
+        action,
+        typeof saved.keys?.[action] === 'string' ? saved.keys[action] : key
+      ])
+    ) as Shortcuts,
+    ...readColors(saved),
+    savedThemes: readSavedThemes(saved.savedThemes)
+  }
+} catch {
+  /* Use defaults when browser storage is unavailable. */
+}
+
+let lastMaterial: 'none' | 'mica' | 'acrylic' | undefined
+function applyColors(): void {
+  const root = document.documentElement
+  const { tint, strength, palette, accent } = preferences
+  const { workspaceEffect, accentEffect, workspaceAmount, accentAmount } = preferences
+  root.dataset.workspaceEffect = workspaceEffect
+  root.dataset.accentEffect = accentEffect
+  root.style.setProperty('--workspace-amount', String(workspaceAmount / 100))
+  root.style.setProperty('--accent-amount', String(accentAmount / 100))
+  const material =
+    workspaceEffect === 'Transparent' ? 'acrylic' : workspaceEffect === 'Frosted' ? 'mica' : 'none'
+  if (material !== lastMaterial) {
+    lastMaterial = material
+    root.removeAttribute('data-native-material')
+    void window.api?.window
+      ?.setMaterial?.(material)
+      .then((enabled) => {
+        if (material === lastMaterial) root.toggleAttribute('data-native-material', enabled)
+      })
+      .catch(() => {
+        /* CSS supplies the backdrop on unsupported desktops. */
+      })
+  }
+  const [surface, primary] = themes[palette]
+  root.dataset.palette = (tint || surface) === '#000000' ? 'Pure Black' : tint ? 'Custom' : palette
+  root.toggleAttribute('data-white-accent', (accent || primary).toLowerCase() === '#ffffff')
+  root.style.setProperty('--workspace-tint', tint || surface)
+  root.style.setProperty('--tint-level', strength + '%')
+  root.style.setProperty('--theme-accent', accent || primary)
+  root.toggleAttribute('data-accent', !!preferences.accent)
+}
+applyColors()
+
+const listeners = new Set<() => void>()
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+export function usePreferences(): Preferences {
+  return useSyncExternalStore(subscribe, () => preferences)
+}
+function save(patch: Partial<Preferences>): void {
+  preferences = { ...preferences, ...patch }
+  applyColors()
+  listeners.forEach((listener) => listener())
+  try {
+    localStorage.setItem(storage, JSON.stringify(preferences))
+  } catch {
+    /* Session only. */
+  }
+}
+
+export function shortcutFor(event: KeyboardEvent): string {
+  if (!(event.ctrlKey || event.metaKey)) return ''
+  const key = event.key === 'Tab' ? 'Tab' : event.key.toUpperCase()
+  if (key !== 'Tab' && !/^[A-Z0-9,]$/.test(key)) return ''
+  return 'Ctrl+' + (event.altKey ? 'Alt+' : '') + (event.shiftKey ? 'Shift+' : '') + key
+}
+
+export function ShortcutSettings(): JSX.Element {
+  const { keys } = usePreferences()
+  const [message, setMessage] = useState('')
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="text-xs text-muted-foreground">
+        Select a shortcut and press Ctrl or ⌘ with a letter, digit, comma or Tab. Shift and Alt are
+        optional.
+      </p>
+      {Object.entries(keys).map(([action, key]) => (
+        <label key={action} className="flex items-center justify-between gap-2">
+          {action}
+          <input
+            readOnly
+            value={key}
+            className="w-36 rounded border bg-muted p-1 text-center text-xs focus:ring-2"
+            onKeyDown={(event) => {
+              const next = shortcutFor(event.nativeEvent)
+              if (!next) return
+              event.preventDefault()
+              event.stopPropagation()
+              if (
+                ['Ctrl+C', 'Ctrl+X', 'Ctrl+V', 'Ctrl+Z', 'Ctrl+Y', 'Ctrl+A', 'Ctrl+R'].includes(
+                  next
+                )
+              ) {
+                setMessage(next + ' is reserved for editing or the application.')
+                return
+              }
+              if (next !== key && Object.values(keys).includes(next)) {
+                setMessage(next + ' is already assigned.')
+                return
+              }
+              setMessage('')
+              save({ keys: { ...keys, [action]: next } })
+            }}
+          />
+        </label>
+      ))}
+      <p role="status" className="text-xs text-destructive">
+        {message}
+      </p>
+      <button
+        type="button"
+        className="cursor-pointer underline"
+        onClick={() => {
+          save({ keys: defaults })
+          setMessage('')
+        }}
+      >
+        Reset shortcuts
+      </button>
+    </div>
+  )
+}
+
+function ColorField({
+  label,
+  value,
+  onChange,
+  reset
+}: {
+  label: string
+  value: string
+  onChange: (color: string) => void
+  reset: () => void
+}): JSX.Element {
+  const [draft, setDraft] = useState<string>()
+  function commit(): void {
+    if (draft && validColor(draft)) onChange(draft)
+    setDraft(undefined)
+  }
+  return (
+    <>
+      <div className="nv-color-heading">
+        {label === 'Workspace tint' ? <Layers size={15} /> : <Paintbrush size={15} />}
+        <strong>{label}</strong>
+        <button
+          type="button"
+          onClick={reset}
+          aria-label={'Reset ' + label}
+          title={'Reset ' + label}
+        >
+          <RotateCcw size={13} />
+        </button>
+      </div>
+      <div className="nv-color-field">
+        <label className="nv-picker" title={'Pick ' + label.toLowerCase()}>
+          <input
+            type="color"
+            aria-label={label}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <Pipette size={14} aria-hidden="true" />
+        </label>
+        <input
+          type="text"
+          maxLength={7}
+          spellCheck={false}
+          aria-label={label + ' hex'}
+          value={draft ?? value}
+          onChange={(e) => setDraft(e.target.value)}
+          aria-invalid={draft !== undefined && !validColor(draft)}
+          onBlur={commit}
+          onFocus={(event) => event.currentTarget.select()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commit()
+            }
+          }}
+        />
+      </div>
+    </>
+  )
+}
+
+function WorkspacePreview(): JSX.Element {
+  return (
+    <div className="nv-effect-preview" aria-hidden="true">
+      <div className="nv-workspace-preview">
+        <div className="nv-preview-nav">
+          <span>
+            <FileText size={13} /> All notes
+          </span>
+          <span>
+            <Star size={13} /> Favorites
+          </span>
+        </div>
+        <div className="nv-preview-page">
+          <div>
+            <b>Project notes</b>
+            <span className="nv-save-theme">
+              <Plus size={12} /> New note
+            </span>
+          </div>
+          <i />
+          <i />
+          <i />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function EffectControl<T extends string>({
+  label,
+  options,
+  effect,
+  amount,
+  change,
+  adjust
+}: {
+  label: string
+  options: readonly T[]
+  effect: T
+  amount: number
+  change: (value: T) => void
+  adjust: (value: number) => void
+}): JSX.Element {
+  return (
+    <div className="nv-effect-control">
+      <label>
+        Effect
+        <span className="nv-effect-select">
+          <select
+            aria-label={label + ' effect'}
+            value={effect}
+            onChange={(event) => change(event.target.value as T)}
+          >
+            {options.map((option) => (
+              <option key={option}>{option}</option>
+            ))}
+          </select>
+          <ChevronDown size={14} aria-hidden="true" />
+        </span>
+      </label>
+      {effect !== 'Solid' && (
+        <label className="nv-effect-slider">
+          {effect === 'Transparent' ? 'Transparency' : 'Intensity'}
+          <span>{amount}%</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={amount}
+            style={{ backgroundSize: amount + '% 100%' }}
+            aria-valuetext={amount + '%'}
+            aria-label={label + ' effect amount'}
+            onChange={(event) => adjust(event.target.valueAsNumber)}
+          />
+        </label>
+      )}
+    </div>
+  )
+}
+
+export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
+  const {
+    palette,
+    accent,
+    tint,
+    strength,
+    savedThemes,
+    workspaceEffect,
+    accentEffect,
+    workspaceAmount,
+    accentAmount
+  } = usePreferences()
+  const effects = { workspaceEffect, accentEffect, workspaceAmount, accentAmount }
+  const [name, setName] = useState('')
+  const [base, primary] = themes[palette]
+  const custom = !!accent || !!tint || strength !== defaultColors.strength
+  const clean = name.trim()
+  const duplicate = savedThemes.some((theme) => theme.name.toLowerCase() === clean.toLowerCase())
+  function choose(colors: Colors): void {
+    if ((colors.tint || themes[colors.palette][0]) === '#000000') onDark()
+    save(colors)
+  }
+  function remember(): void {
+    if (!clean || duplicate) return
+    save({
+      savedThemes: [...savedThemes, { name: clean, palette, accent, tint, strength, ...effects }]
+    })
+    setName('')
+  }
+  return (
+    <div className="nv-theme-panel">
+      <div className="flex items-center justify-between">
+        <strong>Workspace theme</strong>
+        <button type="button" className="nv-text-action" onClick={() => save(defaultColors)}>
+          Reset appearance
+        </button>
+      </div>
+      <div className="nv-theme-grid">
+        {(Object.keys(themes) as Palette[]).map((key) => {
+          const [surface, color] = themes[key]
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={palette === key && !custom}
+              onClick={() => choose({ ...defaultColors, ...effects, palette: key })}
+            >
+              <span
+                className="nv-theme-sample"
+                data-black={key === 'Pure Black' || undefined}
+                style={{
+                  background: 'color-mix(in srgb,' + surface + ' 16%,light-dark(white,#17181c))',
+                  color
+                }}
+              >
+                <i />
+                <i />
+                <i />
+                {palette === key && !custom && <Check size={13} aria-hidden="true" />}
+              </span>
+              {key}
+            </button>
+          )
+        })}
+      </div>
+      <div className="nv-effects-heading">
+        <strong>Colors & effects</strong>
+        <span>Live preview</span>
+      </div>
+      <WorkspacePreview />
+      <div className="nv-color-fields">
+        <section className="nv-effect-card" aria-label="Workspace tint">
+          <ColorField
+            label="Workspace tint"
+            reset={() =>
+              save({
+                tint: '',
+                strength: defaultColors.strength,
+                workspaceEffect: 'Solid',
+                workspaceAmount: defaultColors.workspaceAmount
+              })
+            }
+            value={tint || base}
+            onChange={(color) => choose({ palette, tint: color, accent, strength, ...effects })}
+          />
+          <EffectControl
+            label="Workspace"
+            options={workspaceEffects}
+            effect={workspaceEffect}
+            amount={workspaceAmount}
+            change={(workspaceEffect) => save({ workspaceEffect })}
+            adjust={(workspaceAmount) => save({ workspaceAmount })}
+          />
+          {(tint || base) !== '#000000' && (
+            <label className="nv-effect-slider">
+              Tint strength
+              <span>{strength}%</span>
+              <input
+                type="range"
+                min={0}
+                max={28}
+                style={{ backgroundSize: (strength / 28) * 100 + '% 100%' }}
+                aria-valuetext={strength + '%'}
+                value={strength}
+                onChange={(e) => save({ strength: e.target.valueAsNumber, tint: tint || base })}
+              />
+            </label>
+          )}
+        </section>
+        <section className="nv-effect-card" aria-label="Accent">
+          <ColorField
+            label="Accent"
+            reset={() =>
+              save({ accent: '', accentEffect: 'Solid', accentAmount: defaultColors.accentAmount })
+            }
+            value={accent || primary}
+            onChange={(color) => save({ accent: color })}
+          />
+          <EffectControl
+            label="Accent"
+            options={accentEffects}
+            effect={accentEffect}
+            amount={accentAmount}
+            change={(accentEffect) => save({ accentEffect })}
+            adjust={(accentAmount) => save({ accentAmount })}
+          />
+        </section>
+      </div>
+      <div className="nv-save-row">
+        <input
+          placeholder="Name your theme"
+          aria-label="Theme name"
+          maxLength={32}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              remember()
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="nv-save-theme"
+          disabled={!clean || duplicate}
+          onClick={remember}
+        >
+          Save theme
+        </button>
+      </div>
+      {duplicate && <span role="status">Choose a different theme name.</span>}
+      {savedThemes.length > 0 && <strong>My themes</strong>}
+      {savedThemes.map((item) => (
+        <div key={item.name} className="nv-saved-theme">
+          <button type="button" onClick={() => choose(readColors(item))}>
+            <i style={{ background: item.tint || themes[item.palette][0] }} />
+            <i style={{ background: item.accent || themes[item.palette][1] }} />
+            <span className="truncate">{item.name}</span>
+            {item.palette === palette &&
+              item.tint === tint &&
+              item.accent === accent &&
+              item.strength === strength &&
+              item.workspaceEffect === workspaceEffect &&
+              item.accentEffect === accentEffect &&
+              item.workspaceAmount === workspaceAmount &&
+              item.accentAmount === accentAmount && <Check size={14} />}
+          </button>
+          <button
+            type="button"
+            aria-label={'Remove theme ' + item.name}
+            onClick={() => save({ savedThemes: savedThemes.filter((theme) => theme !== item) })}
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}

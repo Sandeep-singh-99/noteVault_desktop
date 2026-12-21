@@ -161,7 +161,7 @@
   gap: 7px;
   padding-inline: 12px;
   border-radius: 7px;
-  background: #2563eb;
+  background: var(--button-tone, #2563eb);
   color: #ffffff;
   font-weight: 550;
   font-size: 12.5px;
@@ -171,7 +171,7 @@
     box-shadow 150ms ease;
 }
 .vault-create:hover {
-  background: #1d4ed8;
+  background: color-mix(in srgb, var(--button-tone, #2563eb) 89%, black);
   color: #ffffff;
   box-shadow: 0 2px 6px rgb(37 99 235 / 22%);
 }
@@ -5629,4 +5629,227 @@ input:focus-visible + .vault-folder-swatch {
 .wps-zoom-btn:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+/* Desktop workspace preferences */
+:root[data-palette]:not([data-palette='Default']) :is(.vault-shell, .vault-settings, [data-slot='sidebar'][data-mobile]) {
+  --paper: color-mix(in srgb, var(--workspace-tint) calc(var(--tint-level) / 3), light-dark(white, #191a20));
+  --desk: color-mix(in srgb, var(--workspace-tint) calc(var(--tint-level) * 0.75), light-dark(#fafafa, #121317));
+  --list: color-mix(in srgb, var(--workspace-tint) var(--tint-level), light-dark(white, #191a20));
+  --sidebar: var(--list);
+  --topbar: var(--paper);
+  --hover: color-mix(in srgb, var(--workspace-tint) 14%, var(--paper));
+  --sidebar-hover: var(--hover);
+}
+:root:is([data-accent], [data-palette]:not([data-palette='Default'])) :is(.vault-shell, .vault-settings, [data-slot='sidebar'][data-mobile]) {
+  --tone: var(--theme-accent);
+  --button-tone: color-mix(in srgb, var(--tone) 53%, black);
+  --accent-ink: color-mix(in srgb, var(--tone) 56%, light-dark(black, white));
+  --selection: color-mix(in srgb, var(--tone) 13%, var(--paper));
+  --selection-line: color-mix(in srgb, var(--tone) 38%, var(--paper));
+  --focus: var(--accent-ink);
+  --sidebar-selected: var(--selection);
+  --sidebar-indicator: var(--accent-ink);
+  --sidebar-ring: var(--accent-ink);
+  --primary: var(--button-tone);
+  --primary-foreground: white;
+  --ring: var(--accent-ink);
+}
+.wps-title-tool[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--selection);
+}
+.wps-doc-tab { touch-action: none; }
+.wps-shell-root:is([data-mode='focus'], [data-mode='zen']) :is(
+  .wps-shell-body > [data-slot='sidebar'], .vault-topbar, .vault-list, .wps-statusbar
+),
+.wps-shell-root[data-mode='zen'] > .wps-titlebar,
+.wps-shell-root[data-mode='zen'] .vault-document-outline {
+  display: none;
+}
+.wps-shell-root:not([data-mode='normal']) .vault-panes {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vault-exit-zen {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 20;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--muted-ink);
+  border: 1px solid var(--rule);
+  font-size: 12px;
+}
+.vault-mdx-workarea {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+}
+.vault-document-outline {
+  width: min(28%, 220px);
+  flex-shrink: 0;
+  overflow: auto;
+  border-right: 1px solid var(--rule);
+  padding: 12px 8px 12px 0;
+  color: var(--muted-ink);
+  font-size: 12px;
+}
+.vault-document-outline strong { display: block; margin: 0 6px 10px; color: var(--ink); }
+.vault-document-outline button {
+  width: 100%;
+  display: block;
+  padding: 6px;
+  border-radius: 4px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.vault-document-outline button:hover {
+  background: var(--selection);
+  color: var(--accent-ink);
+}
+.wps-doc-tab[data-dragging] {
+  cursor: grabbing;
+  background: var(--selection);
+  border-color: var(--selection-line);
+}
+.nv-tab-ghost:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: center;
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  width: 248px;
+  padding: 9px 12px;
+  border: 1px solid var(--selection-line);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 6px 26px rgb(0 0 0 / 18%);
+  font-weight: 600;
+}
+.nv-tab-ghost svg { grid-row: span 2; color: var(--accent-ink); }
+.nv-tab-ghost small, .nv-window-header [role=status] { color: var(--muted-ink); font-size: 11px; font-weight: 400; }
+.wps-doc-tab[data-drop-side='left'] { box-shadow: inset 3px 0 var(--accent-ink); }
+.wps-doc-tab[data-drop-side='right'] { box-shadow: inset -3px 0 var(--accent-ink); }
+.nv-window-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  background: var(--selection);
+  color: var(--accent-ink);
+  font-weight: 600;
+  font-size: 12px;
+}
+.nv-window-count:hover { box-shadow: inset 0 0 0 1px var(--selection-line); }
+.nv-window-header { -webkit-app-region: drag; user-select: none; }
+.nv-window-header button { -webkit-app-region: no-drag; cursor: pointer; }
+
+:root[data-theme='dark'][data-palette='Pure Black'] :is(.vault-shell, .vault-settings, [data-slot='sidebar'][data-mobile]) {
+  --desk: #000;
+  --paper: #000;
+  --topbar: #000;
+  --list: #000;
+  --sidebar: #000;
+  --card: #000;
+  --background: #000;
+  --ink: #fff;
+  --body-ink: #eee;
+  --muted-ink: #aaa;
+  --hover: #161616;
+  --rule: #303030;
+  --sidebar-border: var(--rule);
+  --sidebar-hover: var(--hover);
+}
+:root[data-theme='dark'][data-white-accent] :is(.vault-shell, .vault-settings, [data-slot='sidebar'][data-mobile]) {
+  --accent-ink: #fff;
+  --button-tone: #fff;
+  --primary-foreground: #000;
+}
+:root[data-theme='dark'][data-white-accent] :is(.vault-create, .vault-files-new-btn, .nv-save-theme) {
+  color: #000;
+  background: #fff;
+  box-shadow: none;
+  transition: none;
+}
+:root[data-theme='dark'][data-white-accent] :is(.vault-create, .vault-files-new-btn, .nv-save-theme):hover {
+  background: #e5e5e5;
+}
+
+/* Workspace effects change the surface behind the document, never the editor text. */
+:root[data-workspace-effect] :is(.vault-shell, .vault-settings) {
+  --surface-layer: var(--desk);
+  --surface-blur: none;
+  --surface-base: var(--desk);
+  --surface-highlight: color-mix(in srgb, var(--workspace-tint) 68%, var(--ink));
+  --workspace-wash: color-mix(in srgb, var(--surface-highlight) calc(var(--workspace-amount) * 35%), transparent);
+}
+:root[data-workspace-effect='Gradient'] :is(.vault-shell, .vault-settings) {
+  --surface-layer: linear-gradient(128deg, var(--workspace-wash), transparent 55%, var(--workspace-wash)), var(--desk);
+}
+:root:is([data-workspace-effect='Transparent'], [data-workspace-effect='Frosted']) :is(.vault-shell, .vault-settings) {
+  --surface-layer: color-mix(in srgb, var(--desk) calc(100% - var(--workspace-amount) * 63%), transparent);
+  --surface-base: linear-gradient(135deg, var(--surface-highlight), var(--desk) 65%, var(--surface-highlight));
+}
+:root[data-workspace-effect='Frosted'] :is(.vault-shell, .vault-settings) {
+  --surface-blur: blur(calc(var(--workspace-amount) * 26px)) saturate(140%);
+  --surface-layer: color-mix(in srgb, var(--desk) calc(100% - var(--workspace-amount) * 44%), transparent);
+}
+:root[data-native-material] body:not(.vault-shell) { background: transparent; }
+:root[data-native-material] .vault-shell { --surface-base: transparent; }
+:root[data-workspace-effect]:not([data-workspace-effect='Solid']) .vault-shell {
+  background: var(--surface-base);
+}
+:root[data-workspace-effect]:not([data-workspace-effect='Solid']) :is(.wps-shell-root, body.vault-shell > .vault-main) {
+  background: var(--surface-layer);
+  backdrop-filter: var(--surface-blur);
+}
+:root[data-workspace-effect]:not([data-workspace-effect='Solid']) .vault-shell :is(
+  .wps-home, .wps-quick-create, .vault-editor, .vault-sidebar, [data-slot='sidebar-inner']
+) { background: transparent; }
+:root[data-workspace-effect]:not([data-workspace-effect='Solid']) .vault-shell :is(
+  .wps-titlebar, .wps-statusbar, .vault-topbar, [data-slot='sidebar-container']
+) { background: color-mix(in srgb, var(--list) 54%, transparent); }
+
+/* Accent treatments use a separate amount and keep labels fully opaque. */
+:root[data-accent-effect] :is(.vault-shell, .vault-settings) {
+  --effect-color: var(--button-tone, #2563eb);
+  --effect-label: var(--primary-foreground, white);
+  --gradient-end: color-mix(in srgb, var(--effect-color) 58%, black);
+  --effect-mix: color-mix(in srgb, var(--theme-accent) calc(var(--accent-amount) * 65%), transparent);
+}
+:root[data-accent-effect='Transparent'] :is(.vault-shell, .vault-settings) {
+  --effect-label: var(--accent-ink);
+  --effect-color: color-mix(in srgb, var(--selection) calc(100% - var(--accent-amount) * 100%), transparent);
+}
+:root[data-accent-effect='Transparent'] :is(.vault-shell, .vault-settings) :is(
+  .vault-create, .vault-files-new-btn, .nv-save-theme, .nv-window-count, .nv-theme-mode[aria-pressed='true']
+) {
+  transition: none;
+  background: var(--effect-color);
+  color: var(--effect-label);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-ink) 62%, transparent);
+}
+:root[data-accent-effect='Glow'] :is(.vault-shell, .vault-settings) :is(
+  .vault-create, .vault-files-new-btn, .nv-save-theme, .nv-window-count, .nv-theme-mode[aria-pressed='true'],
+  .wps-doc-tab[data-active], .vault-nav-button[data-active='true']
+) {
+  box-shadow: 0 0 calc(20px * var(--accent-amount)) var(--effect-mix);
+}
+:root[data-accent-effect='Gradient'] :is(.vault-shell, .vault-settings) :is(
+  .vault-create, .vault-files-new-btn, .nv-save-theme, .nv-window-count, .nv-theme-mode[aria-pressed='true']
+) {
+  transition: none;
+  background: linear-gradient(115deg, var(--effect-color),
+    color-mix(in srgb, var(--effect-color) calc(100% - var(--accent-amount) * 100%), var(--gradient-end)));
+  color: var(--effect-label);
 }

@@ -1,3 +1,7 @@
+import { createPortal } from 'react-dom'
+import { openDocumentWindow, type DocumentWindow } from '@/components/layout/document-window'
+import { shortcutFor, usePreferences } from '@/components/desktop-preferences'
+import { restoreSession } from './desktop-session'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react'
 import { toast } from 'sonner'
 import type { ExternalFilePayload } from '../../../../preload/index.d'
@@ -151,7 +155,7 @@ const dateLong = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   year: 'numeric'
 })
-const shortcut = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'
+
 const noteName = (note: Note): string => note.title.trim() || 'Untitled note'
 const folderColorNames = Object.keys(folderColors) as FolderColor[]
 
@@ -253,6 +257,14 @@ export default function Dashboard(): JSX.Element {
   const [activeTabId, setActiveTabId] = useState<string | 'home'>('home')
   const [closedTabIds, setClosedTabIds] = useState<string[]>([])
   const [dirtyTabIds, setDirtyTabIds] = useState<Set<string>>(() => new Set())
+  const { keys } = usePreferences()
+  const [mode, setMode] = useState<'normal' | 'focus' | 'zen'>('normal')
+  const [pins, setPins] = useState<string[]>([])
+  const [folderPins, setFolderPins] = useState<string[]>([])
+  const [icons, setIcons] = useState<Record<string, string>>({})
+  const [windows, setWindows] = useState<DocumentWindow[]>([])
+  const windowMap = useRef(new Map<string, DocumentWindow>())
+  const [sessionKey, setSessionKey] = useState('')
   const [zoom, setZoom] = useState(100)
   const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme())
   const [resolvedTheme, setResolvedTheme] = useState(() => resolveTheme(theme))
@@ -294,7 +306,57 @@ export default function Dashboard(): JSX.Element {
   useEffect(() => {
     latestVaultRef.current = { notes, folders: customFolders, tags: customTags, vaultName }
   }, [notes, customFolders, customTags, vaultName])
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile, toggleSidebar } = useSidebar()
+
+  const restoreDesktop = useCallback((path: string, files: Note[], dirs: NoteFolder[]) => {
+    const key = 'notevault.session:' + path
+    let raw: string | null = null
+    try {
+      raw = localStorage.getItem(key)
+    } catch {
+      /* Storage unavailable. */
+    }
+    const saved = restoreSession(raw, files, dirs)
+    setOpenTabIds(saved.tabs)
+    setActiveTabId(saved.active)
+    setClosedTabIds(saved.closed)
+    setPins(saved.pins)
+    setFolderPins(saved.folders)
+    setIcons(saved.icons)
+    setSessionKey(key)
+  }, [])
+
+  useEffect(() => {
+    if (!sessionKey) return
+    try {
+      localStorage.setItem(
+        sessionKey,
+        JSON.stringify({
+          tabs: openTabIds,
+          active: activeTabId,
+          closed: closedTabIds,
+          pins,
+          folders: folderPins,
+          icons
+        })
+      )
+    } catch {
+      /* Keep the current session usable even if storage is full. */
+    }
+  }, [sessionKey, openTabIds, activeTabId, closedTabIds, pins, folderPins, icons])
+
+  useEffect(() => {
+    if (activeTabId === 'home') setMode('normal')
+  }, [activeTabId])
+
+  useEffect(() => {
+    for (const win of windows) {
+      const note = notes.find((item) => item.id === win.id && !item.trashed)
+      if (!note) win.child.close()
+      else if (!win.child.closed)
+        win.child.document.title = (note.fileName || note.title || 'Untitled') + ' — NoteVault'
+    }
+  }, [notes, windows])
 
   const folderDialogOpen = folderDialog !== null
   const activeCustomFolders = customFolders.filter((folder) => !folder.trashed)
@@ -352,32 +414,6 @@ export default function Dashboard(): JSX.Element {
   const externalStatus = editorVisible && selected?.externalPath
     ? externalSaveStatus[selected.externalPath]
     : undefined
-  const lowerFileName = selected?.fileName?.toLowerCase() ?? ''
-  const isPptx = lowerFileName.endsWith('.pptx')
-  const isXlsx = lowerFileName.endsWith('.xlsx')
-  const isDocx = lowerFileName.endsWith('.docx')
-  const isExcalidraw = lowerFileName.endsWith('.excalidraw')
-  const isArchFlow = lowerFileName.endsWith('.archflow')
-  const isCsv = lowerFileName.endsWith('.csv')
-  const codeDataKind: CodeDataKind | null = lowerFileName.endsWith('.json')
-    ? 'json'
-    : lowerFileName.endsWith('.yaml') || lowerFileName.endsWith('.yml')
-      ? 'yaml'
-      : lowerFileName.endsWith('.sql')
-        ? 'sql'
-        : lowerFileName.endsWith('.env')
-          ? 'env'
-          : null
-  const isMdx =
-    !!selected?.fileName &&
-    !isPptx &&
-    !isXlsx &&
-    !isDocx &&
-    !isExcalidraw &&
-    !isArchFlow &&
-    !isCsv &&
-    !codeDataKind
-
   const flushDiskSave = useCallback((sourcePath = activeVaultPath.current): Promise<boolean> => {
     if (!window.api?.vault || !sourcePath || sourcePath !== activeVaultPath.current) {
       return Promise.resolve(false)
@@ -668,6 +704,11 @@ export default function Dashboard(): JSX.Element {
 
   const openNoteInTab = useCallback(
     (note: Note, keepView = false): void => {
+      const detached = windowMap.current.get(note.id)
+      if (detached && !detached.child.closed) {
+        detached.child.focus()
+        return
+      }
       if (!keepView) setView(note.folder ?? 'all')
       else setView((current) => inView(note, current) ? current : 'all')
       if (!keepView) setTypeFilter('all')
@@ -682,6 +723,11 @@ export default function Dashboard(): JSX.Element {
   )
 
   const selectTab = useCallback((id: string): void => {
+    const detached = windowMap.current.get(id)
+    if (detached && !detached.child.closed) {
+      detached.child.focus()
+      return
+    }
     setView('all')
     setQuery('')
     setTypeFilter('all')
@@ -693,56 +739,105 @@ export default function Dashboard(): JSX.Element {
     (noteId: string): void => {
       const idx = openTabIds.indexOf(noteId)
       if (idx === -1) return
+      setPins((prev) => prev.filter((id) => id !== noteId))
       const next = openTabIds.filter((id) => id !== noteId)
       setOpenTabIds(next)
-      if (activeTabId === noteId) selectTab(next[idx] ?? next[idx - 1] ?? 'home')
+      if (activeTabId === noteId) {
+        const available = (id: string): boolean => !windowMap.current.has(id)
+        selectTab(next.slice(idx).find(available) ?? next.slice(0, idx).reverse().find(available) ?? 'home')
+      }
       setClosedTabIds((prev) => [noteId, ...prev.filter((id) => id !== noteId)].slice(0, 15))
     },
     [activeTabId, openTabIds, selectTab]
   )
 
-  const closeOtherTabs = useCallback((keepId: string): void => {
-    setOpenTabIds((prev) => {
-      const removed = prev.filter((id) => id !== keepId)
-      if (removed.length > 0) {
-        setClosedTabIds((c) => [...removed, ...c.filter((id) => !removed.includes(id))].slice(0, 15))
-      }
-      return prev.includes(keepId) ? [keepId] : []
-    })
+  function closeUnpinned(keepId = 'home'): void {
+    const removed = openTabIds.filter(
+      (id) => id !== keepId && !pins.includes(id) && !windowMap.current.has(id)
+    )
+    setClosedTabIds((prev) =>
+      [...removed, ...prev.filter((id) => !removed.includes(id))].slice(0, 15)
+    )
+    setOpenTabIds(openTabIds.filter((id) => !removed.includes(id)))
     selectTab(keepId)
-  }, [selectTab])
+  }
 
-  const closeAllTabs = useCallback((): void => {
-    setOpenTabIds((prev) => {
-      if (prev.length > 0) {
-        setClosedTabIds((c) => [...prev, ...c.filter((id) => !prev.includes(id))].slice(0, 15))
+  function detach(id: string): void {
+    if (windowMap.current.has(id)) return
+    if (id === activeTabId) drawingSaveRef.current?.()
+    const win = openDocumentWindow(id, () => {
+      if (!windowMap.current.delete(id)) return
+      setWindows([...windowMap.current.values()])
+    })
+    if (!win) {
+      toast.error('Could not open a document window')
+      return
+    }
+    windowMap.current.set(id, win)
+    setWindows([...windowMap.current.values()])
+    if (activeTabId === id) {
+      const other = openTabIds.find((tab) => !windowMap.current.has(tab))
+      selectTab(other ?? 'home')
+    }
+  }
+
+  function dock(id?: string): void {
+    const targets = windows.filter((win) => !id || win.id === id)
+    if (!targets.length) return
+    for (const win of targets) {
+      win.drawing.current?.()
+      windowMap.current.delete(win.id)
+      win.child.close()
+    }
+    setWindows([...windowMap.current.values()])
+    selectTab(targets[0].id)
+    window.focus()
+  }
+
+  useEffect(() => {
+    const cleanup = windows.map((win) => {
+      const handle = (event: KeyboardEvent): void => {
+        if (!event.defaultPrevented && !event.repeat && shortcutFor(event) === keys['Detach tab']) {
+          event.preventDefault()
+          dock(win.id)
+        }
       }
-      return []
+      win.child.addEventListener('keydown', handle)
+      return () => win.child.removeEventListener('keydown', handle)
     })
-    selectTab('home')
-  }, [selectTab])
+    return () => cleanup.forEach((remove) => remove())
+  })
 
-  const reopenClosedTab = useCallback((): void => {
-    setClosedTabIds((prev) => {
-      const [latestId, ...rest] = prev
-      if (!latestId) return prev
-      const target = notes.find((n) => n.id === latestId && !n.trashed)
-      if (target) openNoteInTab(target, true)
-      return rest
-    })
-  }, [notes, openNoteInTab])
+  function togglePin(id: string): void {
+    const next = pins.includes(id) ? pins.filter((item) => item !== id) : [...pins, id]
+    setPins(next)
+    setOpenTabIds([...next, ...openTabIds.filter((item) => !next.includes(item))])
+  }
 
-  const reorderTabs = useCallback((fromId: string, toId: string): void => {
-    setOpenTabIds((prev) => {
-      const fromIdx = prev.indexOf(fromId)
-      const toIdx = prev.indexOf(toId)
-      if (fromIdx === -1 || toIdx === -1) return prev
-      const next = [...prev]
-      const [moved] = next.splice(fromIdx, 1)
-      next.splice(toIdx, 0, moved)
-      return next
-    })
-  }, [])
+  const closedTabs = closedTabIds
+    .map((id) => notes.find((note) => note.id === id && !note.trashed))
+    .filter((note): note is Note => !!note)
+  const reopenClosedTab = (): void => {
+    if (closedTabs[0]) openNoteInTab(closedTabs[0], true)
+  }
+
+  const reorderTabs = useCallback(
+    (fromId: string, toId: string): void => {
+      if (pins.includes(fromId) !== pins.includes(toId)) return
+      const reorder = (prev: string[]): string[] => {
+        const fromIdx = prev.indexOf(fromId)
+        const toIdx = prev.indexOf(toId)
+        if (fromIdx === -1 || toIdx === -1) return prev
+        const next = [...prev]
+        const [moved] = next.splice(fromIdx, 1)
+        next.splice(toIdx, 0, moved)
+        return next
+      }
+      setOpenTabIds(reorder)
+      if (pins.includes(fromId)) setPins(reorder)
+    },
+    [pins]
+  )
 
   function openFolderNote(note: Note): void {
     openNoteInTab(note)
@@ -940,62 +1035,65 @@ export default function Dashboard(): JSX.Element {
     setTheme(next)
   }, [resolvedTheme])
 
+  function toggleMode(next: 'focus' | 'zen'): void {
+    if (editorOpen) setMode((prev) => prev === next ? 'normal' : next)
+  }
+
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (folderDialogOpen || settingsOpen || !(event.ctrlKey || event.metaKey) || event.altKey) {
+    function handleKeyDown(event: KeyboardEvent): void {
+      if (folderDialogOpen || settingsOpen || commandOpen || event.defaultPrevented) return
+      if (event.key === 'Escape' && mode !== 'normal') {
+        setMode('normal')
         return
       }
-      if (event.key === 'Tab') {
-        const cycle: Array<string | 'home'> = ['home', ...openTabIds]
-        if (cycle.length <= 1) return
-        event.preventDefault()
-        const idx = cycle.indexOf(activeTabId)
-        const nextIdx = event.shiftKey
-          ? (idx - 1 + cycle.length) % cycle.length
-          : (idx + 1) % cycle.length
-        selectTab(cycle[nextIdx])
-        return
-      }
-      if (event.shiftKey) return
-      switch (event.key.toLowerCase()) {
-        case 'n':
-          event.preventDefault()
+      const key = shortcutFor(event)
+      if (!key) return
+      const cycle = ['home', ...openTabIds.filter((id) => !windowMap.current.has(id))]
+      switch (key) {
+        case keys['Next tab']:
+        case keys['Previous tab']: {
+          const step = key === keys['Next tab'] ? 1 : -1
+          selectTab(cycle[(cycle.indexOf(activeTabId) + step + cycle.length) % cycle.length])
+          break
+        }
+        case keys['New note']:
           if (!event.repeat) createNote()
           break
-        case 'k':
-          event.preventDefault()
-          setCommandOpen((prev) => !prev)
+        case keys.Search:
+          setCommandOpen(true)
           break
-        case 'w':
-          if (activeTabId !== 'home') {
-            event.preventDefault()
-            closeTab(activeTabId)
-          }
+        case keys['Detach tab']:
+          if (editorOpen && !event.repeat) detach(activeTabId)
           break
-        case 'o':
-          if (window.api?.externalFile) {
-            event.preventDefault()
-            void openExternalFileFromDialog()
-          }
+        case keys['Close tab']:
+          if (!editorOpen) return
+          closeTab(activeTabId)
           break
-        case ',':
-          event.preventDefault()
+        case keys['Open file']:
+          void openExternalFileFromDialog()
+          break
+        case keys.Settings:
           openSettings()
           break
+        case keys.Sidebar:
+          toggleSidebar()
+          break
+        case keys['Reopen closed tab']:
+          reopenClosedTab()
+          break
+        case keys['Focus mode']:
+          toggleMode('focus')
+          break
+        case keys['Distraction-free mode']:
+          toggleMode('zen')
+          break
+        default: return
       }
+      event.preventDefault()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [
-    activeTabId,
-    closeTab,
-    createNote,
-    folderDialogOpen,
-    openSettings,
-    openTabIds,
-    selectTab,
-    settingsOpen
-  ])
+  })
 
   function saveTagsList(next: string[]): void {
     latestVaultRef.current = { ...latestVaultRef.current, tags: next }
@@ -1124,7 +1222,10 @@ export default function Dashboard(): JSX.Element {
 
   useEffect(() => {
     let active = true
-    if (!window.api?.vault) return
+    if (!window.api?.vault) {
+      restoreDesktop('browser', latestVaultRef.current.notes, latestVaultRef.current.folders)
+      return
+    }
     void window.api.vault
       .load()
       .then((result) => {
@@ -1163,6 +1264,7 @@ export default function Dashboard(): JSX.Element {
           setCustomTags(initialTags)
           void flushDiskSave()
         }
+        restoreDesktop(result.vaultPath, latestVaultRef.current.notes, latestVaultRef.current.folders)
         void window.api.externalFile?.consumePending().then((payload) => {
           if (active && payload) openExternalPayload(payload)
         })
@@ -1172,6 +1274,8 @@ export default function Dashboard(): JSX.Element {
           setVaultLoadError(error instanceof Error ? error.message : 'Could not open the vault.')
       })
     const handleBeforeUnload = (): void => {
+      drawingSaveRef.current?.()
+      for (const win of windowMap.current.values()) win.drawing.current?.()
       if (diskSaveTimer.current !== null) void flushDiskSave()
     }
     window.addEventListener('beforeunload', handleBeforeUnload)
@@ -1182,7 +1286,7 @@ export default function Dashboard(): JSX.Element {
         void flushDiskSave()
       }
     }
-  }, [flushDiskSave, openExternalPayload])
+  }, [flushDiskSave, openExternalPayload, restoreDesktop])
 
   useEffect(() => {
     const externalApi = window.api?.externalFile
@@ -1202,7 +1306,7 @@ export default function Dashboard(): JSX.Element {
   }, [openExternalPayload])
 
   function updateNote(id: string, changes: Partial<Note>): void {
-    setSelectedId(id)
+    if (!windowMap.current.has(id)) setSelectedId(id)
     setDirtyTabIds((prev) => {
       if (prev.has(id)) return prev
       const next = new Set(prev)
@@ -1460,39 +1564,216 @@ export default function Dashboard(): JSX.Element {
     </Dialog>
   )
 
-  const documentHeading = selected && (
-    <DocumentHeading
-      note={selected}
-      titleInput={titleInput}
-      onUpdate={updateNote}
-      onNavigate={navigate}
-    />
-  )
+  function renderEditor(selected: Note, detached?: DocumentWindow): JSX.Element {
+    const lowerFileName = selected.fileName?.toLowerCase() ?? ''
+    const isPptx = lowerFileName.endsWith('.pptx')
+    const isXlsx = lowerFileName.endsWith('.xlsx')
+    const isDocx = lowerFileName.endsWith('.docx')
+    const isExcalidraw = lowerFileName.endsWith('.excalidraw')
+    const isArchFlow = lowerFileName.endsWith('.archflow')
+    const isCsv = lowerFileName.endsWith('.csv')
+    const codeDataKind: CodeDataKind | null = lowerFileName.endsWith('.json')
+      ? 'json'
+      : lowerFileName.endsWith('.yaml') || lowerFileName.endsWith('.yml')
+        ? 'yaml'
+        : lowerFileName.endsWith('.sql')
+          ? 'sql'
+          : lowerFileName.endsWith('.env')
+            ? 'env'
+            : null
+    const isMdx =
+      !!selected.fileName &&
+      !isPptx &&
+      !isXlsx &&
+      !isDocx &&
+      !isExcalidraw &&
+      !isArchFlow &&
+      !isCsv &&
+      !codeDataKind
+
+    const documentHeading = (
+      <DocumentHeading
+        note={selected}
+        titleInput={detached?.title ?? titleInput}
+        onUpdate={updateNote}
+        onNavigate={navigate}
+      />
+    )
+    return (
+      <div className="vault-paper-scroll" key={selected.id} style={{ zoom: `${zoom}%` }}>
+        <Suspense
+          fallback={
+            <div className="space-y-4 p-5" role="status" aria-label="Loading editor">
+              <Skeleton className="h-6 w-1/3" />
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-40 w-full" />
+            </div>
+          }
+        >
+          {isPptx ? (
+            <PptxDocument
+              noteId={selected.id}
+              fileName={selected.fileName ?? 'Presentation.pptx'}
+              heading={documentHeading}
+              value={selected.body}
+              readOnly={selected.trashed}
+              onChange={(body) => updateNote(selected.id, { body, updatedAt: Date.now() })}
+            />
+          ) : isXlsx ? (
+            <XlsxDocument
+              noteId={selected.id}
+              heading={documentHeading}
+              value={selected.body}
+              readOnly={selected.trashed}
+              onChange={(body) => updateNote(selected.id, { body, updatedAt: Date.now() })}
+            />
+          ) : isArchFlow ? (
+            <ArchFlowDocument
+              appTheme={resolvedTheme}
+              noteId={selected.id}
+              fileName={selected.fileName ?? 'Schema.archflow'}
+              heading={documentHeading}
+              value={selected.body}
+              readOnly={selected.trashed}
+              onChange={(body) => updateNote(selected.id, { body, updatedAt: Date.now() })}
+            />
+          ) : isExcalidraw ? (
+            <ExcalidrawDocument
+              appTheme={resolvedTheme}
+              noteId={selected.id}
+              flushSaveRef={detached?.drawing ?? drawingSaveRef}
+              fileName={selected.fileName ?? 'Drawing.excalidraw'}
+              heading={documentHeading}
+              value={selected.body}
+              readOnly={selected.trashed}
+              onChange={(body) => updateNote(selected.id, { body, updatedAt: Date.now() })}
+            />
+          ) : isDocx ? (
+            <DocxDocument
+              key={`${selected.id}:${selected.externalRevision ?? ''}`}
+              noteId={selected.id}
+              fileName={selected.fileName ?? 'Document.docx'}
+              heading={documentHeading}
+              value={selected.body}
+              readOnly={selected.trashed}
+              sourcePath={selected.externalPath}
+              onReplaceOriginal={
+                selected.externalEdited && selected.externalRevision
+                  ? () => replaceOriginalDocx(selected.id)
+                  : undefined
+              }
+              onChange={(body) => updateNote(selected.id, { body, updatedAt: Date.now() })}
+            />
+          ) : isCsv ? (
+            <CsvDocument
+              noteId={selected.id}
+              fileName={selected.fileName ?? 'data.csv'}
+              heading={documentHeading}
+              value={selected.body}
+              readOnly={selected.trashed}
+              onChange={(body) => updateNote(selected.id, { body, updatedAt: Date.now() })}
+            />
+          ) : codeDataKind ? (
+            <CodeDataDocument
+              appTheme={resolvedTheme}
+              noteId={selected.id}
+              fileName={selected.fileName ?? `file.${codeDataKind}`}
+              kind={codeDataKind}
+              heading={documentHeading}
+              value={selected.body}
+              readOnly={selected.trashed}
+              onChange={(body) => updateNote(selected.id, { body, updatedAt: Date.now() })}
+            />
+          ) : isMdx ? (
+            <MdxDocument
+              key={selected.id}
+              notes={notes}
+              openNote={(note) => openNoteInTab(note, true)}
+              heading={documentHeading}
+              value={selected.body}
+              readOnly={selected.trashed}
+              onChange={(body) => updateNote(selected.id, { body, updatedAt: Date.now() })}
+            />
+          ) : (
+            <article className="vault-paper">
+              {documentHeading}
+              <div className="vault-document-divider" />
+              <textarea
+                className="vault-document-body"
+                aria-label="Note body"
+                placeholder="Start writing…"
+                value={selected.body}
+                readOnly={selected.trashed}
+                onChange={(event) =>
+                  updateNote(selected.id, {
+                    body: event.target.value,
+                    updatedAt: Date.now()
+                  })
+                }
+              />
+            </article>
+          )}
+        </Suspense>
+      </div>
+    )
+  }
 
   const homeFiles = useMemo(() => notes.filter((note) => inView(note, 'all')), [notes])
-  const openTabs = openTabIds
+  const openTabs = openTabIds.filter((id) => !windows.some((win) => win.id === id))
     .map((id) => notes.find((n) => n.id === id && !n.trashed))
     .filter((n): n is Note => !!n)
   const effectiveSelected = editorVisible ? selected : undefined
 
   function moveToTrash(note: Note): void {
-    updateNote(note.id, { trashed: true, trashedAt: Date.now() })
+    updateNote(note.id, { trashed: true, trashedAt: currentTimestamp() })
     if (openTabIds.includes(note.id)) closeTab(note.id)
   }
 
   return (
-    <div className="wps-shell-root">
+    <div className="wps-shell-root" data-mode={editorOpen ? mode : 'normal'}>
+      {windows.map((win) => {
+        const note = notes.find((n) => n.id === win.id && !n.trashed)
+        if (!note || win.child.closed) return null
+        return createPortal(
+          <>
+            <header className="vault-topbar nv-window-header">
+              {renderFileTypeIcon(note.fileName || '', 16)}
+              <strong className="flex-1 truncate">{note.fileName || note.title || 'Untitled'}</strong>
+              <span role="status">{saveError || (note.externalPath && externalSaveStatus[note.externalPath] === 'failed')
+                ? 'Save failed' : dirtyTabIds.has(note.id) || (note.externalPath && externalSaveStatus[note.externalPath] === 'pending')
+                  ? 'Saving…' : 'Saved'}</span>
+              <Button size="sm" variant="outline" title={'Return to main window · ' + keys['Detach tab']}
+                onClick={() => dock(note.id)}>
+                <ArrowLeft size={14}/> Return to tab bar
+              </Button>
+            </header>
+            <section className="vault-editor flex-1" data-mdx={!!note.fileName || undefined}>
+              {renderEditor(note, win)}
+            </section>
+          </>, win.host, win.id)
+      })}
+      {mode === 'zen' && editorOpen && (
+        <button className="vault-exit-zen" onClick={() => setMode('normal')}>Exit · Esc</button>
+      )}
       <TitleBar
         openTabs={openTabs}
+        detachedTabs={windows.flatMap((win) => notes.filter((n) => n.id === win.id && !n.trashed))}
+        onDock={dock}
         activeTabId={activeTabId}
         dirtyTabIds={dirtyTabIds}
-        closedTabIds={closedTabIds}
+        closedTabs={closedTabs}
+        pins={pins}
+        onPin={togglePin}
+        onDetach={detach}
+        onRestore={(note) => openNoteInTab(note, true)}
+        mode={mode}
+        onMode={toggleMode}
         theme={resolvedTheme}
         onSelectHome={() => selectTab('home')}
         onSelectTab={selectTab}
         onCloseTab={closeTab}
-        onCloseOtherTabs={closeOtherTabs}
-        onCloseAllTabs={closeAllTabs}
+        onCloseOtherTabs={closeUnpinned}
+        onCloseAllTabs={() => closeUnpinned()}
         onReopenClosedTab={reopenClosedTab}
         onReorderTabs={reorderTabs}
         onNewDocument={() => openFolderDialog({ mode: 'file' })}
@@ -1543,7 +1824,12 @@ export default function Dashboard(): JSX.Element {
         }}
         onCreateTag={(tag) => createTag(tag)}
         onDeleteTag={deleteTag}
-        shortcut={shortcut}
+        shortcut={keys.Settings}
+        folderPins={folderPins}
+        folderIcons={icons}
+        onFolderIcon={(id, icon) => setIcons((prev) => ({ ...prev, [id]: icon }))}
+        onPinFolder={(id) => setFolderPins((prev) =>
+          prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id])}
         onNavigate={navigate}
         onSettings={() => openSettings()}
       />
@@ -1589,7 +1875,7 @@ export default function Dashboard(): JSX.Element {
                     <X size={15} aria-hidden="true" />
                   </button>
                 ) : (
-                  <kbd>{shortcut}K</kbd>
+                  <kbd>{keys.Search}</kbd>
                 )}
               </div>
               {editorVisible && selected && !selected.trashed && (
@@ -1691,6 +1977,7 @@ export default function Dashboard(): JSX.Element {
           />
         ) : showingFolder && activeFolderOption ? (
           <FolderView
+            icons={icons}
             folder={activeFolderOption}
             customFolder={activeCustomFolder}
             allCustomFolders={activeCustomFolders}
@@ -1916,9 +2203,7 @@ export default function Dashboard(): JSX.Element {
 
             <section
               className="vault-editor"
-              data-mdx={
-                isMdx || isPptx || isXlsx || isDocx || isExcalidraw || isArchFlow || isCsv || !!codeDataKind || undefined
-              }
+              data-mdx={!!selected?.fileName || undefined}
               aria-label="Note editor"
             >
               {selected ? (
@@ -1970,139 +2255,11 @@ export default function Dashboard(): JSX.Element {
                       )}
                     </div>
                   )}
-                  <div
-                    className="vault-paper-scroll"
-                    key={selected.id}
-                    style={{ zoom: `${zoom}%` }}
-                  >
-                    <Suspense
-                      fallback={
-                        <div className="space-y-4 p-5" role="status" aria-label="Loading editor">
-                          <Skeleton className="h-6 w-1/3" />
-                          <Skeleton className="h-9 w-full" />
-                          <Skeleton className="h-40 w-full" />
-                        </div>
-                      }
-                    >
-                      {isPptx ? (
-                        <PptxDocument
-                          noteId={selected.id}
-                          fileName={selected.fileName ?? 'Presentation.pptx'}
-                          heading={documentHeading}
-                          value={selected.body}
-                          readOnly={selected.trashed}
-                          onChange={(body) =>
-                            updateNote(selected.id, { body, updatedAt: Date.now() })
-                          }
-                        />
-                      ) : isXlsx ? (
-                        <XlsxDocument
-                          noteId={selected.id}
-                          heading={documentHeading}
-                          value={selected.body}
-                          readOnly={selected.trashed}
-                          onChange={(body) =>
-                            updateNote(selected.id, { body, updatedAt: Date.now() })
-                          }
-                        />
-                      ) : isArchFlow ? (
-                        <ArchFlowDocument
-                          appTheme={resolvedTheme}
-                          noteId={selected.id}
-                          fileName={selected.fileName ?? 'Schema.archflow'}
-                          heading={documentHeading}
-                          value={selected.body}
-                          readOnly={selected.trashed}
-                          onChange={(body) =>
-                            updateNote(selected.id, { body, updatedAt: Date.now() })
-                          }
-                        />
-                      ) : isExcalidraw ? (
-                        <ExcalidrawDocument
-                          appTheme={resolvedTheme}
-                          noteId={selected.id}
-                          flushSaveRef={drawingSaveRef}
-                          fileName={selected.fileName ?? 'Drawing.excalidraw'}
-                          heading={documentHeading}
-                          value={selected.body}
-                          readOnly={selected.trashed}
-                          onChange={(body) =>
-                            updateNote(selected.id, { body, updatedAt: Date.now() })
-                          }
-                        />
-                      ) : isDocx ? (
-                        <DocxDocument
-                          key={`${selected.id}:${selected.externalRevision ?? ''}`}
-                          noteId={selected.id}
-                          fileName={selected.fileName ?? 'Document.docx'}
-                          heading={documentHeading}
-                          value={selected.body}
-                          readOnly={selected.trashed}
-                          sourcePath={selected.externalPath}
-                          onReplaceOriginal={selected.externalEdited && selected.externalRevision
-                            ? () => replaceOriginalDocx(selected.id)
-                            : undefined}
-                          onChange={(body) =>
-                            updateNote(selected.id, { body, updatedAt: Date.now() })
-                          }
-                        />
-                      ) : isCsv ? (
-                        <CsvDocument
-                          noteId={selected.id}
-                          fileName={selected.fileName ?? 'data.csv'}
-                          heading={documentHeading}
-                          value={selected.body}
-                          readOnly={selected.trashed}
-                          onChange={(body) =>
-                            updateNote(selected.id, { body, updatedAt: Date.now() })
-                          }
-                        />
-                      ) : codeDataKind ? (
-                        <CodeDataDocument
-                          appTheme={resolvedTheme}
-                          noteId={selected.id}
-                          fileName={selected.fileName ?? `file.${codeDataKind}`}
-                          kind={codeDataKind}
-                          heading={documentHeading}
-                          value={selected.body}
-                          readOnly={selected.trashed}
-                          onChange={(body) =>
-                            updateNote(selected.id, { body, updatedAt: Date.now() })
-                          }
-                        />
-                      ) : isMdx ? (
-                        <MdxDocument
-                          key={selected.id}
-                          notes={notes}
-                          openNote={(note) => openNoteInTab(note, true)}
-                          heading={documentHeading}
-                          value={selected.body}
-                          readOnly={selected.trashed}
-                          onChange={(body) =>
-                            updateNote(selected.id, { body, updatedAt: Date.now() })
-                          }
-                        />
-                      ) : (
-                        <article className="vault-paper">
-                          {documentHeading}
-                          <div className="vault-document-divider" />
-                          <textarea
-                            className="vault-document-body"
-                            aria-label="Note body"
-                            placeholder="Start writing…"
-                            value={selected.body}
-                            readOnly={selected.trashed}
-                            onChange={(event) =>
-                              updateNote(selected.id, {
-                                body: event.target.value,
-                                updatedAt: Date.now()
-                              })
-                            }
-                          />
-                        </article>
-                      )}
-                    </Suspense>
-                  </div>
+                  {windows.some((win) => win.id === selected.id) ? (
+                    <button className="m-auto cursor-pointer underline" onClick={() => windowMap.current.get(selected.id)?.child.focus()}>
+                      Show document in separate window
+                    </button>
+                  ) : renderEditor(selected)}
                 </>
               ) : (
                 <div className="vault-editor-empty">
@@ -2159,6 +2316,7 @@ export default function Dashboard(): JSX.Element {
             throw new Error('Open the vault successfully before continuing.')
           }
           drawingSaveRef.current?.()
+          for (const win of windows) win.drawing.current?.()
           while (diskSaveTimer.current !== null || diskSaveInFlight.current || diskSaveFailed.current) {
             const ok = diskSaveTimer.current !== null || diskSaveFailed.current
               ? await flushDiskSave()
@@ -2167,6 +2325,8 @@ export default function Dashboard(): JSX.Element {
           }
         }}
         beforeVaultChange={async () => {
+          if (windows.length) throw new Error('Return detached documents to the main window before changing vaults.')
+          drawingSaveRef.current?.()
           const ok =
             diskSaveTimer.current !== null || diskSaveFailed.current
               ? await flushDiskSave()
@@ -2188,6 +2348,12 @@ export default function Dashboard(): JSX.Element {
             vaultName: next.vaultName
           }
           setVaultName(next.vaultName)
+          if (next.vaultPath !== vaultPath) {
+            setView('all')
+            setQuery('')
+            setSelectedId(undefined)
+            restoreDesktop(next.vaultPath, next.notes, next.folders)
+          }
           setVaultPath(next.vaultPath)
           setNotes(next.notes)
           setCustomFolders(next.folders)

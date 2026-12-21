@@ -1,3 +1,4 @@
+import { usePreferences } from '../desktop-preferences'
 import type { JSX } from 'react'
 import { FilePlus, FolderOpen, FolderPlus, Home, Moon, Settings, Star, Sun, Trash2 } from 'lucide-react'
 import { renderFileTypeIcon } from '@/components/all-files-view'
@@ -43,6 +44,7 @@ export function CommandPalette({
   onToggleTheme,
   onOpenSettings
 }: CommandPaletteProps): JSX.Element {
+  const { keys } = usePreferences()
   const activeNotes = open ? notes.filter((n) => !n.trashed) : []
 
   function run(fn: () => void): void {
@@ -65,7 +67,7 @@ export function CommandPalette({
           <CommandItem onSelect={() => run(onNewNote)}>
             <FilePlus />
             <span>New Note</span>
-            <CommandShortcut>Ctrl+N</CommandShortcut>
+            <CommandShortcut>{keys['New note']}</CommandShortcut>
           </CommandItem>
           <CommandItem onSelect={() => run(onNewFile)}>
             <FilePlus />
@@ -79,7 +81,7 @@ export function CommandPalette({
             <CommandItem onSelect={() => run(onOpenExternal)}>
               <FolderOpen />
               <span>Open Local File…</span>
-              <CommandShortcut>Ctrl+O</CommandShortcut>
+              <CommandShortcut>{keys['Open file']}</CommandShortcut>
             </CommandItem>
           )}
           <CommandItem onSelect={() => run(onToggleTheme)}>
@@ -89,7 +91,7 @@ export function CommandPalette({
           <CommandItem onSelect={() => run(onOpenSettings)}>
             <Settings />
             <span>Open Settings</span>
-            <CommandShortcut>Ctrl+,</CommandShortcut>
+            <CommandShortcut>{keys.Settings}</CommandShortcut>
           </CommandItem>
         </CommandGroup>
 

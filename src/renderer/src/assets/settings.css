@@ -133,3 +133,249 @@ body:has(.vault-settings[data-open]) [data-slot='dialog-overlay'] {
     padding: 7px 9px;
   }
 }
+
+.nv-theme-panel {
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+  font-size: 12px;
+}
+.nv-theme-panel button:not(:disabled) { cursor: pointer; }
+.nv-theme-panel strong { color: var(--ink); font-size: 13px; font-weight: 600; }
+.nv-text-action { color: var(--accent-ink); }
+.nv-text-action:hover { text-decoration: underline; }
+.nv-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  gap: 8px;
+}
+.nv-theme-grid button {
+  border: 1px solid var(--rule);
+  padding: 4px;
+  font-size: 11px;
+  border-radius: 8px;
+  background: var(--paper);
+}
+.nv-theme-grid button:hover,
+.nv-theme-grid button[aria-pressed='true'] { border-color: var(--accent-ink); }
+.nv-theme-grid button[aria-pressed='true'] { box-shadow: 0 0 0 1px var(--accent-ink); }
+.nv-theme-sample {
+  position: relative;
+  display: block;
+  height: 38px;
+  border-radius: 5px;
+  margin-bottom: 3px;
+  overflow: hidden;
+}
+.nv-theme-sample::before {
+  content: '';
+  position: absolute;
+  inset: 7px 0 0 26%;
+  border-top-left-radius: 4px;
+  background: light-dark(#ffffffdf, #121217b0);
+}
+.nv-theme-sample i {
+  position: absolute;
+  background: currentColor;
+  height: 4px;
+  border-radius: 3px;
+  left: 34%;
+  top: 14px;
+  width: 26%;
+}
+.nv-theme-sample i:nth-child(2) { top: 23px; width: 42%; opacity: 0.35; }
+.nv-theme-sample i:nth-child(3) { left: 5%; width: 15%; top: 12px; height: 7px; }
+.nv-theme-sample svg { position: absolute; top: 4px; right: 4px; color: var(--accent-ink); }
+.nv-save-theme { padding: 7px 12px; border-radius: 6px; background: var(--primary); color: white; }
+.nv-save-theme:disabled { opacity: 0.5; }
+.nv-saved-theme, .nv-saved-theme button { display: flex; align-items: center; }
+.nv-saved-theme button { padding: 6px; border-radius: 5px; gap: 6px; }
+.nv-saved-theme button:first-child { flex: 1; min-width: 0; }
+.nv-saved-theme button:hover { background: var(--hover); }
+.nv-saved-theme i { border: 1px solid var(--rule); width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.nv-theme-mode {
+  cursor: pointer;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: capitalize;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
+.nv-theme-mode:hover { background: var(--hover); }
+.nv-theme-mode[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--accent-ink);
+  border-color: currentColor;
+  font-weight: 650;
+}
+.nv-theme-sample[data-black] { background: #000 !important; }
+.nv-theme-sample[data-black]::before { background: #1c1c1c; }
+.nv-theme-sample[data-black] svg { color: #fff; }
+
+.nv-effects-heading,
+.nv-color-heading,
+.nv-effect-slider,
+.nv-preview-page > div,
+.nv-save-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nv-effects-heading {
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.nv-effects-heading span { color: var(--muted-ink); font-size: 11px; }
+.nv-effect-preview {
+  clip-path: inset(0 round 10px);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  overflow: hidden;
+  user-select: none;
+  background:
+    radial-gradient(circle at 62% 0%, var(--surface-highlight) 0 18%, transparent 19%),
+    linear-gradient(135deg, var(--workspace-tint), var(--paper) 65%, var(--surface-highlight));
+}
+.nv-workspace-preview {
+  display: grid;
+  grid-template-columns: 29% minmax(0, 1fr);
+  background: var(--surface-layer);
+  backdrop-filter: var(--surface-blur);
+  font-size: 11px;
+  pointer-events: none;
+}
+.nv-preview-nav {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  padding: 10px;
+  background: color-mix(in srgb, var(--list) 60%, transparent);
+  border-right: 1px solid var(--rule);
+}
+.nv-preview-nav span, .nv-preview-page span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  color: var(--muted-ink);
+}
+.nv-preview-nav span:first-child {
+  background: var(--selection);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.nv-preview-page { padding: 14px 18px 17px; }
+.nv-preview-page b { font-size: 13px; font-weight: 600; }
+.nv-preview-page .nv-save-theme { color: var(--primary-foreground); gap: 3px; font-weight: 550; }
+.nv-preview-page i {
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+  margin-top: 7px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.nv-preview-page i:first-of-type { margin-top: 13px; width: 86%; }
+.nv-preview-page i:last-child { width: 53%; }
+.nv-color-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  padding-block: 2px;
+}
+.nv-effect-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.nv-effect-card + .nv-effect-card { position: relative; }
+.nv-effect-card + .nv-effect-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -16px;
+  border-left: 1px solid var(--rule);
+}
+.nv-color-heading { justify-content: flex-start; gap: 6px; }
+.nv-color-heading > svg { color: var(--muted-ink); }
+.nv-color-heading button {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  color: var(--muted-ink);
+}
+.nv-color-heading button:hover { color: var(--ink); background: var(--hover); }
+.nv-color-field, .nv-effect-select select, .nv-save-row input {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  color: var(--ink);
+  min-width: 0;
+  height: 35px;
+}
+.nv-color-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 5px;
+}
+.nv-color-field:focus-within { border-color: var(--focus); }
+.nv-picker { display: flex; align-items: center; cursor: pointer; }
+.nv-picker svg { position: absolute; right: 10px; color: var(--muted-ink); }
+.nv-picker:hover svg { color: var(--accent-ink); }
+.nv-picker input { width: 23px; height: 23px; padding: 0; cursor: pointer; }
+.nv-picker input::-webkit-color-swatch-wrapper { padding: 0; }
+.nv-picker input::-webkit-color-swatch { border-radius: 5px; border: 1px solid var(--rule); }
+.nv-color-field input[type=text] {
+  font: 12px 'Cascadia Mono', Consolas, monospace;
+  text-transform: uppercase;
+  min-width: 0;
+  flex: 1;
+  padding-inline: 9px;
+  margin-right: 24px;
+}
+.nv-color-field:has([aria-invalid=true]) { border-color: var(--destructive); }
+.nv-effect-control { display: grid; gap: 12px; }
+.nv-effect-control > label:first-child { display: grid; gap: 5px; color: var(--muted-ink); }
+.nv-effect-select { display: flex; align-items: center; position: relative; min-width: 0; }
+.nv-effect-select select {
+  appearance: none;
+  width: 100%;
+  cursor: pointer;
+  padding: 0 28px 0 10px;
+}
+.nv-effect-select svg { position: absolute; right: 9px; pointer-events: none; }
+.nv-effect-slider { flex-wrap: wrap; gap: 3px; color: var(--muted-ink); }
+.nv-effect-slider span { font-variant-numeric: tabular-nums; color: var(--ink); }
+.nv-effect-slider input {
+  width: 100%;
+  height: 18px;
+  appearance: none;
+  cursor: pointer;
+  background: linear-gradient(var(--accent-ink), var(--accent-ink)) left center no-repeat, var(--rule);
+  border-block: 7px solid transparent;
+  background-clip: padding-box;
+  border-radius: 3px;
+}
+.nv-effect-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 2px solid var(--accent-ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
+}
+.nv-save-row { border-top: 1px solid var(--rule); padding-top: 14px; }
+.nv-save-row input { flex: 1; padding-inline: 10px; }
+.nv-save-row button { height: 35px; }
+@container (max-width: 390px) {
+  .nv-color-fields { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+  .nv-effect-card + .nv-effect-card { border-top: 1px solid var(--rule); padding-top: 10px; }
+  .nv-effect-card + .nv-effect-card::before { display: none; }
+  .nv-workspace-preview { grid-template-columns: minmax(0, 1fr); }
+  .nv-preview-nav { display: none; }
+}

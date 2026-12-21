@@ -69,6 +69,7 @@ export interface AppUpdateState {
 
 export interface NoteVaultAPI {
   window?: {
+    setMaterial: (material: 'none' | 'mica' | 'acrylic') => Promise<boolean>
     minimize: () => Promise<void>
     toggleMaximize: () => Promise<boolean>
     close: () => Promise<void>

@@ -1,14 +1,17 @@
+import { EditorView } from '@uiw/react-codemirror'
+import { markdownBlocks } from './markdown-blocks'
 import {
   memo,
   useDeferredValue,
   useId,
+  useMemo,
   useRef,
   useState,
   type JSX,
   type KeyboardEvent,
   type ReactNode
 } from 'react'
-import { Code, Columns2, Eye, FileCode, Pencil } from 'lucide-react'
+import { Code, Columns2, Eye, FileCode, ListTree, Pencil } from 'lucide-react'
 import PreviewMdx from '@/components/preview.mdx'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -43,6 +46,30 @@ export function MdxDocument({
   onChange
 }: MdxSourceProps & VaultLinks & { heading: ReactNode }): JSX.Element {
   const [mode, setMode] = useState<Mode>(!readOnly && !value ? 'edit' : 'preview')
+  const [outline, setOutline] = useState(false)
+  const canvas = useRef<HTMLDivElement>(null)
+  const headings = useMemo(
+    () => (outline ? markdownBlocks(value).filter((block) => block.kind === 'heading') : []),
+    [outline, value]
+  )
+  function jump(index: number): void {
+    const root = canvas.current
+    if (!root) return
+    const source = root.querySelector<HTMLElement>('.vault-mdx-source-editor .cm-content')
+    if (source) {
+      const editor = EditorView.findFromDOM(source)
+      const offset = headings[index].start
+      const anchor = value.slice(0, offset).replace(/\r\n/g, '\n').length
+      if (editor && anchor <= editor.state.doc.length) {
+        editor.dispatch({ selection: { anchor }, scrollIntoView: true })
+        editor.focus()
+      }
+    }
+    const targets = root.querySelectorAll(
+      '.vault-mdx-block[data-kind="heading"], .vault-mdx-preview > div > :is(h1,h2,h3,h4,h5,h6)'
+    )
+    targets[index]?.scrollIntoView({ block: 'start' })
+  }
   const tabIdPrefix = useId()
   const tabRefs = useRef<Partial<Record<Mode, HTMLButtonElement | null>>>({})
 
@@ -70,6 +97,16 @@ export function MdxDocument({
             </span>
             <div className="vault-mdx-heading">{heading}</div>
           </div>
+          <Button
+            size="icon-sm"
+            variant={outline ? 'secondary' : 'ghost'}
+            title="Document outline"
+            aria-label="Document outline"
+            aria-pressed={outline}
+            onClick={() => setOutline(!outline)}
+          >
+            <ListTree size={16} />
+          </Button>
           <div className="vault-mdx-modes" role="tablist" aria-label="MDX view">
             <TooltipProvider delay={250}>
               {modes.map(({ id, label, icon: Icon }, index) => {
@@ -104,21 +141,39 @@ export function MdxDocument({
             </TooltipProvider>
           </div>
         </header>
-        <div
-          className="vault-mdx-canvas"
-          role="tabpanel"
-          aria-labelledby={`${tabIdPrefix}-${mode}`}
-          data-split={mode === 'split' || undefined}
-        >
-          {mode === 'edit' && (
-            <MdxBlockEditor value={value} readOnly={readOnly} onChange={onChange} />
+        <div className="vault-mdx-workarea">
+          {outline && (
+            <aside className="vault-document-outline" aria-label="Document outline">
+              <strong>Outline</strong>
+              {!headings.length && <p>Add a heading to see it here.</p>}
+              {headings.map((entry, index) => (
+                <button
+                  key={entry.start}
+                  onClick={() => jump(index)}
+                  style={{ paddingLeft: 6 + ((entry.level ?? 1) - 1) * 12 }}
+                >
+                  {value.slice(entry.contentStart, entry.contentEnd) || 'Untitled heading'}
+                </button>
+              ))}
+            </aside>
           )}
-          {(mode === 'source' || mode === 'split') && (
-            <MdxSourceEditor value={value} readOnly={readOnly} onChange={onChange} />
-          )}
-          {(mode === 'preview' || mode === 'split') && (
-            <MdxPreview value={value} split={mode === 'split'} />
-          )}
+          <div
+            ref={canvas}
+            className="vault-mdx-canvas"
+            role="tabpanel"
+            aria-labelledby={`${tabIdPrefix}-${mode}`}
+            data-split={mode === 'split' || undefined}
+          >
+            {mode === 'edit' && (
+              <MdxBlockEditor value={value} readOnly={readOnly} onChange={onChange} />
+            )}
+            {(mode === 'source' || mode === 'split') && (
+              <MdxSourceEditor value={value} readOnly={readOnly} onChange={onChange} />
+            )}
+            {(mode === 'preview' || mode === 'split') && (
+              <MdxPreview value={value} split={mode === 'split'} />
+            )}
+          </div>
         </div>
       </article>
     </MdxInsert>

@@ -5985,7 +5985,7 @@ input:focus-visible + .vault-folder-swatch {
   backdrop-filter: var(--surface-blur);
 }
 :root[data-workspace-effect]:not([data-workspace-effect='Solid']) .vault-shell :is(
-  .wps-home, .wps-quick-create, .vault-editor, .vault-sidebar, [data-slot='sidebar-inner']
+  .wps-home, .wps-quick-create, .vault-editor, .vault-sidebar, .vault-trash, [data-slot='sidebar-inner']
 ) { background: transparent; }
 :root[data-workspace-effect]:not([data-workspace-effect='Solid']) .vault-shell :is(
   .wps-titlebar, .wps-statusbar, .vault-topbar, [data-slot='sidebar-container']
@@ -6174,7 +6174,7 @@ input:focus-visible + .vault-folder-swatch {
   filter: blur(var(--nv-wallpaper-blur)) brightness(var(--nv-wallpaper-brightness));
   opacity: var(--nv-wallpaper-opacity);
 }
-:root[data-wallpaper] .vault-shell :is(.wps-home, .wps-quick-create, .vault-files-view, .vault-editor, .vault-sidebar) {
+:root[data-wallpaper] .vault-shell :is(.wps-home, .wps-quick-create, .vault-files-view, .vault-editor, .vault-sidebar, .vault-trash) {
   background: transparent;
 }
 :root[data-glass] :is(
@@ -6198,7 +6198,7 @@ input:focus-visible + .vault-folder-swatch {
     radial-gradient(ellipse at 100% 100%, var(--glass-light), transparent 52%);
 }
 :root[data-glass] .vault-shell :is(.wps-home, .wps-quick-create, .vault-files-view, .vault-sidebar,
-  .vault-editor, [data-slot='sidebar-inner'], [data-slot='sidebar-container']) {
+  .vault-editor, .vault-trash, [data-slot='sidebar-inner'], [data-slot='sidebar-container']) {
   background: transparent;
 }
 :root[data-glass] :is(.vault-shell, .vault-settings) :is(
@@ -6220,10 +6220,27 @@ input:focus-visible + .vault-folder-swatch {
 ) {
   background: color-mix(in srgb, var(--list) calc(28% + 42% * var(--nv-wallpaper-opacity)), transparent);
 }
-:root[data-wallpaper] .vault-shell :is(.wps-quick-tile, .vault-file-card, .vault-files-table-wrap) {
+:root[data-wallpaper] .vault-shell :is(
+  .wps-quick-tile, .vault-file-card, .vault-files-table-wrap,
+  .vault-trash-card, .vault-trash-banner, .vault-trash-empty-state
+) {
   --muted-ink: color-mix(in srgb, var(--ink) 78%, var(--paper));
   --rule: color-mix(in srgb, var(--ink) 14%, transparent);
   background: color-mix(in srgb, var(--paper) calc(30% + 40% * var(--nv-wallpaper-opacity)), transparent);
+}
+:root[data-wallpaper] .vault-shell :is(.vault-trash-title-group p, .vault-trash-section-label) {
+  color: color-mix(in srgb, var(--ink) 78%, var(--paper));
+}
+:root[data-wallpaper] .vault-shell :is(
+  .vault-trash-filter-pill:not([aria-selected='true']),
+  .vault-trash-count,
+  .vault-trash-item-icon
+) {
+  border-color: color-mix(in srgb, var(--ink) 14%, transparent);
+  background: color-mix(in srgb, var(--paper) calc(30% + 40% * var(--nv-wallpaper-opacity)), transparent);
+}
+:root[data-wallpaper] .vault-shell :is(.vault-trash-card, .vault-trash-filter-pill:not([aria-selected='true'])):hover {
+  background: color-mix(in srgb, var(--hover) 65%, transparent);
 }
 :root[data-wallpaper] .vault-files-table thead th {
   background: color-mix(in srgb, var(--list) 30%, transparent);

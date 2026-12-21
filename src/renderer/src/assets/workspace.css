@@ -5854,6 +5854,54 @@ input:focus-visible + .vault-folder-swatch {
   color: var(--effect-label);
 }
 
+/* Light effects need a pale backing even when the OS backdrop is dark. */
+:root[data-theme='light'][data-workspace-effect]:not([data-workspace-effect='Solid']) :is(.vault-shell, .vault-settings) {
+  --surface-highlight: color-mix(in srgb, var(--workspace-tint) 38%, white);
+  --workspace-wash: color-mix(in srgb, var(--workspace-tint) calc(var(--workspace-amount) * 16%), transparent);
+  --desk: color-mix(in srgb, var(--workspace-tint) calc(var(--tint-level) * 0.45), #fbfcfe);
+  --list: color-mix(in srgb, var(--workspace-tint) calc(var(--tint-level) * 0.65), white);
+  --sidebar: var(--list);
+  --muted-ink: #485364;
+  --sidebar-muted: var(--muted-ink);
+  --rule: color-mix(in srgb, var(--workspace-tint) 8%, #e4e8ef);
+}
+:root[data-theme='light'][data-native-material] .vault-shell {
+  --surface-base: color-mix(in srgb, var(--surface-highlight) 65%, transparent);
+}
+:root[data-theme='light'][data-workspace-effect='Frosted'] :is(.vault-shell, .vault-settings) {
+  --surface-blur: blur(calc(var(--workspace-amount) * 26px)) saturate(110%);
+}
+:root[data-theme='light'][data-workspace-effect]:not([data-workspace-effect='Solid']) .vault-shell
+  :is(.wps-titlebar, .wps-statusbar, .vault-topbar, [data-slot='sidebar-container']) {
+  background: color-mix(in srgb, var(--list) 78%, transparent);
+}
+:root[data-theme='light']:is(
+  [data-workspace-effect]:not([data-workspace-effect='Solid']),
+  [data-accent-effect]:not([data-accent-effect='Solid'])
+) {
+  & :is(.vault-shell, .vault-settings) {
+    --accent-ink: oklch(from var(--theme-accent) min(l, 0.41) c h);
+    --button-tone: oklch(from var(--theme-accent) min(l, 0.51) c h);
+    --primary: var(--button-tone);
+    --selection: color-mix(in srgb, var(--theme-accent) 10%, white);
+    --selection-line: color-mix(in srgb, var(--accent-ink) 26%, white);
+    --sidebar-indicator: var(--accent-ink);
+    --sidebar-selected: var(--selection);
+    --effect-mix: color-mix(in srgb, var(--theme-accent) calc(var(--accent-amount) * 30%), transparent);
+    --gradient-end: oklch(from var(--button-tone) calc(l * 0.78) c calc(h + 18));
+  }
+  & :is(.vault-nav-button, .vault-tree-row)[data-active],
+  & .vault-navigation .vault-nav-button[data-active] + [data-slot='sidebar-menu-badge'] {
+    color: var(--accent-ink);
+  }
+  & .vault-navigation .vault-nav-button[data-active] + [data-slot='sidebar-menu-badge'] {
+    background: color-mix(in srgb, var(--accent-ink) 9%, transparent);
+  }
+}
+:root[data-theme='light'][data-accent-effect='Transparent'] :is(.vault-shell, .vault-settings) {
+  --effect-color: color-mix(in srgb, var(--selection) calc(100% - var(--accent-amount) * 78%), transparent);
+}
+
 /* Personalization only affects application chrome and plain-text editors. */
 :root[data-glass] :is(.vault-shell, .vault-settings) {
   --glass-blur: blur(calc(2px + 22px * var(--nv-glass))) saturate(145%);

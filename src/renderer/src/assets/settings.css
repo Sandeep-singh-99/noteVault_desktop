@@ -239,7 +239,10 @@ body:has(.vault-settings[data-open]) [data-slot='dialog-overlay'] {
   user-select: none;
   background:
     radial-gradient(circle at 62% 0%, var(--surface-highlight) 0 18%, transparent 19%),
-    linear-gradient(135deg, var(--workspace-tint), var(--paper) 65%, var(--surface-highlight));
+    linear-gradient(135deg, var(--preview-edge, var(--workspace-tint)), var(--paper) 65%, var(--surface-highlight));
+}
+:root[data-theme='light'] .nv-effect-preview {
+  --preview-edge: color-mix(in srgb, var(--workspace-tint) 40%, white);
 }
 .nv-workspace-preview {
   display: grid;

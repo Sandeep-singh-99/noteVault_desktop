@@ -570,9 +570,14 @@ input:focus-visible + .vault-folder-swatch {
 [data-collapsible='icon'] .vault-navigation [data-slot='sidebar-group-label'],
 [data-collapsible='icon'] .vault-folders-header,
 [data-collapsible='icon'] .vault-tree-chevron,
+[data-collapsible='icon'] .vault-tree-spacer,
 [data-collapsible='icon'] .vault-tree-label,
 [data-collapsible='icon'] .vault-tree-actions,
 [data-collapsible='icon'] .vault-tree-children {
+  display: none;
+}
+[data-collapsible='icon'] .vault-tree-row[data-active]::before,
+[data-collapsible='icon'] .vault-nav-button[data-active]::before {
   display: none;
 }
 [data-collapsible='icon'] .vault-tree {
@@ -592,13 +597,13 @@ input:focus-visible + .vault-folder-swatch {
   border-radius: 6px;
 }
 [data-collapsible='icon'] .vault-tree-item {
-  width: 32px;
-  height: 32px;
+  width: 100%;
+  height: 100%;
   flex: 0 0 auto;
   justify-content: center;
   padding: 0;
   gap: 0;
-  border-radius: 6px;
+  border-radius: inherit;
 }
 
 .vault-main {
@@ -6372,7 +6377,9 @@ input:focus-visible + .vault-folder-swatch {
 :root[data-density='Spacious'] { --nv-spacing: 4px; }
 :root:is([data-density='Compact'], [data-density='Spacious']) {
   .vault-tree-row { height: calc(28px + 2 * var(--nv-spacing)); }
+  [data-collapsible='icon'] .vault-tree-row { height: 32px; }
   .vault-nav-button { height: calc(32px + 2 * var(--nv-spacing)); }
+  [data-collapsible='icon'] .vault-nav-button { height: 32px; }
   .vault-navigation [data-slot='sidebar-menu-badge'] { top: calc(7px + var(--nv-spacing)); }
   .vault-files-table :is(th, td), .vault-note-row { padding-block: calc(10px + var(--nv-spacing)); }
   .wps-quick-tile { padding-block: calc(9px + var(--nv-spacing)); }

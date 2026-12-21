@@ -201,6 +201,27 @@
 .nv-template-hint {
   margin-top: -4px;
 }
+.nv-inspector .nv-template-apply-all {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--selection-line);
+  background: var(--selection);
+  color: var(--accent-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nv-inspector .nv-template-apply-all:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--selection) 80%, var(--accent-ink) 12%);
+}
+.nv-inspector .nv-template-apply-all:disabled {
+  border-color: var(--rule);
+  background: var(--list);
+  color: var(--muted-ink);
+}
 .nv-template-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -683,91 +683,128 @@ export function useStudio(
             ))}
           </>
         )}
-        {panel === 'Design' && (
-          <>
-            <h4>Themes & templates</h4>
-            <p className="nv-template-hint">Click a preview to apply, or + for a new slide.</p>
-            <div className="nv-template-grid">
-              {slideTemplates.map((spec, i) => {
-                const active =
-                  slide.bgColor?.toLowerCase() === spec.bg.toLowerCase() &&
-                  slide.gradient?.toLowerCase() === spec.gradient.toLowerCase()
-                return (
-                  <div
-                    className="nv-template-card"
-                    data-active={active || undefined}
-                    key={spec.id}
-                  >
-                    <button
-                      type="button"
-                      className="nv-template-apply"
-                      aria-pressed={active}
-                      title={`Apply ${spec.label} theme to current slide`}
-                      onClick={() => change(applyTemplate(slide, i))}
+        {panel === 'Design' && (() => {
+          const activeTemplateIndex = slideTemplates.findIndex(
+            (spec) =>
+              slide.bgColor?.toLowerCase() === spec.bg.toLowerCase() &&
+              slide.gradient?.toLowerCase() === spec.gradient.toLowerCase()
+          )
+          const activeTemplate = activeTemplateIndex >= 0 ? slideTemplates[activeTemplateIndex] : undefined
+          return (
+            <>
+              <h4>Themes & templates</h4>
+              <p className="nv-template-hint">Click a preview to apply, or + for a new slide.</p>
+              <button
+                type="button"
+                className="nv-template-apply-all"
+                disabled={!activeTemplate || deck.slides.length < 2}
+                title={
+                  activeTemplate
+                    ? `Apply ${activeTemplate.label} theme to all ${deck.slides.length} slides`
+                    : 'Select a theme below first'
+                }
+                onClick={() => {
+                  if (!activeTemplate || activeTemplateIndex < 0) return
+                  save({
+                    theme: activeTemplate.theme,
+                    slides: deck.slides.map((s) => ({
+                      ...s,
+                      ...applyTemplate(s, activeTemplateIndex)
+                    }))
+                  })
+                  toast.success(
+                    `Applied ${activeTemplate.label} to all ${deck.slides.length} slides`
+                  )
+                }}
+              >
+                {activeTemplate
+                  ? `Apply "${activeTemplate.label}" to all (${deck.slides.length})`
+                  : 'Select a theme to apply to all'}
+              </button>
+              <div className="nv-template-grid">
+                {slideTemplates.map((spec, i) => {
+                  const active = i === activeTemplateIndex
+                  return (
+                    <div
+                      className="nv-template-card"
+                      data-active={active || undefined}
+                      key={spec.id}
                     >
-                      <span
-                        className="nv-template-thumb"
-                        aria-hidden="true"
-                        style={{
-                          background: `linear-gradient(125deg, ${spec.bg}, ${spec.gradient})`,
-                          color: spec.color
-                        }}
+                      <button
+                        type="button"
+                        className="nv-template-apply"
+                        aria-pressed={active}
+                        title={`Apply ${spec.label} theme to current slide`}
+                        onClick={() => change(applyTemplate(slide, i))}
                       >
-                        {spec.decor.map((d, j) => (
-                          <span
-                            key={j}
-                            className="nv-template-decor"
-                            data-shape={d.shape}
-                            style={{
-                              left: (d.x ?? 0) + '%',
-                              top: (d.y ?? 0) + '%',
-                              width: (d.w ?? 0) + '%',
-                              height: (d.h ?? 0) + '%',
-                              transform: d.rotation ? `rotate(${d.rotation}deg)` : undefined,
-                              background: d.fill || 'transparent',
-                              opacity: (d.opacity ?? 100) / 100,
-                              border: d.border ? `1px solid ${d.border}` : undefined,
-                              borderRadius:
-                                d.shape === 'ellipse'
-                                  ? '50%'
-                                  : d.radius
-                                    ? Math.max(2, Math.round(d.radius / 4)) + 'px'
-                                    : d.shape === 'roundRect'
-                                      ? '3px'
-                                      : undefined
-                            }}
-                          />
-                        ))}
                         <span
-                          className="nv-template-copy"
+                          className="nv-template-thumb"
+                          aria-hidden="true"
                           style={{
-                            left: spec.textX + '%',
-                            width: spec.textW + '%',
-                            textAlign: spec.align,
-                            fontFamily: spec.font
+                            background: `linear-gradient(125deg, ${spec.bg}, ${spec.gradient})`,
+                            color: spec.color
                           }}
                         >
-                          <b style={{ color: spec.accent }}>Aa</b>
-                          <i />
+                          {spec.decor.map((d, j) => (
+                            <span
+                              key={j}
+                              className="nv-template-decor"
+                              data-shape={d.shape}
+                              style={{
+                                left: (d.x ?? 0) + '%',
+                                top: (d.y ?? 0) + '%',
+                                width: (d.w ?? 0) + '%',
+                                height: (d.h ?? 0) + '%',
+                                transform: d.rotation ? `rotate(${d.rotation}deg)` : undefined,
+                                background: d.fill || 'transparent',
+                                opacity: (d.opacity ?? 100) / 100,
+                                border: d.border ? `1px solid ${d.border}` : undefined,
+                                borderRadius:
+                                  d.shape === 'ellipse'
+                                    ? '50%'
+                                    : d.radius
+                                      ? Math.max(2, Math.round(d.radius / 4)) + 'px'
+                                      : d.shape === 'roundRect'
+                                        ? '3px'
+                                        : undefined
+                              }}
+                            />
+                          ))}
+                          <span
+                            className="nv-template-copy"
+                            style={{
+                              left: spec.textX + '%',
+                              width: spec.textW + '%',
+                              textAlign: spec.align,
+                              fontFamily: spec.font
+                            }}
+                          >
+                            <b style={{ color: spec.accent }}>Aa</b>
+                            <i />
+                          </span>
                         </span>
-                      </span>
-                      <span className="nv-template-name">{spec.label}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="nv-template-add"
-                      title={`Insert ${spec.label} as a new slide`}
-                      aria-label={`Insert ${spec.label} as new slide`}
-                      onClick={() =>
-                        append([{ ...createSlide('title', spec.label), ...template(i, spec.label) }])
-                      }
-                    >
-                      <Plus aria-hidden="true" />
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
+                        <span className="nv-template-name">{spec.label}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="nv-template-add"
+                        title={`Insert ${spec.label} as a new slide`}
+                        aria-label={`Insert ${spec.label} as new slide`}
+                        onClick={() =>
+                          append([{ ...createSlide('title', spec.label), ...template(i, spec.label) }])
+                        }
+                      >
+                        <Plus aria-hidden="true" />
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )
+        })()}
+        {panel === 'Design' && (
+          <>
             <h4>Slide background</h4>
             {color('Base', slide.bgColor || master.paper || '#ffffff', (bgColor) =>
               change({ bgColor })

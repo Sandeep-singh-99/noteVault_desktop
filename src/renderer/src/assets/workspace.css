@@ -1,6 +1,13 @@
 .vault-shell,
 .vault-settings,
-[data-slot='sidebar'][data-mobile='true'] {
+[data-slot='sidebar'][data-mobile='true'],
+[data-slot='dialog-content'],
+[data-slot='sheet-content'],
+[data-slot='dropdown-menu-content'],
+[data-slot='dropdown-menu-sub-content'],
+[data-slot='context-menu-content'],
+[data-slot='context-menu-sub-content'],
+[data-slot='tooltip-content'] {
   --desk: #f5f6f8;
   --list: #f0f1f3;
   --paper: #ffffff;
@@ -38,7 +45,14 @@
 
 :root[data-theme='dark'] .vault-shell,
 :root[data-theme='dark'] .vault-settings,
-:root[data-theme='dark'] [data-slot='sidebar'][data-mobile='true'] {
+:root[data-theme='dark'] [data-slot='sidebar'][data-mobile='true'],
+:root[data-theme='dark'] [data-slot='dialog-content'],
+:root[data-theme='dark'] [data-slot='sheet-content'],
+:root[data-theme='dark'] [data-slot='dropdown-menu-content'],
+:root[data-theme='dark'] [data-slot='dropdown-menu-sub-content'],
+:root[data-theme='dark'] [data-slot='context-menu-content'],
+:root[data-theme='dark'] [data-slot='context-menu-sub-content'],
+:root[data-theme='dark'] [data-slot='tooltip-content'] {
   --desk: #18191c;
   --list: #202124;
   --paper: #202124;
@@ -5632,7 +5646,46 @@ input:focus-visible + .vault-folder-swatch {
 }
 
 /* Desktop workspace preferences */
-:root[data-palette]:not([data-palette='Default']) :is(.vault-shell, .vault-settings, [data-slot='sidebar'][data-mobile]) {
+:is(
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content']
+) {
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper);
+  --card-foreground: var(--ink);
+  --popover: var(--topbar);
+  --popover-foreground: var(--ink);
+  --secondary: var(--list);
+  --secondary-foreground: var(--ink);
+  --muted: var(--hover);
+  --muted-foreground: var(--muted-ink);
+  --accent: var(--selection);
+  --accent-foreground: var(--accent-ink);
+  --border: var(--rule);
+  --input: color-mix(in srgb, var(--ink) 18%, var(--paper));
+  --ring: var(--focus);
+}
+[data-slot='dialog-content'] [data-slot='command'] {
+  background: transparent;
+}
+:root[data-palette]:not([data-palette='Default']) :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='sidebar'][data-mobile],
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content']
+) {
   --paper: color-mix(in srgb, var(--workspace-tint) calc(var(--tint-level) / 3), light-dark(white, #191a20));
   --desk: color-mix(in srgb, var(--workspace-tint) calc(var(--tint-level) * 0.75), light-dark(#fafafa, #121317));
   --list: color-mix(in srgb, var(--workspace-tint) var(--tint-level), light-dark(white, #191a20));
@@ -5641,7 +5694,18 @@ input:focus-visible + .vault-folder-swatch {
   --hover: color-mix(in srgb, var(--workspace-tint) 14%, var(--paper));
   --sidebar-hover: var(--hover);
 }
-:root:is([data-accent], [data-palette]:not([data-palette='Default'])) :is(.vault-shell, .vault-settings, [data-slot='sidebar'][data-mobile]) {
+:root:is([data-accent], [data-palette]:not([data-palette='Default'])) :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='sidebar'][data-mobile],
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content']
+) {
   --tone: var(--theme-accent);
   --button-tone: color-mix(in srgb, var(--tone) 53%, black);
   --accent-ink: color-mix(in srgb, var(--tone) 56%, light-dark(black, white));
@@ -5754,7 +5818,18 @@ input:focus-visible + .vault-folder-swatch {
 .nv-window-header { -webkit-app-region: drag; user-select: none; }
 .nv-window-header button { -webkit-app-region: no-drag; cursor: pointer; }
 
-:root[data-theme='dark'][data-palette='Pure Black'] :is(.vault-shell, .vault-settings, [data-slot='sidebar'][data-mobile]) {
+:root[data-theme='dark'][data-palette='Pure Black'] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='sidebar'][data-mobile],
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content']
+) {
   --desk: #000;
   --paper: #000;
   --topbar: #000;
@@ -5769,40 +5844,136 @@ input:focus-visible + .vault-folder-swatch {
   --rule: #303030;
   --sidebar-border: var(--rule);
   --sidebar-hover: var(--hover);
+  --tw-ring-color: var(--rule);
 }
-:root[data-theme='dark'][data-white-accent] :is(.vault-shell, .vault-settings, [data-slot='sidebar'][data-mobile]) {
+:root[data-theme='dark'][data-white-accent] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='sidebar'][data-mobile],
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content']
+) {
   --accent-ink: #fff;
   --button-tone: #fff;
   --primary-foreground: #000;
 }
-:root[data-theme='dark'][data-white-accent] :is(.vault-create, .vault-files-new-btn, .nv-save-theme) {
+:root[data-theme='dark'][data-white-accent] :is(
+  .vault-create,
+  .vault-files-new-btn,
+  .nv-save-theme,
+  :is([data-slot='dialog-content'], [data-slot='sheet-content']) [data-slot='button'][data-variant='default']
+) {
   color: #000;
   background: #fff;
   box-shadow: none;
   transition: none;
 }
-:root[data-theme='dark'][data-white-accent] :is(.vault-create, .vault-files-new-btn, .nv-save-theme):hover {
+:root[data-theme='dark'][data-white-accent] :is(
+  .vault-create,
+  .vault-files-new-btn,
+  .nv-save-theme,
+  :is([data-slot='dialog-content'], [data-slot='sheet-content']) [data-slot='button'][data-variant='default']
+):hover {
   background: #e5e5e5;
 }
 
 /* Workspace effects change the surface behind the document, never the editor text. */
-:root[data-workspace-effect] :is(.vault-shell, .vault-settings) {
+:root[data-workspace-effect] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   --surface-layer: var(--desk);
   --surface-blur: none;
   --surface-base: var(--desk);
   --surface-highlight: color-mix(in srgb, var(--workspace-tint) 68%, var(--ink));
   --workspace-wash: color-mix(in srgb, var(--surface-highlight) calc(var(--workspace-amount) * 35%), transparent);
 }
-:root[data-workspace-effect='Gradient'] :is(.vault-shell, .vault-settings) {
+:root[data-workspace-effect='Gradient'] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   --surface-layer: linear-gradient(128deg, var(--workspace-wash), transparent 55%, var(--workspace-wash)), var(--desk);
 }
-:root:is([data-workspace-effect='Transparent'], [data-workspace-effect='Frosted']) :is(.vault-shell, .vault-settings) {
+:root:is([data-workspace-effect='Transparent'], [data-workspace-effect='Frosted']) :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   --surface-layer: color-mix(in srgb, var(--desk) calc(100% - var(--workspace-amount) * 63%), transparent);
   --surface-base: linear-gradient(135deg, var(--surface-highlight), var(--desk) 65%, var(--surface-highlight));
 }
-:root[data-workspace-effect='Frosted'] :is(.vault-shell, .vault-settings) {
+:root[data-workspace-effect='Frosted'] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   --surface-blur: blur(calc(var(--workspace-amount) * 26px)) saturate(140%);
   --surface-layer: color-mix(in srgb, var(--desk) calc(100% - var(--workspace-amount) * 44%), transparent);
+}
+:root[data-workspace-effect='Gradient'] :is(
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
+  background: linear-gradient(128deg, var(--workspace-wash), transparent 55%, var(--workspace-wash)), var(--topbar);
+}
+:root[data-workspace-effect='Transparent'] :is(
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
+  background: color-mix(in srgb, var(--paper) calc(100% - var(--workspace-amount) * 26%), transparent);
+  backdrop-filter: blur(calc(4px + var(--workspace-amount) * 8px));
+}
+:root[data-workspace-effect='Frosted'] :is(
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
+  background: color-mix(in srgb, var(--paper) calc(100% - var(--workspace-amount) * 22%), transparent);
+  backdrop-filter: blur(calc(8px + var(--workspace-amount) * 20px)) saturate(140%);
+}
+:root:is([data-workspace-effect='Transparent'], [data-workspace-effect='Frosted']) .vault-settings-sidebar {
+  background: color-mix(in srgb, var(--sidebar) calc(92% - var(--workspace-amount) * 28%), transparent);
 }
 :root[data-native-material] body:not(.vault-shell) { background: transparent; }
 :root[data-native-material] .vault-shell { --surface-base: transparent; }
@@ -5821,32 +5992,81 @@ input:focus-visible + .vault-folder-swatch {
 ) { background: color-mix(in srgb, var(--list) 54%, transparent); }
 
 /* Accent treatments use a separate amount and keep labels fully opaque. */
-:root[data-accent-effect] :is(.vault-shell, .vault-settings) {
+:root[data-accent-effect] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   --effect-color: var(--button-tone, #2563eb);
   --effect-label: var(--primary-foreground, white);
   --gradient-end: color-mix(in srgb, var(--effect-color) 58%, black);
   --effect-mix: color-mix(in srgb, var(--theme-accent) calc(var(--accent-amount) * 65%), transparent);
 }
-:root[data-accent-effect='Transparent'] :is(.vault-shell, .vault-settings) {
+:root[data-accent-effect='Transparent'] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   --effect-label: var(--accent-ink);
   --effect-color: color-mix(in srgb, var(--selection) calc(100% - var(--accent-amount) * 100%), transparent);
 }
-:root[data-accent-effect='Transparent'] :is(.vault-shell, .vault-settings) :is(
-  .vault-create, .vault-files-new-btn, .nv-save-theme, .nv-window-count, .nv-theme-mode[aria-pressed='true']
+:root[data-accent-effect='Transparent'] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content']
+) :is(
+  .vault-create,
+  .vault-files-new-btn,
+  .nv-save-theme,
+  .nv-window-count,
+  .nv-theme-mode[aria-pressed='true'],
+  [data-slot='button'][data-variant='default']
 ) {
   transition: none;
   background: var(--effect-color);
   color: var(--effect-label);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-ink) 62%, transparent);
 }
-:root[data-accent-effect='Glow'] :is(.vault-shell, .vault-settings) :is(
-  .vault-create, .vault-files-new-btn, .nv-save-theme, .nv-window-count, .nv-theme-mode[aria-pressed='true'],
-  .wps-doc-tab[data-active], .vault-nav-button[data-active='true']
+:root[data-accent-effect='Glow'] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content']
+) :is(
+  .vault-create,
+  .vault-files-new-btn,
+  .nv-save-theme,
+  .nv-window-count,
+  .nv-theme-mode[aria-pressed='true'],
+  .wps-doc-tab[data-active],
+  .vault-nav-button[data-active='true'],
+  [data-slot='button'][data-variant='default']
 ) {
   box-shadow: 0 0 calc(20px * var(--accent-amount)) var(--effect-mix);
 }
-:root[data-accent-effect='Gradient'] :is(.vault-shell, .vault-settings) :is(
-  .vault-create, .vault-files-new-btn, .nv-save-theme, .nv-window-count, .nv-theme-mode[aria-pressed='true']
+:root[data-accent-effect='Gradient'] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content']
+) :is(
+  .vault-create,
+  .vault-files-new-btn,
+  .nv-save-theme,
+  .nv-window-count,
+  .nv-theme-mode[aria-pressed='true'],
+  [data-slot='button'][data-variant='default']
 ) {
   transition: none;
   background: linear-gradient(115deg, var(--effect-color),
@@ -5855,7 +6075,16 @@ input:focus-visible + .vault-folder-swatch {
 }
 
 /* Light effects need a pale backing even when the OS backdrop is dark. */
-:root[data-theme='light'][data-workspace-effect]:not([data-workspace-effect='Solid']) :is(.vault-shell, .vault-settings) {
+:root[data-theme='light'][data-workspace-effect]:not([data-workspace-effect='Solid']) :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   --surface-highlight: color-mix(in srgb, var(--workspace-tint) 38%, white);
   --workspace-wash: color-mix(in srgb, var(--workspace-tint) calc(var(--workspace-amount) * 16%), transparent);
   --desk: color-mix(in srgb, var(--workspace-tint) calc(var(--tint-level) * 0.45), #fbfcfe);
@@ -5868,7 +6097,16 @@ input:focus-visible + .vault-folder-swatch {
 :root[data-theme='light'][data-native-material] .vault-shell {
   --surface-base: color-mix(in srgb, var(--surface-highlight) 65%, transparent);
 }
-:root[data-theme='light'][data-workspace-effect='Frosted'] :is(.vault-shell, .vault-settings) {
+:root[data-theme='light'][data-workspace-effect='Frosted'] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   --surface-blur: blur(calc(var(--workspace-amount) * 26px)) saturate(110%);
 }
 :root[data-theme='light'][data-workspace-effect]:not([data-workspace-effect='Solid']) .vault-shell
@@ -5879,7 +6117,16 @@ input:focus-visible + .vault-folder-swatch {
   [data-workspace-effect]:not([data-workspace-effect='Solid']),
   [data-accent-effect]:not([data-accent-effect='Solid'])
 ) {
-  & :is(.vault-shell, .vault-settings) {
+  & :is(
+    .vault-shell,
+    .vault-settings,
+    [data-slot='dialog-content'],
+    [data-slot='sheet-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='context-menu-content'],
+    [data-slot='context-menu-sub-content']
+  ) {
     --accent-ink: oklch(from var(--theme-accent) min(l, 0.41) c h);
     --button-tone: oklch(from var(--theme-accent) min(l, 0.51) c h);
     --primary: var(--button-tone);
@@ -5898,7 +6145,16 @@ input:focus-visible + .vault-folder-swatch {
     background: color-mix(in srgb, var(--accent-ink) 9%, transparent);
   }
 }
-:root[data-theme='light'][data-accent-effect='Transparent'] :is(.vault-shell, .vault-settings) {
+:root[data-theme='light'][data-accent-effect='Transparent'] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   --effect-color: color-mix(in srgb, var(--selection) calc(100% - var(--accent-amount) * 78%), transparent);
 }
 
@@ -5921,7 +6177,16 @@ input:focus-visible + .vault-folder-swatch {
 :root[data-wallpaper] .vault-shell :is(.wps-home, .wps-quick-create, .vault-files-view, .vault-editor, .vault-sidebar) {
   background: transparent;
 }
-:root[data-glass] :is(.vault-shell, .vault-settings) {
+:root[data-glass] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   --glass-blur: blur(calc(2px + 22px * var(--nv-glass))) saturate(145%);
   --glass-fill: color-mix(in srgb, var(--paper) calc(98% - 44% * var(--nv-glass)), transparent);
   --glass-stroke: color-mix(in srgb, var(--ink) 13%, transparent);
@@ -5973,15 +6238,75 @@ input:focus-visible + .vault-folder-swatch {
 :root[data-wallpaper] .vault-shell :is(.wps-quick-tile, .vault-file-card):hover {
   background: color-mix(in srgb, var(--selection) 80%, transparent);
 }
-:root[data-glass] .vault-settings {
+:root[data-glass] :is(
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
   background: color-mix(in srgb, var(--paper) calc(100% - 16% * var(--nv-glass)), transparent);
   backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-stroke);
+}
+:root[data-glass] :is(
+  [data-slot='dialog-content']:not(.vault-settings),
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
+  --tw-ring-color: var(--glass-stroke);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 12%),
+    0 20px 48px rgb(0 0 0 / 16%),
+    0 2px 8px rgb(0 0 0 / 6%);
+}
+:root[data-glass] .vault-settings-sidebar {
+  background: color-mix(in srgb, var(--sidebar) calc(92% - 28% * var(--nv-glass)), transparent);
+  border-color: var(--glass-stroke);
+}
+:root[data-glass] [data-slot='dialog-footer'] {
+  border-color: var(--glass-stroke);
 }
 :root[data-radius] :is(
   .vault-file-card, .wps-quick-tile, .vault-settings, .vault-note-row, .nv-effect-preview,
-  [data-slot='dialog-content'], [data-slot='dropdown-menu-content'], [data-slot='context-menu-content']
+  [data-slot='dialog-content'], [data-slot='command'],
+  [data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'], [data-slot='context-menu-sub-content']
 ) {
   border-radius: var(--nv-radius);
+}
+:root[data-radius] :is(
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) {
+  --radius: min(var(--nv-radius), 12px);
+}
+:root[data-radius] [data-slot='dialog-footer'] {
+  border-bottom-left-radius: var(--nv-radius);
+  border-bottom-right-radius: var(--nv-radius);
+}
+:root[data-radius] [data-slot='sheet-content'][data-side='right'] {
+  border-radius: var(--nv-radius) 0 0 var(--nv-radius);
+}
+:root[data-radius] [data-slot='sheet-content'][data-side='left'] {
+  border-radius: 0 var(--nv-radius) var(--nv-radius) 0;
+}
+:root[data-radius] [data-slot='sheet-content'][data-side='top'] {
+  border-radius: 0 0 var(--nv-radius) var(--nv-radius);
+}
+:root[data-radius] [data-slot='sheet-content'][data-side='bottom'] {
+  border-radius: var(--nv-radius) var(--nv-radius) 0 0;
+}
+:root[data-radius] [data-slot='tooltip-content'] {
+  border-radius: min(var(--nv-radius), 12px);
 }
 :root[data-radius] .nv-effect-preview { clip-path: inset(0 round var(--nv-radius)); }
 :root[data-radius] :is(.vault-shell, .vault-settings) :is(
@@ -5991,6 +6316,36 @@ input:focus-visible + .vault-folder-swatch {
   .nv-theme-grid button, .nv-save-theme, .nv-save-row input, .vault-settings-tab
 ) {
   border-radius: min(var(--nv-radius), 16px);
+}
+:root[data-radius] :is(
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content']
+) :is(
+  [data-slot='button']:not(.rounded-full),
+  [data-slot='input'],
+  [data-slot='textarea'],
+  [data-slot='input-group'],
+  [data-slot='tabs-list'],
+  [data-slot='tabs-trigger'],
+  [data-slot='command-item'],
+  [data-slot='dropdown-menu-item'],
+  [data-slot='dropdown-menu-sub-trigger'],
+  [data-slot='dropdown-menu-checkbox-item'],
+  [data-slot='dropdown-menu-radio-item'],
+  [data-slot='context-menu-item'],
+  [data-slot='context-menu-sub-trigger'],
+  [data-slot='context-menu-checkbox-item'],
+  [data-slot='context-menu-radio-item'],
+  [data-slot='card']
+) {
+  border-radius: min(var(--nv-radius), 12px);
+}
+:root[data-radius] :is([data-slot='dialog-content'], [data-slot='sheet-content']) [data-slot='checkbox'] {
+  border-radius: min(var(--nv-radius), 4px);
 }
 :root[data-radius] :is(.wps-doc-tab, .wps-home-tab) {
   border-radius: min(12px, var(--nv-radius)) min(12px, var(--nv-radius)) 0 0;
@@ -6007,9 +6362,48 @@ input:focus-visible + .vault-folder-swatch {
   .vault-file-card { padding: calc(15px + var(--nv-spacing)); gap: calc(14px + var(--nv-spacing)); }
   .wps-quick-create { gap: calc(8px + var(--nv-spacing)); }
   .nv-preview-nav span { padding-block: calc(6px + var(--nv-spacing)); }
+  [data-slot='dialog-content']:not(.vault-settings):not(:has(> [data-slot='command'])) {
+    padding: calc(16px + var(--nv-spacing));
+    gap: calc(16px + var(--nv-spacing));
+  }
+  [data-slot='dialog-content']:not(.vault-settings) [data-slot='dialog-footer'] {
+    margin-inline: calc(-16px - var(--nv-spacing));
+    margin-bottom: calc(-16px - var(--nv-spacing));
+    padding: calc(14px + var(--nv-spacing) * 0.75) calc(16px + var(--nv-spacing));
+  }
+  .vault-settings-content { padding: calc(20px + var(--nv-spacing)); }
+  .vault-settings-tab {
+    min-height: calc(38px + var(--nv-spacing));
+    padding-block: calc(6px + var(--nv-spacing) * 0.5);
+  }
+  [data-slot='command-item'] { padding-block: calc(6px + var(--nv-spacing) * 0.5); }
+  :is(
+    [data-slot='dropdown-menu-item'],
+    [data-slot='dropdown-menu-sub-trigger'],
+    [data-slot='dropdown-menu-checkbox-item'],
+    [data-slot='dropdown-menu-radio-item'],
+    [data-slot='context-menu-item'],
+    [data-slot='context-menu-sub-trigger'],
+    [data-slot='context-menu-checkbox-item'],
+    [data-slot='context-menu-radio-item']
+  ) {
+    padding-block: calc(4px + var(--nv-spacing) * 0.5);
+  }
+  :is([data-slot='sheet-header'], [data-slot='sheet-footer']) {
+    padding: calc(16px + var(--nv-spacing));
+  }
 }
-:root[data-ui-font] :is(.vault-shell, .vault-settings, [data-slot='dialog-content'],
-  [data-slot='dropdown-menu-content'], [data-slot='context-menu-content']) {
+:root[data-ui-font] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content']
+) {
   font-family: var(--nv-ui-font);
 }
 :root[data-note-font] :is(.vault-document-body, .vault-mdx-block-editor, .vault-mdx-preview, .nv-type-sample span) {
@@ -6033,7 +6427,12 @@ input:focus-visible + .vault-folder-swatch {
   .vault-tree-row, .vault-nav-button, .vault-file-card, .vault-note-row, .vault-files-row,
   .vault-settings-tab, .nv-choice-row button, [data-slot='sidebar-container'],
   [data-slot='sidebar-gap'], [data-slot='dialog-content'], [data-slot='dialog-overlay'],
-  [data-slot='dropdown-menu-content'], [data-slot='context-menu-content']
+  [data-slot='sheet-content'], [data-slot='sheet-overlay'],
+  [data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'], [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content'],
+  [data-slot='dialog-content'] :is([data-slot='button'], [data-slot='tabs-trigger']),
+  [data-slot='command-item'], [data-slot='dropdown-menu-item'], [data-slot='context-menu-item']
 ) {
   transition-duration: var(--nv-speed);
   animation-duration: var(--nv-speed);
@@ -6041,8 +6440,13 @@ input:focus-visible + .vault-folder-swatch {
 :root[data-motion='Off'] :is(
   .wps-titlebar *, .vault-sidebar *, .wps-home *, .vault-file-card, .vault-note-row,
   .vault-files-row, .vault-settings *, [data-slot='sidebar-container'], [data-slot='sidebar-gap'],
-  [data-slot='dialog-content'], [data-slot='dialog-overlay'], [data-slot='dropdown-menu-content'],
-  [data-slot='context-menu-content']
+  [data-slot='dialog-content'], [data-slot='dialog-content'] *, [data-slot='dialog-overlay'],
+  [data-slot='sheet-content'], [data-slot='sheet-content'] *, [data-slot='sheet-overlay'],
+  [data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-content'] *,
+  [data-slot='dropdown-menu-sub-content'], [data-slot='dropdown-menu-sub-content'] *,
+  [data-slot='context-menu-content'], [data-slot='context-menu-content'] *,
+  [data-slot='context-menu-sub-content'], [data-slot='context-menu-sub-content'] *,
+  [data-slot='tooltip-content']
 ) {
   transition-duration: 0s;
   animation-duration: 0s;
@@ -6050,8 +6454,11 @@ input:focus-visible + .vault-folder-swatch {
 @media (prefers-reduced-motion: reduce) {
   :root[data-motion] :is(.wps-titlebar, .vault-sidebar, .wps-home, .vault-settings, .vault-main) *,
   :root[data-motion] :is([data-slot='sidebar-container'], [data-slot='sidebar-gap'],
-    [data-slot='dialog-content'], [data-slot='dialog-overlay'], [data-slot='dropdown-menu-content'],
-    [data-slot='context-menu-content']) {
+    [data-slot='dialog-content'], [data-slot='dialog-content'] *, [data-slot='dialog-overlay'],
+    [data-slot='sheet-content'], [data-slot='sheet-content'] *, [data-slot='sheet-overlay'],
+    [data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'],
+    [data-slot='context-menu-content'], [data-slot='context-menu-sub-content'],
+    [data-slot='tooltip-content']) {
     transition-duration: 0s !important;
     animation-duration: 0s !important;
   }

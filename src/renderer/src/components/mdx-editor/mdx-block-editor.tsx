@@ -72,6 +72,27 @@ function sourceOffset(text: string, caret: number): number {
   return offset
 }
 
+function renderBlocks(
+  blocks: MarkdownBlock[],
+  render: (block: MarkdownBlock, index: number) => JSX.Element
+): JSX.Element[] {
+  const nodes: JSX.Element[] = []
+  for (let i = 0; i < blocks.length; i++) {
+    if (!blocks[i].imageRow) {
+      nodes.push(render(blocks[i], i))
+      continue
+    }
+    const start = i
+    const row = [render(blocks[i], i)]
+    while (blocks[i + 1]?.imageRow) {
+      i++
+      row.push(render(blocks[i], i))
+    }
+    nodes.push(<div key={start} className="vault-mdx-image-row">{row}</div>)
+  }
+  return nodes
+}
+
 export function MdxBlockEditor({
   value,
   readOnly,
@@ -532,7 +553,7 @@ export function MdxBlockEditor({
         if (!event.currentTarget.contains(event.relatedTarget)) setFormatting(null)
       }}
     >
-      {blocks.map((block, index) => {
+      {renderBlocks(blocks, (block, index) => {
         const active = !!menu && menu.query.start >= block.start && menu.query.end <= block.end
         const label =
           block.kind === 'heading'

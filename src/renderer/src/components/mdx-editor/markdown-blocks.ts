@@ -31,16 +31,17 @@ export interface MarkdownBlock {
   table?: MarkdownTable
   image?: MarkdownImage
   centeredImage?: boolean
+  imageRow?: boolean
   centeredEnd?: number
   callout?: MarkdownCallout
   checkOffset?: number
   checked?: boolean
 }
 
-const centeredStart = /^[ \t]*\\?<div[ \t]+align[ \t]*=[ \t]*(?:"center"|'center')[ \t]*>[ \t]*$/i
-const centeredEnd = /^[ \t]*\\?<\/div>[ \t]*$/i
+const centeredStart = /^[ \t]*\\?<div[ \t]+align[ \t]*=[ \t]*(?:"center"|'center')[ \t]*>\\?[ \t]*$/i
+const centeredEnd = /^[ \t]*\\?<\/div>\\?[ \t]*$/i
 
-export function markdownBlocks(source: string): MarkdownBlock[] {
+export function markdownBlocks(source: string, centered = false): MarkdownBlock[] {
   let offset = 0
   const lines = source.split(/\r\n|\n|\r/).map((text) => {
     const start = offset
@@ -166,6 +167,38 @@ export function markdownBlocks(source: string): MarkdownBlock[] {
   }
 
   // Match wrappers only across real blocks, ignoring markup inside code fences.
+  function centerImages(start: number, end: number): void {
+    for (let i = start; i < end; i++) {
+      const block = blocks[i]
+      if (block.kind === 'text') {
+        // Some rich-text pastes escape Markdown punctuation and append a hard break.
+        const line = source.slice(block.start, block.end)
+        if (/^\s*\[!\[.*\]\\\(https\\?:\/\/img\.shields\.io\//i.test(line)) {
+          const image = readMarkdownImage(line.replace(/\\([():.])|\\$/g, '$1'))
+          if (image) {
+            block.kind = 'image'
+            block.image = image
+          }
+        }
+      }
+      if (!block.image) continue
+      block.centeredImage = true
+      const previous = blocks[i - 1]
+      if (
+        i > start && block.image.link && !block.image.width &&
+        previous.image?.link && !previous.image.width
+      ) {
+        previous.imageRow = true
+        block.imageRow = true
+      }
+    }
+  }
+
+  if (centered) {
+    centerImages(0, blocks.length)
+    return blocks
+  }
+
   let opening: number | undefined
   for (const [index, block] of blocks.entries()) {
     if (block.kind !== 'text') continue
@@ -174,9 +207,7 @@ export function markdownBlocks(source: string): MarkdownBlock[] {
       if (centeredStart.test(line)) opening = index
     } else if (centeredEnd.test(line)) {
       blocks[opening].centeredEnd = index
-      for (let i = opening + 1; i < index; i++) {
-        if (blocks[i].image) blocks[i].centeredImage = true
-      }
+      centerImages(opening + 1, index)
       opening = undefined
     }
   }

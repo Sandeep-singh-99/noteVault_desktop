@@ -237,7 +237,7 @@ export function MdxImage({
             </div>
           </form>
         ) : (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="vault-mdx-image-actions-inline flex flex-wrap items-center gap-1.5">
             <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
               <ImageIcon aria-hidden="true" /> Edit image
             </Button>

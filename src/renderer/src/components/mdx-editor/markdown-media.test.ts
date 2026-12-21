@@ -6,7 +6,7 @@ const { readMarkdownImage, writeMarkdownImage, imageUrl } = (await import(
   new URL('./markdown-media.ts', import.meta.url).href
 )) as typeof import('./markdown-media')
 
-test('center wrappers apply to sized images only inside the wrapper in both MDX views', async (t) => {
+test('center wrappers group adjacent badges but preserve standalone images in both views', async (t) => {
   const hook = registerHooks({
     resolve: (name, context, next) =>
       next(
@@ -22,6 +22,30 @@ test('center wrappers apply to sized images only inside the wrapper in both MDX 
     new URL('./markdown-preview.ts', import.meta.url).href
   )) as typeof import('./markdown-preview')
   const image = '![Tomb king ](<https://example.org/photo.jpeg>) <!-- nv-width=203 -->'
+  const badge = '[![React](https://img.shields.io/badge/React-18?logo=react&style=flat)](https://react.dev/)'
+  const escaped = '[![Vite]\\(https\\://img.shields.io/badge/Vite-7\\)]\\(https\\://www\\.vite.dev/\\)\\'
+  for (const slash of ['', '\\']) {
+    const source = [
+      slash + '<div align="center">' + slash,
+      badge,
+      slash ? escaped : badge.replaceAll('React', 'Vite'),
+      '',
+      '**Description**',
+      badge,
+      image,
+      slash + '</div>',
+      badge,
+      badge
+    ].join('\r\n')
+    const row = markdownBlocks(source).filter((block) => block.imageRow)
+    assert.deepEqual(row.map((block) => block.image?.alt), ['React', 'Vite'])
+    if (slash) assert.equal(row[1].image?.link, 'https://www.vite.dev/')
+    const { html } = markdownPreview(source)
+    const rows = [...html.matchAll(/<div class="vault-mdx-image-row">([\s\S]*?)<\/div>/g)]
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0][1].match(/<a href=/g)?.length, 2)
+    assert.match(html, /<\/div>\s*<p><strong>Description<\/strong>/)
+  }
   for (const item of [
     image,
     '[' + image.split(' <!--')[0] + '](https://example.org) <!-- nv-width=203 -->'

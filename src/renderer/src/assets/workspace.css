@@ -2443,6 +2443,44 @@ input:focus-visible + .vault-folder-swatch {
 .vault-mdx-centered {
   text-align: center;
 }
+.vault-mdx-image-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-block: 14px;
+}
+.vault-mdx-image-row > * {
+  max-width: 100%;
+  margin: 0;
+}
+.vault-mdx-image-row .vault-mdx-image,
+.vault-mdx-image-row .vault-mdx-image img {
+  margin: 0;
+  border-radius: 0;
+}
+.vault-mdx-image-row .vault-block-controls,
+.vault-mdx-image-row .vault-mdx-image-actions-inline {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  top: 100%;
+  width: max-content;
+  background: var(--paper);
+  border-radius: 5px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  opacity: 0;
+  pointer-events: none;
+}
+.vault-mdx-image-row .vault-block-controls {
+  top: auto;
+  bottom: 100%;
+}
+.vault-mdx-image-row .vault-mdx-block:is(:hover, :focus-within) :is(.vault-block-controls, .vault-mdx-image-actions-inline) {
+  opacity: 1;
+  pointer-events: auto;
+}
 .vault-mdx-centered .vault-mdx-image > :is(img, a),
 .vault-mdx-image[data-centered] > .vault-mdx-image-frame {
   margin-inline: auto;

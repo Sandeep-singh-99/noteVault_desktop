@@ -195,7 +195,7 @@ const pastedBadge =
   /\[([^\]\n]+)\]\((https?:\/\/[^\s()<>]+)\)[ \t]*\(\[image\]\((https:\/\/img\.shields\.io\/[^\s()<>]+)\)\)/g
 
 function renderMarkdown(source: string, galleries: Map<string, string>, centered = false): string {
-  const blocks = markdownBlocks(source)
+  const blocks = markdownBlocks(source, centered)
   const replacements: { start: number; end: number; html: string }[] = []
   for (let index = 0; index < blocks.length; index++) {
     const block = blocks[index]
@@ -228,6 +228,10 @@ function renderMarkdown(source: string, galleries: Map<string, string>, centered
       } else if (!block.image.url) {
         html = `<p>${escape(block.image.alt || 'Image URL missing')}</p>`
       }
+    }
+    if (block.imageRow) {
+      if (!blocks[index - 1]?.imageRow) html = '<div class="vault-mdx-image-row">' + html
+      if (!blocks[index + 1]?.imageRow) html += '</div>'
     }
     if (block.callout) {
       const kind = block.callout.kind

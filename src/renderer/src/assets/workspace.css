@@ -5903,12 +5903,12 @@ input:focus-visible + .vault-folder-swatch {
 }
 
 /* Personalization only affects application chrome and plain-text editors. */
-:root[data-wallpaper] :is(.wps-shell-body, body.vault-shell > .vault-main, .nv-workspace-preview) {
+:root[data-wallpaper] :is(.wps-shell-root, body.vault-shell > .vault-main, .nv-workspace-preview) {
   position: relative;
   isolation: isolate;
   overflow: clip;
 }
-:root[data-wallpaper] :is(.wps-shell-body, body.vault-shell > .vault-main, .nv-workspace-preview)::before {
+:root[data-wallpaper] :is(.wps-shell-root, body.vault-shell > .vault-main, .nv-workspace-preview)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -5918,7 +5918,7 @@ input:focus-visible + .vault-folder-swatch {
   filter: blur(var(--nv-wallpaper-blur)) brightness(var(--nv-wallpaper-brightness));
   opacity: var(--nv-wallpaper-opacity);
 }
-:root[data-wallpaper] .vault-shell :is(.wps-home, .wps-quick-create, .vault-files-view, .vault-editor) {
+:root[data-wallpaper] .vault-shell :is(.wps-home, .wps-quick-create, .vault-files-view, .vault-editor, .vault-sidebar) {
   background: transparent;
 }
 :root[data-glass] :is(.vault-shell, .vault-settings) {
@@ -5944,6 +5944,16 @@ input:focus-visible + .vault-folder-swatch {
   backdrop-filter: var(--glass-blur);
   border-color: var(--glass-stroke);
   box-shadow: inset 0 1px rgb(255 255 255 / 12%);
+}
+/* One continuous wallpaper behind the window, with a veil for controls and labels. */
+:root[data-wallpaper] .vault-shell .wps-shell-root .wps-shell-body [data-slot='sidebar-container'] {
+  background: transparent;
+}
+:root[data-wallpaper] .vault-shell :is(.wps-shell-root[data-mode], body.vault-shell > .vault-main) :is(
+  .wps-titlebar, .wps-statusbar, .vault-topbar, .wps-home-header, .wps-home-toolbar,
+  .vault-list, [data-slot='sidebar-inner']
+) {
+  background: color-mix(in srgb, var(--list) calc(28% + 42% * var(--nv-wallpaper-opacity)), transparent);
 }
 :root[data-glass] .vault-shell :is(.wps-quick-tile, .vault-file-card):hover {
   background: var(--selection);

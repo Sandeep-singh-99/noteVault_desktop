@@ -16,6 +16,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import TextAlign from '@tiptap/extension-text-align'
 import { TextStyle } from '@tiptap/extension-text-style'
+import { FontSize } from '@tiptap/extension-text-style/font-size'
 import Underline from '@tiptap/extension-underline'
 import { Extension, Mark, Node } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
@@ -119,6 +120,23 @@ const PAPER_DIMENSIONS: Record<DocxPaperSize, { label: string; w: number; h: num
   Tabloid: { label: 'Tabloid (11 × 17 in)', w: 1056, h: 1632 }
 }
 const PAPER_SIZE_KEYS = Object.keys(PAPER_DIMENSIONS) as DocxPaperSize[]
+const DOCX_FONT_SIZES = [
+  '8pt',
+  '9pt',
+  '10pt',
+  '11pt',
+  '12pt',
+  '14pt',
+  '16pt',
+  '18pt',
+  '20pt',
+  '24pt',
+  '28pt',
+  '32pt',
+  '36pt',
+  '48pt',
+  '72pt'
+] as const
 
 interface DocxDocumentProps {
   noteId: string
@@ -487,6 +505,8 @@ function SelectMenu<T extends string>({
   disabled,
   align = 'start',
   className,
+  contentClassName,
+  keepEditorFocus,
   onChange
 }: {
   value: T
@@ -495,6 +515,8 @@ function SelectMenu<T extends string>({
   disabled?: boolean
   align?: 'start' | 'end'
   className?: string
+  contentClassName?: string
+  keepEditorFocus?: boolean
   onChange: (next: T) => void
 }): JSX.Element {
   const currentLabel = options.find((o) => o.value === value)?.label ?? value
@@ -515,7 +537,11 @@ function SelectMenu<T extends string>({
         <span className="truncate">{currentLabel}</span>
         <ChevronDown size={12} className="shrink-0 opacity-60" aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={align} className="min-w-36">
+      <DropdownMenuContent
+        align={align}
+        finalFocus={keepEditorFocus ? false : undefined}
+        className={`min-w-36 ${contentClassName ?? ''}`}
+      >
         {options.map((opt) => (
           <DropdownMenuItem
             key={opt.value}
@@ -570,6 +596,7 @@ export function DocxDocument({
     strike?: boolean
     color?: string
     fontFamily?: string
+    fontSize?: string
   } | null>(null)
   const [showFind, setShowFind] = useState(false)
   const [findText, setFindText] = useState('')
@@ -656,6 +683,7 @@ export function DocxDocument({
       Underline,
       TextStyle,
       FontFamily,
+      FontSize,
       Color,
       Subscript,
       Superscript,
@@ -732,8 +760,11 @@ export function DocxDocument({
     editor,
     selector: ({ editor }) => {
       const heading = editor?.getAttributes('heading').level
+      const textStyle = editor?.getAttributes('textStyle') ?? {}
       return {
         image: editor?.isActive('image') ? editor.getAttributes('image') : null,
+        fontFamily: (textStyle.fontFamily as string) || '',
+        fontSize: (textStyle.fontSize as string) || '',
         block: editor?.isActive('paragraph', { docxTitle: true })
           ? 'title'
           : editor?.isActive('codeBlock')
@@ -758,8 +789,12 @@ export function DocxDocument({
     let rafId = 0
     let lastSpecsSig = ''
     let isDispatching = false
+    let pendingRepaginate = false
     const paginate = (): void => {
-      if (isDispatching) return
+      if (isDispatching) {
+        pendingRepaginate = true
+        return
+      }
       cancelAnimationFrame(rafId)
       rafId = requestAnimationFrame(() => {
         const tiptapEl = host.querySelector('.tiptap') as HTMLElement | null
@@ -913,7 +948,11 @@ export function DocxDocument({
 
         const lastBlock = rawBlocks[rawBlocks.length - 1]
         const lastBottom = lastBlock ? lastBlock.top + lastBlock.height + pushedOffset : PAGE_PAD_Y
-        const nextCount = Math.max(1, Math.ceil((lastBottom + PAGE_PAD_Y + footerReserve) / pageStride))
+        const overflowCount =
+          lastBlock && lastBlock.height > maxBlockH
+            ? Math.ceil((lastBottom + PAGE_PAD_Y + footerReserve) / pageStride)
+            : 1
+        const nextCount = Math.max(1, currentPage + 1, overflowCount)
         const specs: BreakSpec[] = rawBreaks.map((b) => ({ ...b, totalPages: nextCount }))
 
         const nextSpecsSig = JSON.stringify(specs)
@@ -928,6 +967,10 @@ export function DocxDocument({
           }
           requestAnimationFrame(() => {
             isDispatching = false
+            if (pendingRepaginate) {
+              pendingRepaginate = false
+              paginate()
+            }
           })
         }
         setPageCount((prev) => (prev === nextCount ? prev : nextCount))
@@ -1303,7 +1346,8 @@ export function DocxDocument({
       underline: editor.isActive('underline'),
       strike: editor.isActive('strike'),
       color: (editor.getAttributes('textStyle').color as string) || undefined,
-      fontFamily: (editor.getAttributes('textStyle').fontFamily as string) || undefined
+      fontFamily: (editor.getAttributes('textStyle').fontFamily as string) || undefined,
+      fontSize: (editor.getAttributes('textStyle').fontSize as string) || undefined
     })
   }
 
@@ -1322,6 +1366,8 @@ export function DocxDocument({
     else chain.unsetColor()
     if (formatPainter.fontFamily) chain.setFontFamily(formatPainter.fontFamily)
     else chain.unsetFontFamily()
+    if (formatPainter.fontSize) chain.setFontSize(formatPainter.fontSize)
+    else chain.unsetFontSize()
     chain.run()
     setFormatPainter(null)
   }
@@ -1635,6 +1681,7 @@ export function DocxDocument({
           <div className="vault-pptx-ribbon-group">
             <SelectMenu
               label="Block style"
+              keepEditorFocus
               value={selectionStyle?.block ?? 'p'}
               options={[
                 { value: 'p', label: 'Normal' },
@@ -1657,7 +1704,8 @@ export function DocxDocument({
             />
             <SelectMenu
               label="Font family"
-              value={(editor.getAttributes('textStyle').fontFamily as string) || ''}
+              keepEditorFocus
+              value={selectionStyle?.fontFamily ?? ''}
               options={[
                 { value: '', label: 'Default Font' },
                 { value: 'Georgia, serif', label: 'Georgia' },
@@ -1670,6 +1718,31 @@ export function DocxDocument({
                 else editor.chain().focus().setFontFamily(f).run()
               }}
             />
+            {(() => {
+              const currentSize = selectionStyle?.fontSize ?? ''
+              const hasCustomSize =
+                !!currentSize && !(DOCX_FONT_SIZES as readonly string[]).includes(currentSize)
+              return (
+                <SelectMenu
+                  label="Font size"
+                  keepEditorFocus
+                  value={currentSize}
+                  className="w-16 tabular-nums"
+                  contentClassName="max-h-72 overflow-y-auto"
+                  options={[
+                    { value: '', label: 'Size' },
+                    ...(hasCustomSize ? [{ value: currentSize, label: currentSize }] : []),
+                    ...DOCX_FONT_SIZES.map((s) => ({ value: s, label: s.replace(/pt$/, '') }))
+                  ]}
+                  onChange={(s) => {
+                    requestAnimationFrame(() => {
+                      if (!s) editor.chain().focus().unsetFontSize().run()
+                      else editor.chain().focus().setFontSize(s).run()
+                    })
+                  }}
+                />
+              )
+            })()}
           </div>
 
           <span className="vault-pptx-ribbon-sep" aria-hidden="true" />

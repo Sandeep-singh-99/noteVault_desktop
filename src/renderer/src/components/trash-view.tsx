@@ -14,7 +14,6 @@ import {
   folders,
   matchesTrashSearch,
   trashDaysLeft,
-  trashSnippet,
   type Folder as NoteFolder,
   type Note
 } from '@/pages/dashboard/notes'
@@ -278,7 +277,6 @@ export function TrashView({
                     const days = trashDaysLeft(note.trashedAt)
                     const urgent = days <= 2
                     const folderLabel = note.folder && folderNames.get(note.folder)
-                    const preview = trashSnippet(note.body)
                     return (
                       <li key={note.id} className="vault-trash-card">
                         <div className="vault-trash-card-main">
@@ -304,7 +302,6 @@ export function TrashView({
                               {note.trashedAt
                                 ? `Deleted ${deletedDateFormatter.format(note.trashedAt)}`
                                 : 'In Trash'}
-                              {preview ? ` — ${preview}` : ''}
                             </p>
                           </div>
                         </div>

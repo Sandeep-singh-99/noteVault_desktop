@@ -176,10 +176,7 @@ export const AppSidebar = memo(function AppSidebar({
   }, [notes, folders])
 
   function renderFileIcon(fileName?: string): JSX.Element {
-    return renderFileTypeIcon(fileName ?? '', 15, {
-      className: 'vault-tree-file-icon',
-      withDataExt: true
-    })
+    return renderFileTypeIcon(fileName ?? '', 15)
   }
 
   const navItem = (

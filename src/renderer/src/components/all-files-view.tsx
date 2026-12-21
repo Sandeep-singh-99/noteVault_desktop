@@ -118,8 +118,7 @@ function getFileTypeLabel(ext: string): string {
 
 export function renderFileTypeIcon(
   extOrFileName: string,
-  size = 18,
-  options?: { className?: string; withDataExt?: boolean }
+  size = 18
 ): JSX.Element {
   const ext = extOrFileName.includes('.') ? noteExtension(extOrFileName) : extOrFileName.toLowerCase()
   const meta = FILE_TYPE_META[ext] ?? FILE_TYPE_META.mdx
@@ -127,8 +126,8 @@ export function renderFileTypeIcon(
   return (
     <Icon
       size={size}
-      className={options?.className}
-      data-ext={options?.withDataExt ? meta.dataExt : undefined}
+      className="vault-file-icon"
+      data-ext={meta.dataExt}
       aria-hidden="true"
     />
   )

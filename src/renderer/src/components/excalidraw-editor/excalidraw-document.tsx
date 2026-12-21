@@ -358,7 +358,7 @@ export function ExcalidrawDocument({
 
       <header className="vault-pptx-header">
         <div className="vault-mdx-identity">
-          <span className="vault-mdx-file-icon">
+          <span className="vault-mdx-file-icon" data-ext="excalidraw">
             <PenTool size={20} aria-hidden="true" />
           </span>
           <div className="vault-mdx-heading">{heading}</div>

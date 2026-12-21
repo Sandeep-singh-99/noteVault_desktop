@@ -30,7 +30,7 @@ const ASSOCIATIONS: FileAssociationSpec[] = [
   { ext: 'yaml', progId: 'NoteVault.yaml', label: 'NoteVault YAML', iconFile: 'yaml.ico' },
   { ext: 'yml', progId: 'NoteVault.yaml', label: 'NoteVault YAML', iconFile: 'yaml.ico' },
   { ext: 'sql', progId: 'NoteVault.sql', label: 'NoteVault SQL Query', iconFile: 'sql.ico' },
-  { ext: 'env', progId: 'NoteVault.env', label: 'NoteVault Env Config', iconFile: 'yaml.ico' }
+  { ext: 'env', progId: 'NoteVault.env', label: 'NoteVault Env Config', iconFile: 'env.ico' }
 ]
 
 function resolveIconsDir(): string | null {
@@ -116,7 +116,11 @@ export async function registerWindowsFileAssociations(): Promise<void> {
     'HKCU\\Software\\Classes\\NoteVault.env\\shell\\open\\command',
     null
   )
+  const envIcon = await readRegValue('HKCU\\Software\\Classes\\NoteVault.env\\DefaultIcon', null)
+  const mdxIcon = await readRegValue('HKCU\\Software\\Classes\\NoteVault.mdx\\DefaultIcon', null)
   if (
+    envIcon === join(iconsDir, 'env.ico') &&
+    mdxIcon === join(iconsDir, 'mdx.ico') &&
     sentinelIcon === appIconPath &&
     sentinelAppIcon === appIconPath &&
     sentinelMuiName === 'NoteVault' &&
@@ -134,8 +138,6 @@ export async function registerWindowsFileAssociations(): Promise<void> {
 
   await regAdd(muiCacheKey, `${process.execPath}.FriendlyAppName`, 'NoteVault').catch(() => undefined)
   await regAdd(muiCacheKey, `${process.execPath}.ApplicationCompany`, 'NoteVault').catch(() => undefined)
-  await execFileAsync('ie4uinit.exe', ['-ClearIconCache'], { windowsHide: true }).catch(() => undefined)
-  await execFileAsync('ie4uinit.exe', ['-show'], { windowsHide: true }).catch(() => undefined)
 
   const registeredProgIds = new Set<string>()
   for (const spec of ASSOCIATIONS) {
@@ -159,6 +161,8 @@ export async function registerWindowsFileAssociations(): Promise<void> {
     }
   }
 
+  await execFileAsync('ie4uinit.exe', ['-ClearIconCache'], { windowsHide: true }).catch(() => undefined)
+  await execFileAsync('ie4uinit.exe', ['-show'], { windowsHide: true }).catch(() => undefined)
   try {
     await execFileAsync(
       'powershell.exe',

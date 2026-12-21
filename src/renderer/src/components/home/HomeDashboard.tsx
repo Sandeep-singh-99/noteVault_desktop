@@ -105,7 +105,7 @@ const QUICK_ACTIONS: Array<{
   label: string
   sub: string
   icon: typeof FileText
-  accent: string
+  accent?: string
   ext?: NoteFileExt
   kind: 'note' | 'file' | 'folder' | 'open'
 }> = [
@@ -122,7 +122,6 @@ const QUICK_ACTIONS: Array<{
     label: 'Markdown',
     sub: '.mdx document',
     icon: FileCode,
-    accent: '#475569',
     ext: '.mdx',
     kind: 'file'
   },
@@ -131,7 +130,6 @@ const QUICK_ACTIONS: Array<{
     label: 'Document',
     sub: '.docx writer',
     icon: FileText,
-    accent: '#1d4ed8',
     ext: '.docx',
     kind: 'file'
   },
@@ -140,7 +138,6 @@ const QUICK_ACTIONS: Array<{
     label: 'Spreadsheet',
     sub: '.xlsx workbook',
     icon: FileSpreadsheet,
-    accent: '#15803d',
     ext: '.xlsx',
     kind: 'file'
   },
@@ -149,7 +146,6 @@ const QUICK_ACTIONS: Array<{
     label: 'Presentation',
     sub: '.pptx slides',
     icon: Presentation,
-    accent: '#c2410c',
     ext: '.pptx',
     kind: 'file'
   },
@@ -158,7 +154,6 @@ const QUICK_ACTIONS: Array<{
     label: 'Whiteboard',
     sub: '.excalidraw',
     icon: PenTool,
-    accent: '#4338ca',
     ext: '.excalidraw',
     kind: 'file'
   },
@@ -167,7 +162,6 @@ const QUICK_ACTIONS: Array<{
     label: 'ArchFlow',
     sub: '.archflow schema',
     icon: Workflow,
-    accent: '#0f766e',
     ext: '.archflow',
     kind: 'file'
   },
@@ -176,7 +170,6 @@ const QUICK_ACTIONS: Array<{
     label: 'Env Config',
     sub: '.env secrets',
     icon: KeyRound,
-    accent: '#334155',
     ext: '.env',
     kind: 'file'
   },
@@ -321,9 +314,10 @@ export const HomeDashboard = memo(function HomeDashboard({
             >
               <span
                 className="wps-quick-tile-icon"
-                style={{
+                data-ext={item.ext?.slice(1)}
+                style={item.accent ? {
                   color: `light-dark(${item.accent}, color-mix(in srgb, ${item.accent} 48%, white))`
-                }}
+                } : undefined}
               >
                 <Icon size={17} aria-hidden="true" />
               </span>

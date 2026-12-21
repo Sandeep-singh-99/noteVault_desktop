@@ -378,7 +378,7 @@
   height: 14px;
 }
 .vault-tree-folder-icon,
-.vault-tree-file-icon {
+.vault-file-icon {
   flex-shrink: 0;
 }
 .vault-tree-row[data-drop-target='true'] {
@@ -392,32 +392,6 @@
   background: rgb(37 99 235 / 6%);
   outline: 1.5px dashed var(--sidebar-ring);
   outline-offset: -1px;
-}
-.vault-tree-file-icon[data-ext='mdx'] {
-  color: light-dark(#4b5563, #c3cbd6);
-}
-.vault-tree-file-icon[data-ext='docx'] {
-  color: light-dark(#2563eb, #93baff);
-}
-.vault-tree-file-icon[data-ext='xlsx'],
-.vault-tree-file-icon[data-ext='csv'] {
-  color: #16a34a;
-}
-.vault-tree-file-icon[data-ext='pptx'] {
-  color: #d97706;
-}
-.vault-tree-file-icon[data-ext='archflow'] {
-  color: light-dark(#0f766e, #5eead4);
-}
-.vault-tree-file-icon[data-ext='excalidraw'] {
-  color: light-dark(#4f46e5, #bcb4ff);
-}
-.vault-tree-file-icon[data-ext='json'],
-.vault-tree-file-icon[data-ext='yaml'] {
-  color: light-dark(#6b7280, #c3cbd6);
-}
-.vault-tree-file-icon[data-ext='sql'] {
-  color: light-dark(#0284c7, #7dd3fc);
 }
 .vault-tree-label {
   flex: 1 1 auto;
@@ -946,43 +920,45 @@ input:focus-visible + .vault-folder-swatch {
   font-size: 10px;
   font-weight: 550;
 }
-:is(.vault-note-icon, .vault-note-ext)[data-ext='xlsx'],
-:is(.vault-note-icon, .vault-note-ext)[data-ext='csv'] {
-  background: #f0fdf4;
-  border-color: #dcfce7;
-  color: light-dark(#15803d, #74d79b);
+[data-ext='md'],
+[data-ext='mdx'] {
+  --file-color: light-dark(#7c3aed, #c4b5fd);
 }
-:is(.vault-note-icon, .vault-note-ext)[data-ext='docx'] {
-  background: #eff6ff;
-  border-color: #dbeafe;
-  color: light-dark(#1d4ed8, #93baff);
+[data-ext='env'] {
+  --file-color: light-dark(#047857, #6ee7b7);
 }
-:is(.vault-note-icon, .vault-note-ext)[data-ext='pptx'] {
-  background: #fffbeb;
-  border-color: #fef3c7;
-  color: light-dark(#b45309, #fdba74);
+[data-ext='json'] {
+  --file-color: light-dark(#a16207, #facc15);
 }
-:is(.vault-note-icon, .vault-note-ext)[data-ext='archflow'] {
-  background: #f0fdfa;
-  border-color: #ccfbf1;
-  color: light-dark(#0f766e, #5eead4);
+[data-ext='yaml'],
+[data-ext='yml'] {
+  --file-color: light-dark(#be123c, #fda4af);
 }
-:is(.vault-note-icon, .vault-note-ext)[data-ext='excalidraw'] {
-  background: #eef2ff;
-  border-color: #e0e7ff;
-  color: light-dark(#4338ca, #bcb4ff);
+[data-ext='xlsx'],
+[data-ext='csv'] {
+  --file-color: light-dark(#15803d, #74d79b);
 }
-:is(.vault-note-icon, .vault-note-ext)[data-ext='json'],
-:is(.vault-note-icon, .vault-note-ext)[data-ext='yaml'],
-:is(.vault-note-icon, .vault-note-ext)[data-ext='yml'] {
-  background: #f8fafc;
-  border-color: #e2e8f0;
-  color: light-dark(#475569, #c3cbd6);
+[data-ext='docx'] {
+  --file-color: light-dark(#1d4ed8, #93baff);
 }
-:is(.vault-note-icon, .vault-note-ext)[data-ext='sql'] {
-  background: #f0f9ff;
-  border-color: #e0f2fe;
-  color: light-dark(#0369a1, #7dd3fc);
+[data-ext='pptx'] {
+  --file-color: light-dark(#b45309, #fdba74);
+}
+[data-ext='archflow'] {
+  --file-color: light-dark(#0f766e, #5eead4);
+}
+[data-ext='excalidraw'] {
+  --file-color: light-dark(#4338ca, #bcb4ff);
+}
+[data-ext='sql'] {
+  --file-color: light-dark(#0369a1, #7dd3fc);
+}
+:is(.vault-file-icon, .vault-note-icon, .vault-note-ext, .vault-mdx-file-icon, .wps-quick-tile-icon)[data-ext] {
+  color: var(--file-color, var(--muted-ink));
+}
+:is(.vault-note-icon, .vault-note-ext, .vault-mdx-file-icon)[data-ext] {
+  background: color-mix(in srgb, currentColor 8%, var(--paper));
+  border-color: color-mix(in srgb, currentColor 18%, var(--paper));
 }
 :root[data-theme='dark'] :is(.vault-note-icon, .vault-note-ext)[data-ext] {
   background: color-mix(in srgb, currentColor 10%, var(--paper));

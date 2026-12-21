@@ -1054,7 +1054,7 @@ export function XlsxDocument({
 
       <header className="vault-pptx-header">
         <div className="vault-mdx-identity">
-          <span className="vault-mdx-file-icon">
+          <span className="vault-mdx-file-icon" data-ext="xlsx">
             <FileSpreadsheet size={22} aria-hidden="true" />
           </span>
           <div className="vault-mdx-heading">{heading}</div>

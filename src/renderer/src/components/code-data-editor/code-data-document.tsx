@@ -387,7 +387,7 @@ export function CodeDataDocument({
 
       <header className="vault-pptx-header">
         <div className="vault-mdx-identity">
-          <span className="vault-mdx-file-icon">
+          <span className="vault-mdx-file-icon" data-ext={kind}>
             <Icon size={20} aria-hidden="true" />
           </span>
           <div className="vault-mdx-heading">{heading}</div>

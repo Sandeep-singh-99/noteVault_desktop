@@ -303,7 +303,7 @@ export function PptxDocument({
     <article className="vault-pptx-document">
       <header className="vault-pptx-header">
         <div className="vault-mdx-identity">
-          <span className="vault-mdx-file-icon">
+          <span className="vault-mdx-file-icon" data-ext="pptx">
             <Presentation size={22} aria-hidden="true" />
           </span>
           <div className="vault-mdx-heading">{heading}</div>

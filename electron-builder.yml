@@ -75,7 +75,7 @@ fileAssociations:
     name: NoteVault Env Config
     description: Environment Configuration File
     role: Editor
-    icon: build/icons/yaml.ico
+    icon: build/icons/env.ico
 nsis:
   installerIcon: resources/icon.ico
   uninstallerIcon: resources/icon.ico

@@ -1374,9 +1374,8 @@ export default function Dashboard(): JSX.Element {
                     >
                       <Icon
                         size={16}
-                        className={`mt-0.5 shrink-0 ${
-                          selectedType ? 'text-primary' : 'text-muted-foreground'
-                        }`}
+                        className="vault-file-icon mt-0.5 shrink-0"
+                        data-ext={item.ext.slice(1)}
                         aria-hidden="true"
                       />
                       <div className="min-w-0">

@@ -65,7 +65,7 @@ export function MdxDocument({
       <article className="vault-mdx-document">
         <header className="vault-mdx-header">
           <div className="vault-mdx-identity">
-            <span className="vault-mdx-file-icon">
+            <span className="vault-mdx-file-icon" data-ext="mdx">
               <FileCode size={22} aria-hidden="true" />
             </span>
             <div className="vault-mdx-heading">{heading}</div>

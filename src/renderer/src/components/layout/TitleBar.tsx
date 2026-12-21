@@ -94,7 +94,7 @@ export function TitleBar({
         void window.api?.window?.toggleMaximize()
       }}
     >
-      <div className="wps-titlebar-brand app-no-drag">
+      <div className="wps-titlebar-brand">
         <span className="wps-logo-mark" aria-hidden="true" />
         <span className="wps-logo-name">NoteVault</span>
       </div>
@@ -112,7 +112,7 @@ export function TitleBar({
 
       <div
         ref={tabsStripRef}
-        className="wps-tabs-strip app-no-drag"
+        className="wps-tabs-strip"
         role="tablist"
         aria-label="Open documents"
         onWheel={(e) => {
@@ -134,7 +134,7 @@ export function TitleBar({
                     tabIndex={0}
                     aria-selected={isActive}
                     data-active={isActive || undefined}
-                    className="wps-doc-tab"
+                    className="wps-doc-tab app-no-drag"
                     draggable
                     title={label}
                     onClick={() => onSelectTab(tab.id)}
@@ -197,7 +197,7 @@ export function TitleBar({
 
         <button
           type="button"
-          className="wps-tab-add"
+          className="wps-tab-add app-no-drag"
           aria-label="New document (Ctrl+N)"
           title="New document (Ctrl+N)"
           onClick={onNewDocument}
@@ -211,7 +211,7 @@ export function TitleBar({
               render={
                 <button
                   type="button"
-                  className="wps-tab-overflow"
+                  className="wps-tab-overflow app-no-drag"
                   aria-label="Tab options"
                   title="Tab options"
                 />

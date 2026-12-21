@@ -1,5 +1,6 @@
-import { ChevronDown, Layers, MoveHorizontal, Type, Zap } from 'lucide-react'
-import type { JSX } from 'react'
+import { ChevronDown, ImageIcon, Layers, MoveHorizontal, Type, Zap } from 'lucide-react'
+import { useRef, type JSX } from 'react'
+import { setWallpaper, useWallpaper } from '@/lib/wallpaper'
 import {
   codeFonts,
   textFonts,
@@ -101,8 +102,76 @@ export function AdvancedAppearance({
 }): JSX.Element {
   const { glass, radius, motion, density, uiFont, editorFont, codeFont, editorSize, codeSize } =
     value
+  const picker = useRef<HTMLInputElement>(null)
+  const { url, busy, error } = useWallpaper()
   return (
     <div className="nv-advanced">
+      <div className="flex flex-wrap items-center gap-3">
+        <strong className="mr-auto">
+          <ImageIcon size={15} />
+          Custom wallpaper
+        </strong>
+        <input
+          hidden
+          ref={picker}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          aria-label="Wallpaper image"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) void setWallpaper(file)
+          }}
+        />
+        {url && (
+          <button
+            type="button"
+            className="nv-text-action"
+            disabled={busy}
+            onClick={() => void setWallpaper(null)}
+          >
+            Remove
+          </button>
+        )}
+        <button
+          type="button"
+          className="nv-save-theme"
+          disabled={busy}
+          onClick={() => picker.current?.click()}
+        >
+          {url ? 'Change image' : 'Choose image'}
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {url && (
+        <div className="nv-wallpaper-controls">
+          {(
+            [
+              ['wallpaperBlur', 'Blur', 40, ' px'],
+              ['wallpaperBrightness', 'Brightness', 200, '%'],
+              ['wallpaperOpacity', 'Opacity', 100, '%']
+            ] as const
+          ).map(([key, label, max, unit]) => (
+            <label className="nv-effect-slider" key={key}>
+              <strong>{label}</strong>
+              <span>
+                {value[key]}
+                {unit}
+              </span>
+              <input
+                type="range"
+                aria-label={'Wallpaper ' + label.toLowerCase()}
+                min={0}
+                max={max}
+                value={value[key]}
+                aria-valuetext={value[key] + unit}
+                style={{ backgroundSize: (value[key] / max) * 100 + '% 100%' }}
+                onChange={(e) => change({ [key]: e.target.valueAsNumber })}
+              />
+            </label>
+          ))}
+        </div>
+      )}
       <div className="nv-geometry">
         <label className="nv-effect-slider">
           <strong>

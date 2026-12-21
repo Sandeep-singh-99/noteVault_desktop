@@ -1,4 +1,5 @@
 import { AdvancedAppearance } from './advanced-appearance'
+import { setWallpaper } from '@/lib/wallpaper'
 import {
   defaultColors,
   defaultAppearance,
@@ -78,6 +79,9 @@ function applyColors(): void {
   root.toggleAttribute('data-note-size', editorSize !== defaultAppearance.editorSize)
   root.toggleAttribute('data-code-size', codeSize !== defaultAppearance.codeSize)
   root.style.setProperty('--nv-glass', String(glass / 100))
+  root.style.setProperty('--nv-wallpaper-blur', appearance.wallpaperBlur + 'px')
+  root.style.setProperty('--nv-wallpaper-brightness', appearance.wallpaperBrightness + '%')
+  root.style.setProperty('--nv-wallpaper-opacity', String(appearance.wallpaperOpacity / 100))
   root.style.setProperty('--nv-radius', radius === null ? '' : radius + 'px')
   root.style.setProperty('--nv-ui-font', textFonts[uiFont])
   root.style.setProperty('--nv-editor-font', textFonts[editorFont])
@@ -112,6 +116,7 @@ function applyColors(): void {
   root.toggleAttribute('data-accent', !!preferences.accent)
 }
 applyColors()
+void setWallpaper()
 
 const listeners = new Set<() => void>()
 function subscribe(listener: () => void): () => void {
@@ -385,7 +390,10 @@ export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
             <button
               type="button"
               className="nv-text-action"
-              onClick={() => save({ appearance: defaultAppearance })}
+              onClick={() => {
+                void setWallpaper(null)
+                save({ appearance: defaultAppearance })
+              }}
             >
               Reset advanced
             </button>
@@ -400,8 +408,12 @@ export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
         <>
           <div className="flex items-center justify-between">
             <strong>Workspace theme</strong>
-            <button type="button" className="nv-text-action" onClick={() => save(defaultColors)}>
-              Reset appearance
+            <button
+              type="button"
+              className="nv-text-action"
+              onClick={() => save({ ...defaultColors, appearance })}
+            >
+              Reset theme
             </button>
           </div>
           <div className="nv-theme-grid">

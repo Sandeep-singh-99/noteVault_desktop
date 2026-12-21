@@ -36,6 +36,9 @@ export const codeFonts = {
   System: 'ui-monospace, monospace'
 }
 export interface Appearance {
+  wallpaperBlur: number
+  wallpaperBrightness: number
+  wallpaperOpacity: number
   glass: number
   radius: number | null
   density: (typeof densities)[number]
@@ -47,6 +50,9 @@ export interface Appearance {
   codeSize: number
 }
 export const defaultAppearance: Appearance = {
+  wallpaperBlur: 4,
+  wallpaperBrightness: 100,
+  wallpaperOpacity: 30,
   glass: 0,
   radius: null,
   density: 'Comfortable',
@@ -64,6 +70,14 @@ function readAppearance(raw?: Partial<Appearance>): Appearance {
       ? value
       : fallback
   return {
+    wallpaperBlur: number(raw?.wallpaperBlur, 0, 40, defaultAppearance.wallpaperBlur),
+    wallpaperBrightness: number(
+      raw?.wallpaperBrightness,
+      0,
+      200,
+      defaultAppearance.wallpaperBrightness
+    ),
+    wallpaperOpacity: amount(raw?.wallpaperOpacity, defaultAppearance.wallpaperOpacity),
     glass: amount(raw?.glass, 0),
     radius: raw?.radius == null ? null : number(raw.radius, 0, 20, 8),
     density: densities.find((d) => d === raw?.density) ?? defaultAppearance.density,

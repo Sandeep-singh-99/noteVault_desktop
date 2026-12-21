@@ -5903,6 +5903,24 @@ input:focus-visible + .vault-folder-swatch {
 }
 
 /* Personalization only affects application chrome and plain-text editors. */
+:root[data-wallpaper] :is(.wps-shell-body, body.vault-shell > .vault-main, .nv-workspace-preview) {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+:root[data-wallpaper] :is(.wps-shell-body, body.vault-shell > .vault-main, .nv-workspace-preview)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--nv-wallpaper) center / cover no-repeat;
+  filter: blur(var(--nv-wallpaper-blur)) brightness(var(--nv-wallpaper-brightness));
+  opacity: var(--nv-wallpaper-opacity);
+}
+:root[data-wallpaper] .vault-shell :is(.wps-home, .wps-quick-create, .vault-files-view, .vault-editor) {
+  background: transparent;
+}
 :root[data-glass] :is(.vault-shell, .vault-settings) {
   --glass-blur: blur(calc(2px + 22px * var(--nv-glass))) saturate(145%);
   --glass-fill: color-mix(in srgb, var(--paper) calc(98% - 44% * var(--nv-glass)), transparent);

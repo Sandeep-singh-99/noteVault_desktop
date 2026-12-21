@@ -19,6 +19,7 @@ export function openDocumentWindow(id: string, onClose: () => void) {
     for (const name of [
       'data-theme',
       'data-glass',
+      'data-wallpaper',
       'data-radius',
       'data-density',
       'data-motion',

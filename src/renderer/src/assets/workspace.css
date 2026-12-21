@@ -5955,9 +5955,23 @@ input:focus-visible + .vault-folder-swatch {
 ) {
   background: color-mix(in srgb, var(--list) calc(28% + 42% * var(--nv-wallpaper-opacity)), transparent);
 }
-:root[data-glass] .vault-shell :is(.wps-quick-tile, .vault-file-card):hover {
+:root[data-wallpaper] .vault-shell :is(.wps-quick-tile, .vault-file-card, .vault-files-table-wrap) {
+  --muted-ink: color-mix(in srgb, var(--ink) 78%, var(--paper));
+  --rule: color-mix(in srgb, var(--ink) 14%, transparent);
+  background: color-mix(in srgb, var(--paper) calc(30% + 40% * var(--nv-wallpaper-opacity)), transparent);
+}
+:root[data-wallpaper] .vault-files-table thead th {
+  background: color-mix(in srgb, var(--list) 30%, transparent);
+}
+:root[data-wallpaper] .vault-files-row:hover {
+  background: color-mix(in srgb, var(--hover) 65%, transparent);
+}
+:root:is([data-glass], [data-wallpaper]) .vault-shell :is(.wps-quick-tile, .vault-file-card):hover {
   background: var(--selection);
   border-color: var(--selection-line);
+}
+:root[data-wallpaper] .vault-shell :is(.wps-quick-tile, .vault-file-card):hover {
+  background: color-mix(in srgb, var(--selection) 80%, transparent);
 }
 :root[data-glass] .vault-settings {
   background: color-mix(in srgb, var(--paper) calc(100% - 16% * var(--nv-glass)), transparent);

@@ -85,6 +85,7 @@ export interface CanvasItem {
   duration?: number
   click?: boolean
   order?: number
+  templateRole?: 'decor' | 'kicker' | 'title' | 'subtitle'
   chart?: SlideChart
   media?: SlideMedia
 }

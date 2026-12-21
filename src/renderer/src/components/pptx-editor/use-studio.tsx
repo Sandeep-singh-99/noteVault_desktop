@@ -7,7 +7,7 @@ import {
   type PointerEvent,
   type JSX
 } from 'react'
-import { SlidersHorizontal, Play, Files, Search, ChevronUp, X } from 'lucide-react'
+import { SlidersHorizontal, Play, Files, Search, ChevronUp, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   createSlide,
@@ -23,7 +23,17 @@ import {
 import { FileField } from './studio-file-field'
 import { effects, icons } from './slide-style'
 import type { EditLayer } from './slide-layer'
-import { item, detach, diagram, template, replaceText, resizeDeck, readImage } from './studio-model'
+import {
+  item,
+  detach,
+  diagram,
+  slideTemplates,
+  applyTemplate,
+  template,
+  replaceText,
+  resizeDeck,
+  readImage
+} from './studio-model'
 import { exportSlides, selectedSlides } from './slide-export'
 
 type Panel = 'Objects' | 'Properties' | 'Design' | 'Motion' | 'Files' | 'Find'
@@ -675,17 +685,89 @@ export function useStudio(
         )}
         {panel === 'Design' && (
           <>
-            <h4>Insert template</h4>
-            {['Executive brief', 'Studio portfolio', 'Research report'].map((label, i) => (
-              <button
-                className="nv-template"
-                key={label}
-                style={{ borderLeft: '5px solid ' + ['#4f9bff', '#ea580c', '#34d399'][i] }}
-                onClick={() => append([{ ...createSlide('title', label), ...template(i, label) }])}
-              >
-                {label}
-              </button>
-            ))}
+            <h4>Themes & templates</h4>
+            <p className="nv-template-hint">Click a preview to apply, or + for a new slide.</p>
+            <div className="nv-template-grid">
+              {slideTemplates.map((spec, i) => {
+                const active =
+                  slide.bgColor?.toLowerCase() === spec.bg.toLowerCase() &&
+                  slide.gradient?.toLowerCase() === spec.gradient.toLowerCase()
+                return (
+                  <div
+                    className="nv-template-card"
+                    data-active={active || undefined}
+                    key={spec.id}
+                  >
+                    <button
+                      type="button"
+                      className="nv-template-apply"
+                      aria-pressed={active}
+                      title={`Apply ${spec.label} theme to current slide`}
+                      onClick={() => change(applyTemplate(slide, i))}
+                    >
+                      <span
+                        className="nv-template-thumb"
+                        aria-hidden="true"
+                        style={{
+                          background: `linear-gradient(125deg, ${spec.bg}, ${spec.gradient})`,
+                          color: spec.color
+                        }}
+                      >
+                        {spec.decor.map((d, j) => (
+                          <span
+                            key={j}
+                            className="nv-template-decor"
+                            data-shape={d.shape}
+                            style={{
+                              left: (d.x ?? 0) + '%',
+                              top: (d.y ?? 0) + '%',
+                              width: (d.w ?? 0) + '%',
+                              height: (d.h ?? 0) + '%',
+                              transform: d.rotation ? `rotate(${d.rotation}deg)` : undefined,
+                              background: d.fill || 'transparent',
+                              opacity: (d.opacity ?? 100) / 100,
+                              border: d.border ? `1px solid ${d.border}` : undefined,
+                              borderRadius:
+                                d.shape === 'ellipse'
+                                  ? '50%'
+                                  : d.radius
+                                    ? Math.max(2, Math.round(d.radius / 4)) + 'px'
+                                    : d.shape === 'roundRect'
+                                      ? '3px'
+                                      : undefined
+                            }}
+                          />
+                        ))}
+                        <span
+                          className="nv-template-copy"
+                          style={{
+                            left: spec.textX + '%',
+                            width: spec.textW + '%',
+                            textAlign: spec.align,
+                            fontFamily: spec.font
+                          }}
+                        >
+                          <b style={{ color: spec.accent }}>Aa</b>
+                          <i />
+                        </span>
+                      </span>
+                      <span className="nv-template-name">{spec.label}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="nv-template-add"
+                      title={`Insert ${spec.label} as a new slide`}
+                      aria-label={`Insert ${spec.label} as new slide`}
+                      onClick={() =>
+                        append([{ ...createSlide('title', spec.label), ...template(i, spec.label) }])
+                      }
+                    >
+                      <Plus aria-hidden="true" />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
             <h4>Slide background</h4>
             {color('Base', slide.bgColor || master.paper || '#ffffff', (bgColor) =>
               change({ bgColor })

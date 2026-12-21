@@ -132,49 +132,607 @@ export function diagram(org: boolean): Item[] {
         )
       ]
 }
-export function template(index: number, title: string): Partial<PptxSlide> {
-  const colors = [
-    ['#10233f', '#e8f3ff', '#4f9bff'],
-    ['#fff7ed', '#492d20', '#ea580c'],
-    ['#082f2c', '#e7fff5', '#34d399']
-  ]
-  const [bg, color, fill] = colors[index]
-  const x = index === 1 ? 34 : 8
-  return {
-    freeform: true,
-    bgColor: bg,
-    objects: [
-      item({
+export interface SlideTemplateSpec {
+  id: string
+  label: string
+  kicker: string
+  bg: string
+  gradient: string
+  color: string
+  accent: string
+  theme: PptxSlide['theme']
+  font: string
+  align: 'left' | 'center' | 'right'
+  textX: number
+  textW: number
+  kickerY: number
+  titleY: number
+  titleSize: number
+  subY: number
+  decor: Array<Partial<Item>>
+}
+
+export const slideTemplates: readonly SlideTemplateSpec[] = [
+  {
+    id: 'facet-azure',
+    label: 'Facet Azure',
+    kicker: 'STRATEGY  ·  OVERVIEW',
+    bg: '#f8fafc',
+    gradient: '#e0f2fe',
+    color: '#0f172a',
+    accent: '#0284c7',
+    theme: 'slate',
+    font: 'Segoe UI',
+    align: 'left',
+    textX: 7,
+    textW: 56,
+    kickerY: 22,
+    titleY: 34,
+    titleSize: 40,
+    subY: 66,
+    decor: [
+      {
         kind: 'shape',
-        shape: index === 2 ? 'ellipse' : 'rect',
-        fill,
-        text: '',
-        x: index === 1 ? 0 : 72,
-        y: index === 2 ? 19 : 0,
-        w: 25,
-        h: index === 2 ? 45 : 100
-      }),
-      item({
-        text: ['STRATEGY   /   BRIEF', 'STUDIO   /   PORTFOLIO', 'RESEARCH   /   REPORT'][index],
-        x,
-        y: 19,
-        h: 9,
-        w: 55,
-        size: 14,
-        color: fill,
-        bold: true
-      }),
-      item({
-        text: title || 'Presentation title',
-        x,
+        shape: 'rect',
+        x: 68,
+        y: -15,
+        w: 46,
+        h: 135,
+        rotation: 14,
+        fill: 'linear-gradient(160deg, #0c4a6e, #0284c7)'
+      },
+      {
+        kind: 'shape',
+        shape: 'triangle',
+        x: 76,
+        y: -8,
+        w: 36,
+        h: 72,
+        rotation: -12,
+        fill: '#38bdf8',
+        opacity: 38
+      },
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 66,
+        y: 68,
+        w: 18,
+        h: 32,
+        fill: '#0ea5e9',
+        opacity: 22
+      },
+      { kind: 'shape', shape: 'rect', x: 7, y: 31, w: 10, h: 1, fill: '#0284c7' },
+      { kind: 'shape', shape: 'rect', x: 0, y: 97, w: 100, h: 3, fill: '#0c4a6e' }
+    ]
+  },
+  {
+    id: 'pitch-deck',
+    label: 'Pitch Deck',
+    kicker: 'PRODUCT  ·  2026',
+    bg: '#0b1020',
+    gradient: '#1b1e4b',
+    color: '#f8fafc',
+    accent: '#818cf8',
+    theme: 'dark',
+    font: 'Segoe UI',
+    align: 'left',
+    textX: 7,
+    textW: 58,
+    kickerY: 22,
+    titleY: 32,
+    titleSize: 42,
+    subY: 65,
+    decor: [
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 62,
+        y: -18,
+        w: 50,
+        h: 88,
+        fill: 'radial-gradient(circle, #6366f1, transparent 70%)',
+        opacity: 68
+      },
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 54,
+        y: 48,
+        w: 40,
+        h: 72,
+        fill: 'radial-gradient(circle, #06b6d4, transparent 70%)',
+        opacity: 38
+      },
+      {
+        kind: 'shape',
+        shape: 'roundRect',
+        x: 70,
+        y: 20,
+        w: 22,
+        h: 58,
+        radius: 14,
+        fill: '#ffffff',
+        opacity: 10,
+        border: '#ffffff33'
+      },
+      { kind: 'shape', shape: 'rect', x: 73, y: 29, w: 16, h: 1.8, fill: '#818cf8' },
+      { kind: 'shape', shape: 'rect', x: 73, y: 36, w: 10, h: 1.4, fill: '#38bdf8', opacity: 75 },
+      { kind: 'shape', shape: 'rect', x: 73, y: 46, w: 16, h: 22, radius: 6, fill: '#6366f1', opacity: 32 },
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: 7,
+        y: 61,
+        w: 14,
+        h: 1.3,
+        fill: 'linear-gradient(90deg, #818cf8, #06b6d4)'
+      }
+    ]
+  },
+  {
+    id: 'swiss-editorial',
+    label: 'Swiss Editorial',
+    kicker: 'QUARTERLY  REVIEW',
+    bg: '#ffffff',
+    gradient: '#f4f4f5',
+    color: '#18181b',
+    accent: '#dc2626',
+    theme: 'light',
+    font: 'Georgia',
+    align: 'left',
+    textX: 8,
+    textW: 62,
+    kickerY: 22,
+    titleY: 32,
+    titleSize: 42,
+    subY: 64,
+    decor: [
+      { kind: 'shape', shape: 'rect', x: 0, y: 0, w: 2.4, h: 100, fill: '#dc2626' },
+      { kind: 'shape', shape: 'rect', x: 8, y: 12, w: 84, h: 0.6, fill: '#d4d4d8' },
+      { kind: 'shape', shape: 'rect', x: 76, y: 18, w: 16, h: 64, fill: '#18181b' },
+      { kind: 'shape', shape: 'rect', x: 76, y: 68, w: 16, h: 14, fill: '#dc2626' },
+      { kind: 'shape', shape: 'rect', x: 8, y: 88, w: 84, h: 0.6, fill: '#d4d4d8' }
+    ]
+  },
+  {
+    id: 'horizon-spotlight',
+    label: 'Horizon',
+    kicker: 'KEYNOTE  PRESENTATION',
+    bg: '#0f172a',
+    gradient: '#312e81',
+    color: '#ffffff',
+    accent: '#38bdf8',
+    theme: 'royal',
+    font: 'Segoe UI',
+    align: 'center',
+    textX: 14,
+    textW: 72,
+    kickerY: 22,
+    titleY: 32,
+    titleSize: 44,
+    subY: 65,
+    decor: [
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 18,
+        y: 8,
+        w: 64,
+        h: 84,
+        fill: 'radial-gradient(circle, #38bdf8, transparent 70%)',
+        opacity: 24
+      },
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: -8,
+        y: -10,
+        w: 32,
+        h: 14,
+        rotation: -18,
+        fill: 'linear-gradient(90deg, #38bdf8, #818cf8)',
+        opacity: 82
+      },
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: 76,
+        y: 94,
+        w: 32,
+        h: 14,
+        rotation: -18,
+        fill: 'linear-gradient(90deg, #818cf8, #c084fc)',
+        opacity: 82
+      },
+      {
+        kind: 'shape',
+        shape: 'roundRect',
+        x: 10,
+        y: 13,
+        w: 80,
+        h: 74,
+        radius: 10,
+        border: '#ffffff24'
+      },
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: 42,
+        y: 60,
+        w: 16,
+        h: 1.1,
+        fill: 'linear-gradient(90deg, #38bdf8, #a78bfa)'
+      }
+    ]
+  },
+  {
+    id: 'terracotta-studio',
+    label: 'Terracotta',
+    kicker: 'CREATIVE  PORTFOLIO',
+    bg: '#fbf5ee',
+    gradient: '#f6e4d2',
+    color: '#2c1e16',
+    accent: '#c2410c',
+    theme: 'warm',
+    font: 'Georgia',
+    align: 'left',
+    textX: 41,
+    textW: 52,
+    kickerY: 22,
+    titleY: 34,
+    titleSize: 38,
+    subY: 66,
+    decor: [
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: 0,
+        y: 0,
+        w: 28,
+        h: 100,
+        fill: 'linear-gradient(180deg, #2c1e16, #4a2e1f)'
+      },
+      { kind: 'shape', shape: 'ellipse', x: 18, y: 20, w: 19, h: 34, fill: '#ea580c' },
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 5,
+        y: 65,
+        w: 14,
+        h: 25,
+        fill: '#fdba74',
+        opacity: 58
+      },
+      { kind: 'shape', shape: 'rect', x: 41, y: 31, w: 10, h: 1, fill: '#c2410c' },
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 88,
+        y: 82,
+        w: 6,
+        h: 11,
+        fill: '#c2410c',
+        opacity: 24
+      }
+    ]
+  },
+  {
+    id: 'emerald-finance',
+    label: 'Boardroom',
+    kicker: 'EXECUTIVE  REPORT',
+    bg: '#052e2b',
+    gradient: '#0f4c45',
+    color: '#ecfdf5',
+    accent: '#34d399',
+    theme: 'emerald',
+    font: 'Segoe UI',
+    align: 'left',
+    textX: 7,
+    textW: 55,
+    kickerY: 22,
+    titleY: 32,
+    titleSize: 40,
+    subY: 65,
+    decor: [
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: 0,
+        y: 0,
+        w: 100,
+        h: 2,
+        fill: 'linear-gradient(90deg, #34d399, #fbbf24)'
+      },
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 64,
+        y: 12,
+        w: 46,
+        h: 82,
+        fill: '#115e59',
+        opacity: 65
+      },
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 69,
+        y: 21,
+        w: 36,
+        h: 64,
+        border: '#34d39955'
+      },
+      { kind: 'shape', shape: 'rect', x: 77, y: 60, w: 4, h: 18, fill: '#34d399' },
+      { kind: 'shape', shape: 'rect', x: 83, y: 48, w: 4, h: 30, fill: '#fbbf24' },
+      { kind: 'shape', shape: 'rect', x: 89, y: 36, w: 4, h: 42, fill: '#a7f3d0' },
+      { kind: 'shape', shape: 'rect', x: 7, y: 61, w: 16, h: 1.1, fill: '#fbbf24' }
+    ]
+  },
+  {
+    id: 'aurora-glass',
+    label: 'Aurora Glass',
+    kicker: 'DESIGN  SYSTEM',
+    bg: '#f8fafc',
+    gradient: '#eef2ff',
+    color: '#1e1b4b',
+    accent: '#7c3aed',
+    theme: 'slate',
+    font: 'Segoe UI',
+    align: 'left',
+    textX: 11,
+    textW: 72,
+    kickerY: 22,
+    titleY: 34,
+    titleSize: 40,
+    subY: 66,
+    decor: [
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 56,
+        y: -22,
+        w: 54,
+        h: 94,
+        fill: 'radial-gradient(circle, #c4b5fd, transparent 70%)',
+        opacity: 85
+      },
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: -14,
+        y: 54,
+        w: 48,
+        h: 84,
+        fill: 'radial-gradient(circle, #fbcfe8, transparent 70%)',
+        opacity: 85
+      },
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 52,
+        y: 50,
+        w: 46,
+        h: 80,
+        fill: 'radial-gradient(circle, #bae6fd, transparent 70%)',
+        opacity: 75
+      },
+      {
+        kind: 'shape',
+        shape: 'roundRect',
+        x: 6,
+        y: 12,
+        w: 88,
+        h: 76,
+        radius: 14,
+        fill: '#ffffff',
+        opacity: 84,
+        border: '#e2e8f0',
+        shadow: true
+      },
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: 11,
         y: 31,
-        w: 60,
+        w: 12,
+        h: 1.3,
+        fill: 'linear-gradient(90deg, #7c3aed, #ec4899)'
+      }
+    ]
+  },
+  {
+    id: 'executive-charcoal',
+    label: 'Obsidian Gold',
+    kicker: 'ANNUAL  STRATEGY',
+    bg: '#121212',
+    gradient: '#232329',
+    color: '#fafafa',
+    accent: '#f59e0b',
+    theme: 'dark',
+    font: 'Georgia',
+    align: 'left',
+    textX: 9,
+    textW: 58,
+    kickerY: 22,
+    titleY: 32,
+    titleSize: 40,
+    subY: 64,
+    decor: [
+      { kind: 'shape', shape: 'rect', x: 5, y: 14, w: 0.7, h: 62, fill: '#f59e0b' },
+      { kind: 'shape', shape: 'rect', x: 0, y: 84, w: 100, h: 16, fill: '#09090b' },
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: 0,
+        y: 84,
+        w: 100,
+        h: 0.9,
+        fill: 'linear-gradient(90deg, #f59e0b, #fbbf24, transparent)'
+      },
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: 74,
+        y: 22,
+        w: 16,
         h: 28,
-        size: 42,
-        color,
+        rotation: 45,
+        border: '#f59e0b88'
+      },
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: 78,
+        y: 29,
+        w: 8,
+        h: 14,
+        rotation: 45,
+        fill: '#f59e0b',
+        opacity: 22
+      }
+    ]
+  }
+]
+
+function buildDecorItems(spec: SlideTemplateSpec): Item[] {
+  return spec.decor.map((patch) =>
+    item({
+      ...patch,
+      text: '',
+      templateRole: 'decor'
+    })
+  )
+}
+
+function isBuiltInKicker(text?: string): boolean {
+  return !!text && slideTemplates.some((t) => t.kicker === text)
+}
+
+export function applyTemplate(slide: PptxSlide, index: number): Partial<PptxSlide> {
+  const spec = slideTemplates[index]
+  const base: Partial<PptxSlide> = {
+    theme: spec.theme,
+    bgColor: spec.bg,
+    gradient: spec.gradient,
+    textColor: spec.color,
+    fontFamily: spec.font,
+    backdrop: undefined
+  }
+  if (!slide.objects?.length) return base
+
+  const hasTemplateParts = slide.objects.some((o) => !!o.templateRole)
+  if (!hasTemplateParts) {
+    return {
+      ...base,
+      objects: slide.objects.map((o) =>
+        o.kind === 'text' || o.kind === 'icon' || o.kind === 'math'
+          ? { ...o, color: spec.color, font: spec.font }
+          : o
+      )
+    }
+  }
+
+  const kept = slide.objects
+    .filter((o) => o.templateRole !== 'decor')
+    .map((o) => {
+      if (o.templateRole === 'kicker') {
+        return {
+          ...o,
+          text: isBuiltInKicker(o.text) ? spec.kicker : o.text,
+          x: spec.textX,
+          y: spec.kickerY,
+          w: spec.textW,
+          color: spec.accent,
+          font: spec.font,
+          align: spec.align
+        }
+      }
+      if (o.templateRole === 'title') {
+        return {
+          ...o,
+          x: spec.textX,
+          y: spec.titleY,
+          w: spec.textW,
+          size: spec.titleSize,
+          color: spec.color,
+          font: spec.font,
+          align: spec.align
+        }
+      }
+      if (o.templateRole === 'subtitle') {
+        return {
+          ...o,
+          x: spec.textX,
+          y: spec.subY,
+          w: spec.textW,
+          color: spec.color,
+          font: spec.font,
+          align: spec.align
+        }
+      }
+      if (o.kind === 'text' || o.kind === 'icon' || o.kind === 'math') {
+        return { ...o, color: spec.color }
+      }
+      return o
+    })
+
+  return {
+    ...base,
+    objects: [...buildDecorItems(spec), ...kept]
+  }
+}
+
+export function template(index: number, title: string): Partial<PptxSlide> {
+  const spec = slideTemplates[index]
+  return {
+    theme: spec.theme,
+    freeform: true,
+    bgColor: spec.bg,
+    gradient: spec.gradient,
+    textColor: spec.color,
+    fontFamily: spec.font,
+    objects: [
+      ...buildDecorItems(spec),
+      item({
+        templateRole: 'kicker',
+        text: spec.kicker,
+        x: spec.textX,
+        y: spec.kickerY,
+        w: spec.textW,
+        h: 7,
+        size: 13,
+        color: spec.accent,
+        font: spec.font,
+        align: spec.align,
         bold: true
       }),
-      item({ text: 'Add your summary here', x, y: 63, w: 57, h: 12, size: 20, color })
+      item({
+        templateRole: 'title',
+        text: title || spec.label,
+        x: spec.textX,
+        y: spec.titleY,
+        w: spec.textW,
+        h: 26,
+        size: spec.titleSize,
+        color: spec.color,
+        font: spec.font,
+        align: spec.align,
+        bold: true
+      }),
+      item({
+        templateRole: 'subtitle',
+        text: 'Add your subtitle or presenter details',
+        x: spec.textX,
+        y: spec.subY,
+        w: spec.textW,
+        h: 12,
+        size: 19,
+        color: spec.color,
+        font: spec.font,
+        align: spec.align,
+        opacity: 82
+      })
     ]
   }
 }

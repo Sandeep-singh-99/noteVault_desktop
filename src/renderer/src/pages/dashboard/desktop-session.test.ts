@@ -132,3 +132,72 @@ test('scheduled themes resolve daytime, inverted, and boundary times accurately'
   assert.equal(msUntilNextScheduleChange(day, at(7, 0)), 12 * 60 * 60 * 1000 + 250)
   assert.equal(msUntilNextScheduleChange(day, at(23, 0)), 8 * 60 * 60 * 1000 + 250)
 })
+
+test('switching PPTX templates replaces all decor layers and aligns text while keeping content', async () => {
+  const { template, applyTemplate, slideTemplates } = await import(
+    new URL('../../components/pptx-editor/studio-model.ts', import.meta.url).href
+  )
+
+  const initial = {
+    id: 'slide-1',
+    layout: 'title',
+    title: 'My Q4 Plan',
+    body: '',
+    ...template(0, 'My Q4 Plan')
+  }
+  const extraShape = {
+    id: 'custom-shape',
+    kind: 'shape',
+    shape: 'star5',
+    x: 50,
+    y: 50,
+    w: 10,
+    h: 10,
+    fill: '#ff0000',
+    text: 'Keep'
+  }
+  initial.objects.push(extraShape)
+
+  let current = initial
+  for (let i = 0; i < slideTemplates.length; i++) {
+    const spec = slideTemplates[i]
+    current = { ...current, ...applyTemplate(current, i) }
+    assert.equal(current.theme, spec.theme)
+    assert.equal(current.bgColor, spec.bg)
+    assert.equal(current.gradient, spec.gradient)
+    assert.equal(current.textColor, spec.color)
+    assert.equal(current.fontFamily, spec.font)
+
+    const decor = current.objects.filter((o) => o.templateRole === 'decor')
+    assert.equal(decor.length, spec.decor.length)
+    // Decor layers always stay behind text and custom objects.
+    assert.equal(
+      current.objects.slice(0, decor.length).every((o) => o.templateRole === 'decor'),
+      true
+    )
+
+    const kicker = current.objects.find((o) => o.templateRole === 'kicker')
+    const title = current.objects.find((o) => o.templateRole === 'title')
+    const sub = current.objects.find((o) => o.templateRole === 'subtitle')
+    assert.equal(kicker.text, spec.kicker)
+    assert.equal(kicker.x, spec.textX)
+    assert.equal(kicker.color, spec.accent)
+    assert.equal(title.text, 'My Q4 Plan')
+    assert.equal(title.x, spec.textX)
+    assert.equal(title.align, spec.align)
+    assert.equal(title.color, spec.color)
+    assert.equal(sub.x, spec.textX)
+    assert.deepEqual(current.objects.at(-1), extraShape)
+  }
+
+  // Standard slide keeps its layout and only receives theme/colors/gradient.
+  const plainSlide = { id: 'slide-2', layout: 'content', title: 'Notes', body: 'Hello' }
+  assert.deepEqual(applyTemplate(plainSlide, 0), {
+    theme: slideTemplates[0].theme,
+    bgColor: slideTemplates[0].bg,
+    gradient: slideTemplates[0].gradient,
+    textColor: slideTemplates[0].color,
+    fontFamily: slideTemplates[0].font,
+    backdrop: undefined
+  })
+})

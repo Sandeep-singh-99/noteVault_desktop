@@ -198,6 +198,128 @@
   text-align: left;
   min-width: 0;
 }
+.nv-template-hint {
+  margin-top: -4px;
+}
+.nv-template-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.nv-template-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--paper);
+  overflow: hidden;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+.nv-template-card:hover {
+  border-color: var(--selection-line);
+}
+.nv-template-card[data-active] {
+  border-color: var(--accent-ink);
+  box-shadow: 0 0 0 1px var(--accent-ink);
+}
+.nv-inspector .nv-template-apply {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  padding: 0;
+  gap: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+.nv-inspector .nv-template-apply:hover {
+  background: var(--hover);
+}
+.nv-template-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-bottom: 1px solid var(--rule);
+}
+.nv-template-decor {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+.nv-template-decor[data-shape='triangle'] {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.nv-template-decor[data-shape='diamond'] {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.nv-template-copy {
+  position: absolute;
+  top: 26%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+}
+.nv-template-copy b {
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 700;
+}
+.nv-template-copy i {
+  display: block;
+  width: 68%;
+  height: 2.5px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.72;
+}
+.nv-template-copy[style*='center'] i {
+  margin-inline: auto;
+}
+.nv-template-name {
+  display: block;
+  padding: 4px 6px;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nv-inspector .nv-template-add {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  color: var(--ink);
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease;
+}
+.nv-inspector .nv-template-add svg {
+  width: 12px;
+  height: 12px;
+}
+.nv-template-card:is(:hover, :focus-within) .nv-template-add {
+  opacity: 1;
+}
+.nv-inspector .nv-template-add:hover {
+  background: var(--selection);
+  color: var(--accent-ink);
+  border-color: var(--selection-line);
+}
 .nv-cue .nv-row {
   flex: 1;
 }

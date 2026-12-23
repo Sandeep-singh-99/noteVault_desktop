@@ -5,7 +5,6 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Clock,
-  Ellipsis,
   ExternalLink,
   FilePlus,
   FolderIcon,
@@ -51,7 +50,6 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -474,101 +472,98 @@ export const AppSidebar = memo(function AppSidebar({
       const key = `ext-root:${folder.path}`
       const isExpanded = !!expandedExternal[key]
       const hasChildren = folder.tree.length > 0
+      const hasMenuActions = onRefreshExternalFolder || (onRevealExternalFolder && !folder.missing) || onRemoveExternalFolder
+      const row = (
+        <div className="vault-tree-row" style={{ '--tree-depth': 0 } as CSSProperties}>
+          <CollapsibleTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="vault-tree-item h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit aria-expanded:bg-transparent aria-expanded:text-inherit"
+                title={folder.missing ? `${folder.path} (missing)` : folder.path}
+              />
+            }
+          >
+            <ChevronRight
+              size={14}
+              aria-hidden="true"
+              className={`vault-tree-chevron ${isExpanded ? 'rotate-90' : ''} ${
+                hasChildren ? 'opacity-85' : 'opacity-30'
+              }`}
+            />
+            {isExpanded ? (
+              <FolderOpen
+                size={15}
+                color="#0f766e"
+                fill="#ccfbf1"
+                className="vault-tree-folder-icon"
+                aria-hidden="true"
+              />
+            ) : (
+              <FolderIcon
+                size={15}
+                color="#0f766e"
+                fill="#ccfbf1"
+                className="vault-tree-folder-icon"
+                aria-hidden="true"
+              />
+            )}
+            <span className={`vault-tree-label ${folder.missing ? 'opacity-50 line-through' : ''}`}>
+              {folder.name}
+            </span>
+          </CollapsibleTrigger>
+        </div>
+      )
       return (
         <li key={key} className="vault-tree-node">
           <Collapsible
             open={isExpanded}
             onOpenChange={(open) => setExpandedExternal((prev) => ({ ...prev, [key]: open }))}
           >
-            <div className="vault-tree-row" style={{ '--tree-depth': 0 } as CSSProperties}>
-              <CollapsibleTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="vault-tree-item h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit aria-expanded:bg-transparent aria-expanded:text-inherit"
-                    title={folder.missing ? `${folder.path} (missing)` : folder.path}
-                  />
-                }
-              >
-                <ChevronRight
-                  size={14}
-                  aria-hidden="true"
-                  className={`vault-tree-chevron ${isExpanded ? 'rotate-90' : ''} ${
-                    hasChildren ? 'opacity-85' : 'opacity-30'
-                  }`}
-                />
-                {isExpanded ? (
-                  <FolderOpen
-                    size={15}
-                    color="#0f766e"
-                    fill="#ccfbf1"
-                    className="vault-tree-folder-icon"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <FolderIcon
-                    size={15}
-                    color="#0f766e"
-                    fill="#ccfbf1"
-                    className="vault-tree-folder-icon"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className={`vault-tree-label ${folder.missing ? 'opacity-50 line-through' : ''}`}>
-                  {folder.name}
-                </span>
-              </CollapsibleTrigger>
-              <div className="vault-tree-actions">
-                {onRefreshExternalFolder && (
-                  <button
-                    type="button"
-                    className="vault-tree-action-btn"
-                    aria-label={`Refresh ${folder.name}`}
-                    title="Refresh folder"
-                    onClick={() => onRefreshExternalFolder(folder.path)}
-                  >
-                    <RefreshCw size={12} aria-hidden="true" />
-                  </button>
-                )}
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    className="vault-tree-action-btn"
-                    aria-label={`Actions for ${folder.name}`}
-                    title="More actions..."
-                  >
-                    <Ellipsis size={13} aria-hidden="true" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="vault-sidebar-menu w-48">
-                    {onRevealExternalFolder && !folder.missing && (
-                      <DropdownMenuItem onClick={() => onRevealExternalFolder(folder.path)}>
-                        <ExternalLink size={13} aria-hidden="true" />
-                        Reveal in Explorer
-                      </DropdownMenuItem>
-                    )}
-                    {onRemoveExternalFolder && (
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setExpandedExternal((prev) =>
-                            Object.fromEntries(
-                              Object.entries(prev).filter(
-                                ([entryKey]) =>
-                                  entryKey !== key &&
-                                  !isInsideAnyFolder(entryKey.replace(/^ext-dir:/, ''), [folder.path])
-                              )
+            {hasMenuActions ? (
+              <ContextMenu>
+                <ContextMenuTrigger render={row} />
+                <ContextMenuContent className="vault-sidebar-menu w-48">
+                  {onRefreshExternalFolder && (
+                    <ContextMenuItem onClick={() => onRefreshExternalFolder(folder.path)}>
+                      <RefreshCw size={13} aria-hidden="true" />
+                      Refresh folder
+                    </ContextMenuItem>
+                  )}
+                  {onRevealExternalFolder && !folder.missing && (
+                    <ContextMenuItem onClick={() => onRevealExternalFolder(folder.path)}>
+                      <ExternalLink size={13} aria-hidden="true" />
+                      Reveal in Explorer
+                    </ContextMenuItem>
+                  )}
+                  {onRemoveExternalFolder && (onRefreshExternalFolder || (onRevealExternalFolder && !folder.missing)) && (
+                    <ContextMenuSeparator />
+                  )}
+                  {onRemoveExternalFolder && (
+                    <ContextMenuItem
+                      onClick={() => {
+                        setExpandedExternal((prev) =>
+                          Object.fromEntries(
+                            Object.entries(prev).filter(
+                              ([entryKey]) =>
+                                entryKey !== key &&
+                                !isInsideAnyFolder(entryKey.replace(/^ext-dir:/, ''), [folder.path])
                             )
                           )
-                          onRemoveExternalFolder(folder.path)
-                        }}
-                      >
-                        <X size={13} aria-hidden="true" />
-                        Remove from sidebar
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
+                        )
+                        onRemoveExternalFolder(folder.path)
+                      }}
+                    >
+                      <X size={13} aria-hidden="true" />
+                      Remove from sidebar
+                    </ContextMenuItem>
+                  )}
+                </ContextMenuContent>
+              </ContextMenu>
+            ) : (
+              row
+            )}
             {folder.missing ? (
               <CollapsibleContent>
                 <div
@@ -631,160 +626,142 @@ export const AppSidebar = memo(function AppSidebar({
                 onNavigate(folder.id)
               }}
             >
-              <div
-                className="vault-tree-row"
-                style={{ '--tree-depth': depth } as CSSProperties}
-                data-active={isFolderActive || undefined}
-                data-dragging={
-                  dragItem?.kind === 'folder' && dragItem.id === folder.id ? 'true' : undefined
-                }
-                data-drop-target={dropTarget === folder.id ? 'true' : undefined}
-                draggable
-                onDragStart={(e) => {
-                  e.stopPropagation()
-                  e.dataTransfer.effectAllowed = 'move'
-                  e.dataTransfer.setData('text/plain', folder.id)
-                  setDragItem({ kind: 'folder', id: folder.id })
-                }}
-                onDragEnd={clearDrag}
-                onDragOver={(e) => {
-                  if (!canDropOnFolder(folder.id)) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  e.dataTransfer.dropEffect = 'move'
-                  if (dropTarget !== folder.id) setDropTarget(folder.id)
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                    if (dropTarget === folder.id) setDropTarget(null)
-                  }
-                }}
-                onDrop={(e) => {
-                  if (!canDropOnFolder(folder.id)) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  handleDropOnTarget(folder.id)
-                }}
-              >
-                <CollapsibleTrigger
+              <ContextMenu>
+                <ContextMenuTrigger
                   render={
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="vault-tree-item h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit aria-expanded:bg-transparent aria-expanded:text-inherit"
+                    <div
+                      className="vault-tree-row"
+                      style={{ '--tree-depth': depth } as CSSProperties}
                       data-active={isFolderActive || undefined}
-                      aria-current={isFolderActive ? 'page' : undefined}
-                      title={folder.title}
+                      data-dragging={
+                        dragItem?.kind === 'folder' && dragItem.id === folder.id ? 'true' : undefined
+                      }
+                      data-drop-target={dropTarget === folder.id ? 'true' : undefined}
+                      draggable
+                      onDragStart={(e) => {
+                        e.stopPropagation()
+                        e.dataTransfer.effectAllowed = 'move'
+                        e.dataTransfer.setData('text/plain', folder.id)
+                        setDragItem({ kind: 'folder', id: folder.id })
+                      }}
+                      onDragEnd={clearDrag}
+                      onDragOver={(e) => {
+                        if (!canDropOnFolder(folder.id)) return
+                        e.preventDefault()
+                        e.stopPropagation()
+                        e.dataTransfer.dropEffect = 'move'
+                        if (dropTarget !== folder.id) setDropTarget(folder.id)
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                          if (dropTarget === folder.id) setDropTarget(null)
+                        }
+                      }}
+                      onDrop={(e) => {
+                        if (!canDropOnFolder(folder.id)) return
+                        e.preventDefault()
+                        e.stopPropagation()
+                        handleDropOnTarget(folder.id)
+                      }}
                     />
                   }
                 >
-                  <ChevronRight
-                    size={14}
-                    aria-hidden="true"
-                    className={`vault-tree-chevron ${isExpanded ? 'rotate-90' : ''} ${
-                      hasChildren ? 'opacity-85' : 'opacity-30'
-                    }`}
-                  />
-                  {folderIcons[folder.id] ? (
-                    <span aria-hidden="true">{folderIcons[folder.id]}</span>
-                  ) : isExpanded ? (
-                    <FolderOpen
-                      size={15}
-                      color={folderInkColors[folder.color]}
-                      fill={folderColors[folder.color]}
-                      className="vault-tree-folder-icon"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <FolderIcon
-                      size={15}
-                      color={folderInkColors[folder.color]}
-                      fill={folderColors[folder.color]}
-                      className="vault-tree-folder-icon"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className="vault-tree-label">{folder.title}</span>
-                </CollapsibleTrigger>
-
-                <div className="vault-tree-actions">
-                  <button
-                    type="button"
-                    className="vault-tree-action-btn"
-                    aria-label={`New file in ${folder.title}`}
-                    title="New file..."
-                    onClick={() => {
-                      setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
-                      onFolderAction('file', folder)
-                    }}
+                  <CollapsibleTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="vault-tree-item h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit aria-expanded:bg-transparent aria-expanded:text-inherit"
+                        data-active={isFolderActive || undefined}
+                        aria-current={isFolderActive ? 'page' : undefined}
+                        title={folder.title}
+                      />
+                    }
                   >
-                    <FilePlus size={13} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="vault-tree-action-btn"
-                    aria-label={`New folder in ${folder.title}`}
-                    title="New folder..."
+                    <ChevronRight
+                      size={14}
+                      aria-hidden="true"
+                      className={`vault-tree-chevron ${isExpanded ? 'rotate-90' : ''} ${
+                        hasChildren ? 'opacity-85' : 'opacity-30'
+                      }`}
+                    />
+                    {folderIcons[folder.id] ? (
+                      <span aria-hidden="true">{folderIcons[folder.id]}</span>
+                    ) : isExpanded ? (
+                      <FolderOpen
+                        size={15}
+                        color={folderInkColors[folder.color]}
+                        fill={folderColors[folder.color]}
+                        className="vault-tree-folder-icon"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <FolderIcon
+                        size={15}
+                        color={folderInkColors[folder.color]}
+                        fill={folderColors[folder.color]}
+                        className="vault-tree-folder-icon"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="vault-tree-label">{folder.title}</span>
+                  </CollapsibleTrigger>
+                </ContextMenuTrigger>
+                <ContextMenuContent className="vault-sidebar-menu w-52">
+                  <ContextMenuItem
                     onClick={() => {
                       setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
                       onFolderAction('create', folder)
                     }}
                   >
-                    <FolderPlus size={13} aria-hidden="true" />
-                  </button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      className="vault-tree-action-btn"
-                      aria-label={`Actions for ${folder.title}`}
-                      title="More actions..."
-                    >
-                      <Ellipsis size={13} aria-hidden="true" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="vault-sidebar-menu">
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
-                          onFolderAction('create', folder)
-                        }}
+                    <FolderPlus />
+                    New folder
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    onClick={() => {
+                      setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
+                      onFolderAction('file', folder)
+                    }}
+                  >
+                    <FilePlus />
+                    New file
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => onPinFolder(folder.id)}>
+                    <Star className={folderPins.includes(folder.id) ? 'fill-amber-400 text-amber-400' : ''} />
+                    {folderPins.includes(folder.id) ? 'Unpin folder' : 'Pin folder'}
+                  </ContextMenuItem>
+                  <div className="px-2 pt-1 text-xs text-muted-foreground">Folder icon</div>
+                  <div className="grid grid-cols-5">
+                    {iconChoices.map((icon) => (
+                      <ContextMenuItem
+                        key={icon}
+                        aria-label={'Use ' + icon}
+                        className="justify-center"
+                        onClick={() => onFolderIcon(folder.id, icon)}
                       >
-                        New folder
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
-                          onFolderAction('file', folder)
-                        }}
-                      >
-                        New file
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => onPinFolder(folder.id)}>
-                        {folderPins.includes(folder.id) ? 'Unpin folder' : 'Pin folder'}
-                      </DropdownMenuItem>
-                      <div className="px-2 pt-1 text-xs text-muted-foreground">Folder icon</div>
-                      <div className="grid grid-cols-5">
-                        {iconChoices.map((icon) => (
-                          <DropdownMenuItem key={icon} aria-label={'Use ' + icon}
-                            className="justify-center" onClick={() => onFolderIcon(folder.id, icon)}>
-                            {icon}
-                          </DropdownMenuItem>
-                        ))}
-                      </div>
-                      {folderIcons[folder.id] && (
-                        <DropdownMenuItem onClick={() => onFolderIcon(folder.id, '')}>Reset icon</DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem onClick={() => onFolderAction('rename', folder)}>
-                        Rename
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => onFolderAction('delete', folder)}
-                      >
-                        Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
+                        {icon}
+                      </ContextMenuItem>
+                    ))}
+                  </div>
+                  {folderIcons[folder.id] && (
+                    <ContextMenuItem onClick={() => onFolderIcon(folder.id, '')}>
+                      Reset icon
+                    </ContextMenuItem>
+                  )}
+                  <ContextMenuSeparator />
+                  <ContextMenuItem onClick={() => onFolderAction('rename', folder)}>
+                    <Pencil />
+                    Rename
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    variant="destructive"
+                    onClick={() => onFolderAction('delete', folder)}
+                  >
+                    <Trash2 />
+                    Delete
+                  </ContextMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
 
               {hasChildren && (
                 <CollapsibleContent>

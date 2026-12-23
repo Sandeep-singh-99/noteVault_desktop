@@ -1,86 +1,95 @@
 # NoteVault Desktop
 
-A local-first desktop workspace built with **Electron**, **React**, **TypeScript**, and **Tailwind CSS** for organizing notes, MDX documents, PowerPoint presentations, Excel workbooks, and read-only ArchFlow database schemas on your drive.
+A local-first desktop workspace built with **Electron**, **React**, **TypeScript**, and **Tailwind CSS** for organizing notes, documents, spreadsheets, presentations, whiteboards, database schemas, and data files on your own drive.
+
+The latest version in this checkout is **v1.4.0**, with installers and auto-updates for **Windows x64** and **Linux/Fedora x64 (AppImage)**.
 
 ## Features
 
-- **Local Drive Vault & Custom Location**
-  - Saves notes, folders, `.mdx`, `.pptx`, `.xlsx`, and `.archflow` files directly to your local drive (default: `Documents/NoteVault`, with OneDrive-safe directory handling).
+- **Local Vault, Open File & Open Folder**
+  - Stores notes, folders, and vault files directly on your local drive (default: `Documents/NoteVault`, with OneDrive-safe directory handling).
   - Change your vault folder anytime in **Settings → General** (with native folder picker and **Open in File Explorer**).
-- **Collapsible Folder Tree & 10-Day Trash**
-  - Nested folders with custom colors, collapsible sidebar tree, and instant search (`Ctrl+K`).
-  - Deleting any note, file, or folder moves it to **Trash** with **10-day recovery** before automatic permanent deletion, plus **Preview**, **Restore**, **Delete forever**, and **Empty Trash** confirmations.
-- **MDX & Markdown Documents (`.mdx`)**
+  - **Open File…** opens supported local files directly in NoteVault.
+  - **Open Folder…** mounts existing folders right inside the **Files** sidebar without changing your default vault location. Opened-folder files stay out of `vault.json` and **Files** root, with **Refresh folder**, **Reveal in Explorer**, and **Remove from sidebar** in the folder's right-click menu.
+- **Sidebar Tree, Tabs & 10-Day Trash**
+  - Nested color-coded folders with optional folder icons, pinning, drag-and-drop, right-click context menus for both files and folders, tags, favorites, and instant search (`Ctrl+K`).
+  - Tab bar with pinning, detach-to-window support, focus/zen modes, and **Trash** with **10-day recovery**, preview, restore, delete forever, and **Empty Trash**.
+- **Word Documents (`.docx`)**
+  - Rich-text editor with headings, font family and point-size selection, page setup, lists, tables with merged cells, embedded and linked images, comments, and Find & Replace.
+  - External Word files support confirmation-gated **Replace original** with SHA-256 source revision checks so external edits aren't silently overwritten.
+  - Standalone `.docx` files opened via **Open File…** open as vault copies; `.docx` files opened from mounted folders stay out of `vault.json` until you click **Replace original** or export.
+- **MDX & Markdown Documents (`.md`, `.mdx`)**
   - **Source | Split (50/50) | Preview** tabs with sanitized HTML rendering, syntax-highlighted code blocks, tables, callouts, and checklists.
-  - **VS Code-style Mermaid Graph Viewer**: dot-grid canvas, drag-to-pan, cursor-centered zoom, Fit to View, source toggle, Copy/Download SVG, and fullscreen mode.
+  - Interactive **Mermaid Graph Viewer** with dot-grid canvas, drag-to-pan, cursor-centered zoom, Fit to View, source toggle, Copy/Download SVG, and fullscreen mode.
 - **PowerPoint Presentations (`.pptx`)**
-  - Tabbed PowerPoint Ribbon (**Home**, **Insert**, **Design**, **View**) with Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
-  - 5 slide layouts (**Title Slide**, **Title & Content**, **Two Columns**, **Section Header**, **Image & Text**, **Data Table**), per-slide themes & custom background colors, font family & point-size selector, **Bold / Italic / Underline**, alignment, **Hide Slide**, **Slide Sorter** grid, drag-and-drop slide reordering, **Speaker Notes**, fullscreen **Present** mode with timer, and real `.pptx` file export via `pptxgenjs`.
-- **Excel Workbooks (`.xlsx`)**
-  - Multi-sheet spreadsheet grid with formula bar (`fx`), multi-cell range selection, `Ctrl+C` / `Ctrl+V` copy/paste, Undo/Redo, and live `Count / Avg / Sum` status bar.
-  - Formula engine supporting `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `ABS`, `UPPER`, `LOWER`, `LEN`, `CONCAT`, and arithmetic.
-  - Cell formatting (Bold, Italic, Align, Currency `$`, Percent `%`, Fill & Text colors), column sorting (`A→Z` / `Z→A`), **Freeze** header row, **Find**, `.csv` export, and real `.xlsx` file export via `exceljs`.
+  - Tabbed Ribbon (**Home**, **Insert**, **Design**, **View**) with Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
+  - Slide layouts (**Title Slide**, **Title & Content**, **Two Columns**, **Section Header**, **Image & Text**, **Data Table**), slide templates and themes (including apply-to-all), formatting controls, **Hide Slide**, **Slide Sorter** grid, drag-and-drop reordering, **Speaker Notes**, fullscreen **Present** mode with timer, and `.pptx` export via `pptxgenjs`.
+  - External `.pptx` originals remain protected from lossy overwrites.
+- **Excel Workbooks (`.xlsx`) & CSV (`.csv`)**
+  - Multi-sheet `.xlsx` grid with formula bar (`fx`), range selection, copy/paste, Undo/Redo, live `Count / Avg / Sum` status bar, formulas (`SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `IF`, `ROUND`, `ABS`, `UPPER`, `LOWER`, `LEN`, `CONCAT`), formatting, sorting, **Freeze** header row, **Find**, `.csv` export, and `.xlsx` export via `exceljs`.
+  - Plain-text `.csv` editor with **Table** and **Raw** views, auto-detected delimiters (`,`, `;`, `\t`, `|`), and a theme-aware delimiter menu.
+- **Excalidraw Whiteboards (`.excalidraw`)**
+  - Built-in freehand whiteboard canvas with automatic theme support and save flushing on close/update.
 - **ArchFlow Database Schema Viewer (`.archflow`)**
-  - Read-only offline viewer for ArchFlow SQL and NoSQL schemas built with `@xyflow/react` (pan, zoom, **Fit View**, **MiniMap**, fullscreen mode, and automatic light/dark theme support).
-  - Renders SQL tables and NoSQL collections (`PK`, `FK`, `UQ`, `IX` indicators and nested fields), **Enum** nodes, **Index** nodes, **Virtual / Materialized View** nodes, **Domain** containers, and color-coded orthogonal crow's-foot (`1:N`, `1:1`, `M:N`), `TYPE`, `INDEX`, and `VIEW` relationship edges.
-  - Click any table or node to highlight connected relationships and open the read-only column/relationship inspector.
-  - **Edit in ArchFlow** opens the project's `studioUrl` in your browser while keeping schema edits in ArchFlow; **Sync** / **Sync URL** fetches updates from `shareUrl` into your local `.archflow` vault file, alongside **Import** (`.archflow`) and **PNG / SVG** export.
+  - Read-only offline viewer for ArchFlow SQL and NoSQL schemas built with `@xyflow/react` (pan, zoom, **Fit View**, **MiniMap**, fullscreen mode, light/dark theme support).
+  - Renders tables/collections (`PK`, `FK`, `UQ`, `IX` indicators and nested fields), **Enum**, **Index**, **View**, and **Domain** nodes, plus relationship highlighting and inspector.
+  - Supports **Edit in ArchFlow**, **Sync / Sync URL**, `.archflow` import, and **PNG / SVG** export.
+- **Data & Config Editors (`.json`, `.yaml`/`.yml`, `.sql`, `.env`)**
+  - Structured code/data editing, local SQLite query execution for `.sql`, and masked secret handling for `.env`.
+- **Appearance & Themes**
+  - Light, dark, system, and scheduled themes, plus customizable wallpaper (blur, brightness, opacity), glassmorphism, corner radius, UI density, and font options.
 
-## Recommended IDE Setup
+## Development
 
-- [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
-
-## Project Setup
+Use **Node.js 24** (the version used by the release workflow). On Windows PowerShell, use `npm.cmd` if script execution is restricted.
 
 ### Install
 
 ```bash
-npm install
+npm ci --legacy-peer-deps
 ```
 
-### Development
+### Run & Verify
 
 ```bash
 npm run dev
+npm test
+npm run build
 ```
 
-### Typecheck & Build
+### Local Packaging (without publishing)
 
 ```bash
-npm run typecheck
+# Windows x64
+npm run build:win -- --publish never
 
-# For Windows
-npm run build:win
+# Linux x64 (AppImage)
+npm run build:linux -- AppImage --publish never
 
-# For macOS
+# macOS (build only)
 npm run build:mac
-
-# For Linux
-npm run build:linux
 ```
 
-### Release Windows and Fedora downloads
+## Releases & Automatic Updates
 
-Installed Windows and Linux AppImage builds check the repository’s public GitHub Releases on startup. Users can also open **Settings → Updates → Check for updates**. A downloaded update waits for **Restart to update**, which saves the active vault and waits for pending file writes before starting the installer.
+Installed Windows and Linux AppImage builds check [GitHub Releases](https://github.com/Sandeep-singh-99/noteVault_desktop/releases) on startup. You can also open **Settings → Updates → Check for updates**. Clicking **Restart to update** flushes pending vault and drawing saves before launching the installer.
 
-1. Set the same release version in `package.json` and `package-lock.json`. Commit and push the release changes.
-2. Create and push the matching stable tag from that commit. For a first release at version `1.0.0`, run:
+1. Set the same release version in `package.json` and the root entries of `package-lock.json`. Commit and push the release commit.
+2. Create and push the matching release tag (example for `1.4.0`):
 
    ```bash
-   git tag v1.0.0
-   git push origin v1.0.0
+   git tag -a v1.4.0 -m "NoteVault v1.4.0"
+   git push origin refs/tags/v1.4.0
    ```
 
-3. Watch **Release NoteVault** in the repository’s **Actions** tab. The workflow tests and builds Windows x64 and Linux x64 separately. After both succeed, it uploads the five required files to a draft and publishes it.
+3. Watch **Release NoteVault** in the **Actions** tab. The workflow tests, builds, and packages Windows x64 and Linux x64 separately, then uploads all five assets to a draft and publishes the release.
 
-| Platform    | Download for users                  | Automatic update files                                     |
+| Platform    | Download                            | Automatic update files                                     |
 | ----------- | ----------------------------------- | ---------------------------------------------------------- |
-| Windows x64 | `notevault-desktop-1.0.0-setup.exe` | `latest.yml`, `notevault-desktop-1.0.0-setup.exe.blockmap` |
-| Fedora x64  | `notevault-desktop-1.0.0.AppImage`  | `latest-linux.yml`                                         |
+| Windows x64 | `notevault-desktop-X.Y.Z-setup.exe` | `latest.yml`, `notevault-desktop-X.Y.Z-setup.exe.blockmap` |
+| Fedora x64  | `notevault-desktop-X.Y.Z.AppImage`  | `latest-linux.yml`                                         |
 
-The workflow uses the repository’s built-in token to publish the release. The public release feed is configured in `electron-builder.yml`. A failed upload leaves a draft that another run can finish. To replace an already published build, use a new version and tag.
-
-Sign production Windows installers before distribution. The workflow does not configure a signing certificate. Test upgrading an older installation with a sample vault, an unsaved note, and a custom vault location. macOS updates require a signed build with ZIP update assets.
+The current release workflow produces unsigned Windows installers (which may trigger SmartScreen reputation warnings until signed). A failed upload leaves a draft that another run can resume. To replace an already published build, use a new version and tag.
 
 ### Add the icon to a custom Fedora launcher
 
@@ -93,3 +102,5 @@ curl -fL 'https://raw.githubusercontent.com/Sandeep-singh-99/noteVault_desktop/m
   sed -i '/^\[Desktop Entry\]$/,/^\[/ { /^Icon=/d; /^StartupWMClass=/d; }' "$launcher" &&
   sed -i "/^\[Desktop Entry\]$/a Icon=$icon\nStartupWMClass=notevault-desktop" "$launcher"
 ```
+
+If an AppImage fails to launch normally on Fedora, check the terminal error and test `--appimage-extract-and-run` with a versionless local filename (such as `~/.local/opt/NoteVault/NoteVault.AppImage`).

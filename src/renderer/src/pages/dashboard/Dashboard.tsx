@@ -4,7 +4,7 @@ import { shortcutFor, usePreferences } from '@/components/desktop-preferences'
 import { restoreSession } from './desktop-session'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react'
 import { toast } from 'sonner'
-import type { ExternalFilePayload } from '../../../../preload/index.d'
+import type { ExternalFilePayload, RecentVaultEntry } from '../../../../preload/index.d'
 import {
   ArrowDownWideNarrow,
   ArrowLeft,
@@ -55,6 +55,7 @@ import {
   createDefaultCodeDataBody,
   type CodeDataKind
 } from '@/components/code-data-editor/code-data-defaults'
+import { isLegacyWorkbookJson } from '@/components/code-data-editor/csv-helpers'
 import {
   createDefaultArchFlowDocument,
   serializeArchFlowDocument
@@ -313,6 +314,7 @@ export default function Dashboard(): JSX.Element {
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
   const [vaultName, setVaultName] = useState('Personal Vault')
   const [vaultPath, setVaultPath] = useState('')
+  const [recentVaults, setRecentVaults] = useState<RecentVaultEntry[]>([])
   const [saveError, setSaveError] = useState(false)
   const [vaultLoadError, setVaultLoadError] = useState('')
   const [externalOpenError, setExternalOpenError] = useState('')
@@ -330,6 +332,7 @@ export default function Dashboard(): JSX.Element {
   const dirtyNoteIdRef = useRef<string | null>(null)
   const fullSaveRequiredRef = useRef(false)
   const drawingSaveRef = useRef<(() => void) | null>(null)
+  const vaultSwitchInFlight = useRef(false)
   const externalSaveRequests = useRef(new Map<string, symbol>())
   const latestVaultRef = useRef({ notes, folders: customFolders, tags: customTags, vaultName })
   useEffect(() => {
@@ -1101,6 +1104,9 @@ export default function Dashboard(): JSX.Element {
         case keys['Open file']:
           void openExternalFileFromDialog()
           break
+        case keys['Open folder']:
+          if (!event.repeat) void openFolderAsVault()
+          break
         case keys.Settings:
           openSettings()
           break
@@ -1219,6 +1225,16 @@ export default function Dashboard(): JSX.Element {
           toast.info('Opened the updated original. Your local edits are in a separate vault copy.')
         }
       }
+      if (
+        matchedVaultNote &&
+        payload.fileName.toLowerCase().endsWith('.csv') &&
+        matchedVaultNote.body !== payload.body &&
+        isLegacyWorkbookJson(matchedVaultNote.body)
+      ) {
+        const refreshed = { ...matchedVaultNote, body: payload.body, updatedAt: now }
+        saveNotes(currentNotes.map((note) => (note.id === refreshed.id ? refreshed : note)))
+        matchedVaultNote = refreshed
+      }
       if (matchedVaultNote) {
         openNoteInTab(matchedVaultNote)
         return
@@ -1262,6 +1278,7 @@ export default function Dashboard(): JSX.Element {
         activeVaultPath.current = result.vaultPath
         setVaultPath(result.vaultPath)
         if (result.vaultName) setVaultName(result.vaultName)
+        if (Array.isArray(result.recentVaults)) setRecentVaults(result.recentVaults)
         if (result.exists) {
           const purged = purgeExpiredTrash(result.notes as Note[], result.folders as NoteFolder[])
           const loadedTags = Array.isArray(result.tags) ? result.tags : []
@@ -1333,6 +1350,114 @@ export default function Dashboard(): JSX.Element {
       if ('filePath' in result) openExternalPayload(result)
     })
   }, [openExternalPayload])
+
+  const applyVaultState = useCallback(
+    (next: {
+      vaultName: string
+      vaultPath: string
+      recentVaults?: RecentVaultEntry[]
+      notes: Note[]
+      folders: NoteFolder[]
+      tags: string[]
+    }): void => {
+      if (diskSaveTimer.current !== null) {
+        window.clearTimeout(diskSaveTimer.current)
+        diskSaveTimer.current = null
+      }
+      const previousPath = activeVaultPath.current
+      activeVaultPath.current = next.vaultPath
+      setVaultLoadError('')
+      setSaveError(false)
+      latestVaultRef.current = {
+        notes: next.notes,
+        folders: next.folders,
+        tags: next.tags,
+        vaultName: next.vaultName
+      }
+      setVaultName(next.vaultName)
+      if (Array.isArray(next.recentVaults)) setRecentVaults(next.recentVaults)
+      if (next.vaultPath !== previousPath) {
+        setView('all')
+        setQuery('')
+        setSelectedId(undefined)
+        restoreDesktop(next.vaultPath, next.notes, next.folders)
+      }
+      setVaultPath(next.vaultPath)
+      setNotes(next.notes)
+      setCustomFolders(next.folders)
+      setCustomTags(next.tags)
+      if (!window.api?.vault) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(next.notes))
+          localStorage.setItem(foldersStorageKey, JSON.stringify(next.folders))
+          localStorage.setItem(tagsStorageKey, JSON.stringify(next.tags))
+          setSaveError(false)
+        } catch {
+          // Ignore localStorage quota failures in browser mode.
+        }
+      }
+    },
+    [restoreDesktop]
+  )
+
+  const flushBeforeVaultChange = useCallback(async (): Promise<void> => {
+    if (windows.length) {
+      throw new Error('Return detached documents to the main window before changing vaults.')
+    }
+    drawingSaveRef.current?.()
+    const ok =
+      diskSaveTimer.current !== null || diskSaveFailed.current
+        ? await flushDiskSave()
+        : await (diskSaveInFlight.current ?? true)
+    if (!ok) throw new Error('Could not finish saving the active vault.')
+  }, [flushDiskSave, windows.length])
+
+  const openFolderAsVault = useCallback(
+    async (folderPath?: string): Promise<void> => {
+      const api = window.api?.vault?.openFolderAsVault
+      if (!api) {
+        toast.error('Restart NoteVault to enable Open Folder as Vault.')
+        return
+      }
+      if (vaultSwitchInFlight.current) return
+      vaultSwitchInFlight.current = true
+      try {
+        await flushBeforeVaultChange()
+        const result = await api({ folderPath, currentPath: activeVaultPath.current })
+        if (result.canceled) return
+        if (!result.ok || !result.vaultPath) {
+          throw new Error(result.error || 'Could not open folder as vault.')
+        }
+        if (result.sameVault) {
+          if (Array.isArray(result.recentVaults)) setRecentVaults(result.recentVaults)
+          return
+        }
+        applyVaultState({
+          vaultName: result.vaultName || 'Personal Vault',
+          vaultPath: result.vaultPath,
+          recentVaults: result.recentVaults,
+          notes: (result.notes ?? []) as Note[],
+          folders: (result.folders ?? []) as NoteFolder[],
+          tags: Array.isArray(result.tags) ? result.tags : []
+        })
+        toast.success(
+          result.initialized
+            ? `Opened "${result.vaultName}" as a new vault`
+            : `Switched to vault "${result.vaultName}"`
+        )
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Could not open folder as vault.')
+      } finally {
+        vaultSwitchInFlight.current = false
+      }
+    },
+    [applyVaultState, flushBeforeVaultChange]
+  )
+
+  const revealCurrentVault = useCallback((): void => {
+    if (!vaultPath || !window.api?.vault?.openFolder) return
+    void window.api.vault.openFolder(vaultPath)
+  }, [vaultPath])
 
   function updateNote(id: string, changes: Partial<Note>): void {
     if (!windowMap.current.has(id)) setSelectedId(id)
@@ -1807,6 +1932,11 @@ export default function Dashboard(): JSX.Element {
         onReorderTabs={reorderTabs}
         onNewDocument={() => openFolderDialog({ mode: 'file' })}
         onToggleTheme={toggleThemeMode}
+        vaultPath={vaultPath}
+        recentVaults={recentVaults}
+        onOpenExternalFile={window.api?.externalFile ? openExternalFileFromDialog : undefined}
+        onOpenFolderAsVault={window.api?.vault ? (path) => void openFolderAsVault(path) : undefined}
+        onRevealVault={vaultPath ? revealCurrentVault : undefined}
       />
       <div className="wps-shell-body">
       <AppSidebar
@@ -1859,6 +1989,12 @@ export default function Dashboard(): JSX.Element {
           prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id])}
         onNavigate={navigate}
         onSettings={() => openSettings()}
+        vaultName={vaultName}
+        vaultPath={vaultPath}
+        recentVaults={recentVaults}
+        onOpenExternalFile={window.api?.externalFile ? openExternalFileFromDialog : undefined}
+        onOpenFolderAsVault={window.api?.vault ? (path) => void openFolderAsVault(path) : undefined}
+        onRevealVault={vaultPath ? revealCurrentVault : undefined}
       />
       <main
         className="vault-main"
@@ -2062,6 +2198,7 @@ export default function Dashboard(): JSX.Element {
             }}
             onCreateFolder={() => openFolderDialog({ mode: 'create' })}
             onOpenExternalFile={window.api?.externalFile ? openExternalFileFromDialog : undefined}
+            onOpenFolderAsVault={window.api?.vault ? () => void openFolderAsVault() : undefined}
             onOpenFile={(note) => openNoteInTab(note, true)}
             onRenameFile={(note) => openFolderDialog({ mode: 'rename-file', note })}
             onToggleFavorite={(note) =>
@@ -2325,6 +2462,9 @@ export default function Dashboard(): JSX.Element {
         onNewFile={() => openFolderDialog({ mode: 'file' })}
         onNewFolder={() => openFolderDialog({ mode: 'create' })}
         onOpenExternal={window.api?.externalFile ? () => void openExternalFileFromDialog() : undefined}
+        onOpenFolder={window.api?.vault ? (path) => void openFolderAsVault(path) : undefined}
+        vaultPath={vaultPath}
+        recentVaults={recentVaults}
         onToggleTheme={toggleThemeMode}
         onOpenSettings={() => openSettings()}
       />
@@ -2352,51 +2492,8 @@ export default function Dashboard(): JSX.Element {
             if (!ok) throw new Error('Could not save the active vault. NoteVault will stay open.')
           }
         }}
-        beforeVaultChange={async () => {
-          if (windows.length) throw new Error('Return detached documents to the main window before changing vaults.')
-          drawingSaveRef.current?.()
-          const ok =
-            diskSaveTimer.current !== null || diskSaveFailed.current
-              ? await flushDiskSave()
-              : await (diskSaveInFlight.current ?? true)
-          if (!ok) throw new Error('Could not finish saving the active vault.')
-        }}
-        onVaultChanged={(next) => {
-          if (diskSaveTimer.current !== null) {
-            window.clearTimeout(diskSaveTimer.current)
-            diskSaveTimer.current = null
-          }
-          activeVaultPath.current = next.vaultPath
-          setVaultLoadError('')
-          setSaveError(false)
-          latestVaultRef.current = {
-            notes: next.notes,
-            folders: next.folders,
-            tags: next.tags,
-            vaultName: next.vaultName
-          }
-          setVaultName(next.vaultName)
-          if (next.vaultPath !== vaultPath) {
-            setView('all')
-            setQuery('')
-            setSelectedId(undefined)
-            restoreDesktop(next.vaultPath, next.notes, next.folders)
-          }
-          setVaultPath(next.vaultPath)
-          setNotes(next.notes)
-          setCustomFolders(next.folders)
-          setCustomTags(next.tags)
-          if (!window.api?.vault) {
-            try {
-              localStorage.setItem(storageKey, JSON.stringify(next.notes))
-              localStorage.setItem(foldersStorageKey, JSON.stringify(next.folders))
-              localStorage.setItem(tagsStorageKey, JSON.stringify(next.tags))
-              setSaveError(false)
-            } catch {
-              // Ignore localStorage quota failures in browser mode.
-            }
-          }
-        }}
+        beforeVaultChange={flushBeforeVaultChange}
+        onVaultChanged={applyVaultState}
       />
     </div>
   )

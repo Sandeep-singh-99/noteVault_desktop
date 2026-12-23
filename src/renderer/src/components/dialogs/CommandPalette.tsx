@@ -12,8 +12,10 @@ import {
   CommandSeparator,
   CommandShortcut
 } from '@/components/ui/command'
+import { isSameVaultPath } from '@/components/open-vault-menu'
 import type { Note, View } from '@/pages/dashboard/notes'
 import type { ThemeMode } from '@/lib/theme'
+import type { RecentVaultEntry } from '../../../../preload/index.d'
 
 interface CommandPaletteProps {
   open: boolean
@@ -26,6 +28,9 @@ interface CommandPaletteProps {
   onNewFile: () => void
   onNewFolder: () => void
   onOpenExternal?: () => void
+  onOpenFolder?: (folderPath?: string) => void
+  vaultPath?: string
+  recentVaults?: RecentVaultEntry[]
   onToggleTheme: () => void
   onOpenSettings: () => void
 }
@@ -41,11 +46,17 @@ export function CommandPalette({
   onNewFile,
   onNewFolder,
   onOpenExternal,
+  onOpenFolder,
+  vaultPath = '',
+  recentVaults = [],
   onToggleTheme,
   onOpenSettings
 }: CommandPaletteProps): JSX.Element {
   const { keys } = usePreferences()
   const activeNotes = open ? notes.filter((n) => !n.trashed) : []
+  const otherRecentVaults = open
+    ? recentVaults.filter((entry) => !isSameVaultPath(entry.vaultPath, vaultPath))
+    : []
 
   function run(fn: () => void): void {
     onOpenChange(false)
@@ -84,6 +95,13 @@ export function CommandPalette({
               <CommandShortcut>{keys['Open file']}</CommandShortcut>
             </CommandItem>
           )}
+          {onOpenFolder && (
+            <CommandItem onSelect={() => run(() => onOpenFolder())}>
+              <FolderOpen />
+              <span>Open Folder as Vault…</span>
+              <CommandShortcut>{keys['Open folder']}</CommandShortcut>
+            </CommandItem>
+          )}
           <CommandItem onSelect={() => run(onToggleTheme)}>
             {theme === 'dark' ? <Sun /> : <Moon />}
             <span>Switch to {theme === 'dark' ? 'Light' : 'Dark'} Theme</span>
@@ -111,6 +129,27 @@ export function CommandPalette({
             <span>Trash</span>
           </CommandItem>
         </CommandGroup>
+
+        {otherRecentVaults.length > 0 && onOpenFolder && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Recent Vaults">
+              {otherRecentVaults.map((entry) => (
+                <CommandItem
+                  key={entry.vaultPath}
+                  value={`vault ${entry.vaultName} ${entry.vaultPath}`}
+                  onSelect={() => run(() => onOpenFolder(entry.vaultPath))}
+                >
+                  <FolderOpen />
+                  <span className="truncate">{entry.vaultName}</span>
+                  <span className="ml-auto max-w-[45%] truncate text-[11px] text-muted-foreground">
+                    {entry.vaultPath}
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </>
+        )}
 
         {activeNotes.length > 0 && (
           <>

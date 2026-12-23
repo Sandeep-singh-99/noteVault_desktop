@@ -13,7 +13,7 @@ import {
   stat,
   writeFile
 } from 'fs/promises'
-import { dirname, isAbsolute, join, normalize, resolve } from 'path'
+import { basename, dirname, isAbsolute, join, normalize, resolve } from 'path'
 import type { CanvasItem, SlideMaster } from '../renderer/src/components/pptx-editor/pptx-deck'
 import JSZip from 'jszip'
 import PptxGenJS from 'pptxgenjs'
@@ -51,9 +51,16 @@ export interface VaultFolderRecord {
   parentId?: string
 }
 
+export interface RecentVaultEntry {
+  vaultPath: string
+  vaultName: string
+  lastOpenedAt: number
+}
+
 export interface VaultConfig {
   vaultPath: string
   vaultName: string
+  recentVaults?: RecentVaultEntry[]
 }
 
 interface ExportedFileMeta {
@@ -73,6 +80,61 @@ interface StoredVault {
 }
 
 const DEFAULT_VAULT_NAME = 'Personal Vault'
+const MAX_RECENT_VAULTS = 8
+
+function normalizeRecentVaults(raw: unknown): RecentVaultEntry[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const out: RecentVaultEntry[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const entry = item as Partial<RecentVaultEntry>
+    if (typeof entry.vaultPath !== 'string' || !isAbsolute(entry.vaultPath.trim())) continue
+    const vaultPath = normalize(entry.vaultPath.trim())
+    const key = pathKey(resolve(vaultPath))
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({
+      vaultPath,
+      vaultName:
+        typeof entry.vaultName === 'string' && entry.vaultName.trim()
+          ? entry.vaultName.trim()
+          : basename(vaultPath) || DEFAULT_VAULT_NAME,
+      lastOpenedAt: typeof entry.lastOpenedAt === 'number' ? entry.lastOpenedAt : 0
+    })
+    if (out.length >= MAX_RECENT_VAULTS) break
+  }
+  return out
+}
+
+function recordRecentVaults(
+  current: VaultConfig,
+  next: { vaultPath: string; vaultName: string }
+): RecentVaultEntry[] {
+  const now = Date.now()
+  const isSame = pathKey(resolve(current.vaultPath)) === pathKey(resolve(next.vaultPath))
+  const incoming: RecentVaultEntry[] = isSame
+    ? [{ vaultPath: next.vaultPath, vaultName: next.vaultName, lastOpenedAt: now }]
+    : [
+        { vaultPath: next.vaultPath, vaultName: next.vaultName, lastOpenedAt: now },
+        { vaultPath: current.vaultPath, vaultName: current.vaultName, lastOpenedAt: now - 1 }
+      ]
+  return normalizeRecentVaults([...incoming, ...(current.recentVaults ?? [])])
+}
+
+async function hydrateVaultNotes(
+  vaultPath: string,
+  notes: VaultNoteRecord[]
+): Promise<VaultNoteRecord[]> {
+  searchIndex.clear()
+  return Promise.all(
+    notes.map(async (note) => {
+      const body = await resolveNoteBody(vaultPath, note)
+      indexNoteForSearch(note, body)
+      return body === note.body ? note : { ...note, body }
+    })
+  )
+}
 
 function getConfigFilePath(): string {
   return join(app.getPath('userData'), 'vault-config.json')
@@ -193,7 +255,8 @@ export async function getVaultConfig(): Promise<VaultConfig> {
     typeof saved?.vaultName === 'string' && saved.vaultName.trim()
       ? saved.vaultName.trim()
       : DEFAULT_VAULT_NAME
-  return { vaultPath, vaultName }
+  const recentVaults = normalizeRecentVaults(saved?.recentVaults)
+  return { vaultPath, vaultName, recentVaults }
 }
 
 async function writeVaultConfig(config: VaultConfig): Promise<void> {
@@ -1381,24 +1444,19 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
         exists: false,
         vaultPath: config.vaultPath,
         vaultName: config.vaultName,
+        recentVaults: config.recentVaults ?? [],
         notes: [],
         folders: [],
         tags: []
       }
     }
-    searchIndex.clear()
-    const hydratedNotes = await Promise.all(
-      stored.notes.map(async (note) => {
-        const body = await resolveNoteBody(config.vaultPath, note)
-        indexNoteForSearch(note, body)
-        return body === note.body ? note : { ...note, body }
-      })
-    )
+    const hydratedNotes = await hydrateVaultNotes(config.vaultPath, stored.notes)
     logPerf(`vault:load(${hydratedNotes.length})`, started)
     return {
       exists: true,
       vaultPath: config.vaultPath,
       vaultName: stored.vaultName || config.vaultName,
+      recentVaults: config.recentVaults ?? [],
       notes: hydratedNotes,
       folders: stored.folders,
       tags: Array.isArray(stored.tags) ? stored.tags : []
@@ -1658,17 +1716,19 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
           const sameVault =
             pathKey(canonicalPath(current.vaultPath)) === pathKey(canonicalPath(targetPath))
           const existing = await readStoredVault(targetPath)
-          const config = {
+          const config: VaultConfig = {
             vaultPath: targetPath,
             vaultName:
               (!sameVault && existing?.vaultName) || payload.vaultName.trim() || DEFAULT_VAULT_NAME
           }
+          config.recentVaults = recordRecentVaults(current, config)
           if (existing && !sameVault) {
+            const hydratedNotes = await hydrateVaultNotes(targetPath, existing.notes)
             await writeVaultConfig(config)
             return {
               ok: true,
               ...config,
-              notes: existing.notes,
+              notes: hydratedNotes,
               folders: existing.folders,
               tags: Array.isArray(existing.tags) ? existing.tags : [],
               loadedExisting: true
@@ -1690,6 +1750,7 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
             ok: true,
             vaultPath: config.vaultPath,
             vaultName: config.vaultName,
+            recentVaults: config.recentVaults,
             notes: payload.notes,
             folders: payload.folders,
             tags: payload.tags ?? [],
@@ -1708,6 +1769,129 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
           }
         }
       })
+  )
+
+  ipcMain.handle(
+    'vault:open-folder-as-vault',
+    async (event, payload?: { folderPath?: string; currentPath?: string }) => {
+      if (event.sender !== getMainWindow()?.webContents) {
+        return { ok: false, error: 'Invalid open folder request.' }
+      }
+      let chosenPath = typeof payload?.folderPath === 'string' ? payload.folderPath.trim() : ''
+      if (!chosenPath) {
+        try {
+          const initialConfig = await getVaultConfig()
+          await ensureDir(initialConfig.vaultPath).catch(() => undefined)
+          const hasDefaultDir = await stat(initialConfig.vaultPath)
+            .then((info) => info.isDirectory())
+            .catch(() => false)
+          const win = getMainWindow()
+          const options: Electron.OpenDialogOptions = {
+            title: 'Open Folder as Vault',
+            ...(hasDefaultDir ? { defaultPath: initialConfig.vaultPath } : {}),
+            properties: ['openDirectory', 'createDirectory']
+          }
+          const picked =
+            win && !win.isDestroyed()
+              ? await dialog.showOpenDialog(win, options)
+              : await dialog.showOpenDialog(options)
+          if (picked.canceled || !picked.filePaths.length) return { ok: false, canceled: true }
+          chosenPath = picked.filePaths[0]
+        } catch (error) {
+          return {
+            ok: false,
+            error: error instanceof Error ? error.message : 'Could not open the folder picker.'
+          }
+        }
+      }
+      return enqueueVaultWrite(async () => {
+        try {
+          if (!isAbsolute(chosenPath)) {
+            throw new Error('Choose an absolute folder path.')
+          }
+          const current = await getVaultConfig()
+          if (
+            payload?.currentPath &&
+            pathKey(resolve(current.vaultPath)) !== pathKey(resolve(payload.currentPath))
+          ) {
+            throw new Error('The active vault changed. Try again.')
+          }
+          const targetPath = resolve(chosenPath)
+          const info = await stat(targetPath).catch(() => null)
+          if (!info?.isDirectory()) {
+            throw new Error('This folder is no longer available.')
+          }
+          const sameVault =
+            pathKey(canonicalPath(current.vaultPath)) === pathKey(canonicalPath(targetPath))
+          if (sameVault) {
+            const recentVaults = recordRecentVaults(current, current)
+            await writeVaultConfig({ ...current, recentVaults })
+            return {
+              ok: true,
+              sameVault: true,
+              vaultPath: current.vaultPath,
+              vaultName: current.vaultName,
+              recentVaults
+            }
+          }
+          const existing = await readStoredVault(targetPath)
+          if (existing) {
+            const nextName = existing.vaultName || basename(targetPath) || DEFAULT_VAULT_NAME
+            const recentVaults = recordRecentVaults(current, {
+              vaultPath: targetPath,
+              vaultName: nextName
+            })
+            const config: VaultConfig = { vaultPath: targetPath, vaultName: nextName, recentVaults }
+            const hydratedNotes = await hydrateVaultNotes(targetPath, existing.notes)
+            await writeVaultConfig(config)
+            return {
+              ok: true,
+              ...config,
+              notes: hydratedNotes,
+              folders: existing.folders,
+              tags: Array.isArray(existing.tags) ? existing.tags : [],
+              initialized: false
+            }
+          }
+          const nextName = basename(targetPath) || DEFAULT_VAULT_NAME
+          const indexPath = await vaultFilePath(targetPath, join('.notevault', 'vault.json'), true)
+          await ensureDir(dirname(indexPath))
+          const fresh: StoredVault = {
+            version: 1,
+            vaultName: nextName,
+            notes: [],
+            folders: [],
+            tags: [],
+            exportedFiles: [],
+            exportedMeta: [],
+            updatedAt: Date.now()
+          }
+          await replaceFile(indexPath, (temp) => writeFile(temp, JSON.stringify(fresh), 'utf-8'))
+          const freshStat = await stat(indexPath).catch(() => null)
+          cacheStoredVaultMeta(targetPath, fresh, freshStat?.mtimeMs ?? 0, freshStat?.size ?? 0)
+          searchIndex.clear()
+          const recentVaults = recordRecentVaults(current, {
+            vaultPath: targetPath,
+            vaultName: nextName
+          })
+          const config: VaultConfig = { vaultPath: targetPath, vaultName: nextName, recentVaults }
+          await writeVaultConfig(config)
+          return {
+            ok: true,
+            ...config,
+            notes: [],
+            folders: [],
+            tags: [],
+            initialized: true
+          }
+        } catch (error) {
+          return {
+            ok: false,
+            error: error instanceof Error ? error.message : 'Could not open folder as vault.'
+          }
+        }
+      })
+    }
   )
 
   ipcMain.handle('xlsx:import-file', async (_event, options?: { streaming?: boolean }) => {

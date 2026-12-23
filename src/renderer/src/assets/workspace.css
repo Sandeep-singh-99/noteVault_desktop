@@ -5027,6 +5027,34 @@ input:focus-visible + .vault-folder-swatch {
   letter-spacing: -0.015em;
 }
 
+.wps-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding-inline: 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-ink);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.wps-open-btn:hover,
+.wps-open-btn[data-popup-open] {
+  border-color: var(--rule);
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.wps-open-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
 .wps-home-tab {
   display: inline-flex;
   align-items: center;

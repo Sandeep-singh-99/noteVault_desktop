@@ -8,12 +8,7 @@ import { importPresentation } from './pptx-import'
 import { replaceFile } from './atomic-file'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
 import { findVaultNoteIdByDiskPath } from './vault-storage'
-import {
-  buildXlsxBuffer,
-  exportCsvFromWorkbook,
-  importCsvToWorkbookJson,
-  importXlsxFromBuffer
-} from './xlsx-service'
+import { buildXlsxBuffer, importXlsxFromBuffer } from './xlsx-service'
 
 export const SUPPORTED_EXTERNAL_EXTS = new Set([
   '.md',
@@ -97,8 +92,6 @@ export async function readExternalFilePayload(filePath: string): Promise<Externa
       revision = fileRevision(buffer)
     } else if (ext === '.xlsx') {
       body = await importXlsxFromBuffer(await readFile(approvedPath))
-    } else if (ext === '.csv') {
-      body = await importCsvToWorkbookJson(approvedPath)
     } else {
       body = await readFile(approvedPath, 'utf-8')
     }
@@ -129,8 +122,6 @@ async function saveExternalFilePayload(
     if (ext === '.xlsx') {
       const buf = await buildXlsxBuffer(body)
       await replaceFile(target, (temporary) => writeFile(temporary, buf))
-    } else if (ext === '.csv') {
-      await replaceFile(target, (temporary) => exportCsvFromWorkbook(body, temporary, 0))
     } else {
       await replaceFile(target, (temporary) => writeFile(temporary, body, 'utf-8'))
     }

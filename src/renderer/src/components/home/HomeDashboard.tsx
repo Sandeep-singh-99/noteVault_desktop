@@ -62,6 +62,7 @@ interface HomeDashboardProps {
   onQuickCreateFile: (ext: NoteFileExt) => void
   onCreateFolder: () => void
   onOpenExternalFile?: () => void
+  onOpenFolderAsVault?: () => void
   onOpenFile: (note: Note) => void
   onRenameFile: (note: Note) => void
   onToggleFavorite: (note: Note) => void
@@ -107,7 +108,7 @@ const QUICK_ACTIONS: Array<{
   icon: typeof FileText
   accent?: string
   ext?: NoteFileExt
-  kind: 'note' | 'file' | 'folder' | 'open'
+  kind: 'note' | 'file' | 'folder' | 'open-file' | 'open-folder'
 }> = [
   {
     id: 'note',
@@ -182,12 +183,20 @@ const QUICK_ACTIONS: Array<{
     kind: 'folder'
   },
   {
-    id: 'open',
-    label: 'Open Local',
+    id: 'open-file',
+    label: 'Open File',
     sub: 'From computer',
     icon: FolderOpen,
     accent: '#0369a1',
-    kind: 'open'
+    kind: 'open-file'
+  },
+  {
+    id: 'open-folder',
+    label: 'Open Folder',
+    sub: 'Open as vault',
+    icon: FolderOpen,
+    accent: '#0f766e',
+    kind: 'open-folder'
   }
 ]
 
@@ -216,6 +225,7 @@ export const HomeDashboard = memo(function HomeDashboard({
   onQuickCreateFile,
   onCreateFolder,
   onOpenExternalFile,
+  onOpenFolderAsVault,
   onOpenFile,
   onRenameFile,
   onToggleFavorite,
@@ -298,7 +308,11 @@ export const HomeDashboard = memo(function HomeDashboard({
       </header>
 
       <section className="wps-quick-create" aria-label="Quick create">
-        {QUICK_ACTIONS.filter((a) => a.kind !== 'open' || !!onOpenExternalFile).map((item) => {
+        {QUICK_ACTIONS.filter((a) => {
+          if (a.kind === 'open-file') return !!onOpenExternalFile
+          if (a.kind === 'open-folder') return !!onOpenFolderAsVault
+          return true
+        }).map((item) => {
           const Icon = item.icon
           return (
             <button
@@ -309,7 +323,8 @@ export const HomeDashboard = memo(function HomeDashboard({
                 if (item.kind === 'note') onQuickCreateNote()
                 else if (item.kind === 'file' && item.ext) onQuickCreateFile(item.ext)
                 else if (item.kind === 'folder') onCreateFolder()
-                else if (item.kind === 'open') onOpenExternalFile?.()
+                else if (item.kind === 'open-file') onOpenExternalFile?.()
+                else if (item.kind === 'open-folder') onOpenFolderAsVault?.()
               }}
             >
               <span

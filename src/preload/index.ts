@@ -35,6 +35,8 @@ const api = {
     getConfig: () => ipcRenderer.invoke('vault:get-config'),
     pickFolder: () => ipcRenderer.invoke('vault:pick-folder'),
     openFolder: (targetPath?: string) => ipcRenderer.invoke('vault:open-folder', targetPath),
+    openFolderAsVault: (payload?: { folderPath?: string; currentPath?: string }) =>
+      ipcRenderer.invoke('vault:open-folder-as-vault', payload),
     importSlides: (bytes: Uint8Array) => ipcRenderer.invoke('pptx:import', bytes),
     pickSlideMedia: () => ipcRenderer.invoke('pptx:pick-media'),
     exportSlides: (body: string, name: string) => ipcRenderer.invoke('pptx:export', body, name),

@@ -3,6 +3,7 @@ import { memo, useMemo, useState, type CSSProperties, type JSX, type ReactNode }
 import {
   ChevronRight,
   ChevronsDownUp,
+  ChevronsUpDown,
   Clock,
   Ellipsis,
   FilePlus,
@@ -65,6 +66,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem
 } from '@/components/ui/sidebar'
+import { OpenVaultMenuItems } from '@/components/open-vault-menu'
+import type { RecentVaultEntry } from '../../../preload/index.d'
 import {
   folderColors,
   inView,
@@ -109,6 +112,12 @@ interface AppSidebarProps {
   onCreateTag: (tag: string) => void
   onDeleteTag: (tag: string) => void
   onSettings: () => void
+  vaultName?: string
+  vaultPath?: string
+  recentVaults?: RecentVaultEntry[]
+  onOpenExternalFile?: () => void
+  onOpenFolderAsVault?: (folderPath?: string) => void
+  onRevealVault?: () => void
 }
 
 export const AppSidebar = memo(function AppSidebar({
@@ -131,7 +140,13 @@ export const AppSidebar = memo(function AppSidebar({
   onDeleteNote,
   onCreateTag,
   onDeleteTag,
-  onSettings
+  onSettings,
+  vaultName = 'Personal Vault',
+  vaultPath = '',
+  recentVaults = [],
+  onOpenExternalFile,
+  onOpenFolderAsVault,
+  onRevealVault
 }: AppSidebarProps): JSX.Element {
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({})
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
@@ -845,6 +860,39 @@ export const AppSidebar = memo(function AppSidebar({
 
         <SidebarFooter className="vault-sidebar-footer">
           <SidebarMenu>
+            {(onOpenExternalFile || onOpenFolderAsVault) && (
+              <SidebarMenuItem>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <SidebarMenuButton
+                        className="vault-nav-button vault-switcher-btn"
+                        tooltip={`Switch vault (${vaultName})`}
+                        aria-label={`Open file or switch vault (${vaultName})`}
+                      />
+                    }
+                  >
+                    <FolderOpen />
+                    <span className="truncate">{vaultName}</span>
+                    <ChevronsUpDown className="ml-auto opacity-60" size={13} aria-hidden="true" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    side="top"
+                    align="start"
+                    sideOffset={6}
+                    className="vault-sidebar-menu w-72"
+                  >
+                    <OpenVaultMenuItems
+                      vaultPath={vaultPath}
+                      recentVaults={recentVaults}
+                      onOpenFile={onOpenExternalFile}
+                      onOpenFolder={onOpenFolderAsVault}
+                      onRevealVault={onRevealVault}
+                    />
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </SidebarMenuItem>
+            )}
             <SidebarMenuItem>
               <SidebarMenuButton
                 className="vault-nav-button"

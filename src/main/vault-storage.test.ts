@@ -493,4 +493,101 @@ test('vault and external file operations preserve existing data', async (t) => {
       assert.equal((await scan()).unused.count, 0)
     }
   )
+
+  await t.test(
+    'opens a folder as a vault without modifying existing files and tracks recent vaults',
+    async () => {
+      const previous = await vault.getVaultConfig()
+      const projectDir = join(root, 'my-project')
+      await mkdir(projectDir)
+      const existingFile = join(projectDir, 'README.md')
+      await writeFile(existingFile, 'Keep untouched')
+
+      // Missing directory fails without changing the active vault.
+      const missing = await invoke('vault:open-folder-as-vault', {
+        folderPath: join(root, 'does-not-exist'),
+        currentPath: previous.vaultPath
+      })
+      assert.equal(missing.ok, false)
+      assert.equal((await vault.getVaultConfig()).vaultPath, previous.vaultPath)
+
+      // Opening a non-empty folder without an index initializes a fresh vault cleanly.
+      const opened = await invoke('vault:open-folder-as-vault', {
+        folderPath: projectDir,
+        currentPath: previous.vaultPath
+      })
+      assert.equal(opened.ok, true, String(opened.error))
+      assert.equal(opened.initialized, true)
+      assert.equal(opened.vaultName, 'my-project')
+      assert.deepEqual(opened.notes, [])
+      assert.equal(await readFile(existingFile, 'utf8'), 'Keep untouched')
+
+      const recentAfterOpen = opened.recentVaults as Array<{ vaultPath: string; vaultName: string }>
+      assert.equal(recentAfterOpen[0]?.vaultPath, projectDir)
+      assert.equal(recentAfterOpen[1]?.vaultPath, previous.vaultPath)
+
+      // Save a note inside the new vault, switch away, then switch back to verify body hydration and search.
+      const projectNote = {
+        ...notes[0],
+        id: 'proj-note',
+        title: 'Project Spec',
+        fileName: 'Project Spec.mdx',
+        body: 'Hydrated project body token-xyz',
+        updatedAt: 10
+      }
+      const savedProj = await invoke('vault:save', {
+        vaultPath: projectDir,
+        notes: [projectNote],
+        folders: []
+      })
+      assert.equal(savedProj.ok, true, String(savedProj.error))
+
+      const backToPrev = await invoke('vault:open-folder-as-vault', {
+        folderPath: previous.vaultPath,
+        currentPath: projectDir
+      })
+      assert.equal(backToPrev.ok, true, String(backToPrev.error))
+      assert.equal(backToPrev.initialized, false)
+      assert.deepEqual(
+        (await invoke('vault:search', 'token-xyz' as unknown as object)) as unknown,
+        []
+      )
+
+      const backToProject = await invoke('vault:open-folder-as-vault', {
+        folderPath: projectDir,
+        currentPath: previous.vaultPath
+      })
+      assert.equal(backToProject.ok, true, String(backToProject.error))
+      assert.equal(backToProject.initialized, false)
+      const reloadedNotes = backToProject.notes as typeof notes
+      assert.equal(reloadedNotes.find((n) => n.id === 'proj-note')?.body, projectNote.body)
+      const hits = (await invoke('vault:search', 'token-xyz' as unknown as object)) as unknown as Array<{
+        id: string
+      }>
+      assert.equal(hits[0]?.id, 'proj-note')
+      assert.equal(await readFile(existingFile, 'utf8'), 'Keep untouched')
+
+      // Opening the already-active vault is a safe no-op.
+      const same = await invoke('vault:open-folder-as-vault', {
+        folderPath: projectDir,
+        currentPath: projectDir
+      })
+      assert.equal(same.ok, true)
+      assert.equal(same.sameVault, true)
+    }
+  )
+
+  await t.test('reads and saves external CSV files as plain CSV text', async () => {
+    const csvPath = join(root, 'people.csv')
+    const initial = 'Name,Role\nAlice,Engineer\nBob,Designer\n'
+    await writeFile(csvPath, initial, 'utf-8')
+    const opened = await external.readExternalFilePayload(csvPath)
+    assert.equal(opened.ok, true)
+    assert.equal(opened.body, initial)
+
+    const updated = 'Name,Role\nAlice,Lead\nBob,Designer\n'
+    const saved = await invoke('external-file:save', { filePath: csvPath, body: updated })
+    assert.equal(saved.ok, true, String(saved.error))
+    assert.equal(await readFile(csvPath, 'utf-8'), updated)
+  })
 })

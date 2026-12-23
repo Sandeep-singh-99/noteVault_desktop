@@ -2,6 +2,7 @@ import { type CSSProperties, type JSX } from 'react'
 import { RouterProvider } from 'react-router-dom'
 import { router } from './routes'
 import { SidebarProvider } from './components/ui/sidebar'
+import { Toaster } from './components/ui/sonner'
 import { TooltipProvider } from './components/ui/tooltip'
 import { applyDocWidth, applyTheme, getStoredDocWidth, getStoredTheme } from './lib/theme'
 
@@ -22,6 +23,7 @@ function App(): JSX.Element {
       >
         <RouterProvider router={router} />
       </SidebarProvider>
+      <Toaster position="bottom-right" />
     </TooltipProvider>
   )
 }

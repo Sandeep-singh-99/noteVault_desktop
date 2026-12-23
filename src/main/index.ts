@@ -264,7 +264,9 @@ if (!hasSingleInstanceLock) {
         callback({ requestHeaders: details.requestHeaders })
       }
     )
-    registerVaultIpc(getActiveWindow)
+    const getMainWindowRef = (): BrowserWindow | null =>
+      mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : null
+    registerVaultIpc(getMainWindowRef)
     registerArchFlowIpc(getActiveWindow)
     registerExternalFileIpc(getActiveWindow, () => {
       const next = pendingExternalFilePath

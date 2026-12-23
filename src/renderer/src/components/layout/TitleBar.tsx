@@ -9,6 +9,7 @@ import {
   Maximize,
   ChevronDown,
   Copy,
+  FolderOpen,
   Home,
   Minus,
   Moon,
@@ -33,8 +34,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { OpenVaultMenuItems } from '@/components/open-vault-menu'
 import type { Note } from '@/pages/dashboard/notes'
 import type { ThemeMode } from '@/lib/theme'
+import type { RecentVaultEntry } from '../../../../preload/index.d'
 
 interface TitleBarProps {
   openTabs: Note[]
@@ -59,6 +62,11 @@ interface TitleBarProps {
   onReorderTabs: (fromId: string, toId: string) => void
   onNewDocument: () => void
   onToggleTheme: () => void
+  vaultPath?: string
+  recentVaults?: RecentVaultEntry[]
+  onOpenExternalFile?: () => void
+  onOpenFolderAsVault?: (folderPath?: string) => void
+  onRevealVault?: () => void
 }
 
 export function TitleBar({
@@ -83,7 +91,12 @@ export function TitleBar({
   onReopenClosedTab,
   onReorderTabs,
   onNewDocument,
-  onToggleTheme
+  onToggleTheme,
+  vaultPath = '',
+  recentVaults = [],
+  onOpenExternalFile,
+  onOpenFolderAsVault,
+  onRevealVault
 }: TitleBarProps): JSX.Element {
   const [maximized, setMaximized] = useState(false)
   const { keys } = usePreferences()
@@ -147,6 +160,34 @@ export function TitleBar({
         <span className="wps-logo-mark" aria-hidden="true" />
         <span className="wps-logo-name">NoteVault</span>
       </div>
+
+      {(onOpenExternalFile || onOpenFolderAsVault) && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <button
+                type="button"
+                className="wps-open-btn app-no-drag"
+                aria-label="Open file or vault folder"
+                title={`Open file (${keys['Open file']}) or folder (${keys['Open folder']})`}
+              />
+            }
+          >
+            <FolderOpen size={13} aria-hidden="true" />
+            <span>Open</span>
+            <ChevronDown size={11} aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" sideOffset={6} className="w-72">
+            <OpenVaultMenuItems
+              vaultPath={vaultPath}
+              recentVaults={recentVaults}
+              onOpenFile={onOpenExternalFile}
+              onOpenFolder={onOpenFolderAsVault}
+              onRevealVault={onRevealVault}
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
 
       <button
         type="button"

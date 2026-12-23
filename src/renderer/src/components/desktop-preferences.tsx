@@ -32,6 +32,7 @@ import { useState, useSyncExternalStore, type JSX } from 'react'
 const defaults = {
   'New note': 'Ctrl+N',
   'Open file': 'Ctrl+O',
+  'Open folder': 'Ctrl+Shift+O',
   'Close tab': 'Ctrl+W',
   'Detach tab': 'Ctrl+Shift+U',
   'Reopen closed tab': 'Ctrl+Shift+T',

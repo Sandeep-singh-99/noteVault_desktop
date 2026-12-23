@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from '
 import {
   ArrowDownZA,
   ArrowUpAZ,
+  ChevronDown,
   Code2,
   Columns3,
   Copy,
@@ -18,7 +19,22 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { HintTooltip } from '@/components/ui/tooltip'
+import { parseCsv, serializeCsv, workbookJsonToCsv } from './csv-helpers'
+
+const DELIMITER_OPTIONS: Array<{ value: ',' | ';' | '\t' | '|'; label: string }> = [
+  { value: ',', label: 'Comma (,)' },
+  { value: ';', label: 'Semicolon (;)' },
+  { value: '\t', label: 'Tab (\\t)' },
+  { value: '|', label: 'Pipe (|)' }
+]
 
 interface CsvDocumentProps {
   noteId: string
@@ -31,65 +47,6 @@ interface CsvDocumentProps {
 
 export function createDefaultCsvBody(): string {
   return 'Name,Role,Department,Status\nAlice,Engineer,Platform,Active\nBob,Designer,Product,Active\nCarol,PM,Growth,Pending\n'
-}
-
-function parseCsv(text: string, delimiter: string): string[][] {
-  const rows: string[][] = []
-  let row: string[] = []
-  let field = ''
-  let inQuotes = false
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]
-    if (inQuotes) {
-      if (ch === '"' && text[i + 1] === '"') {
-        field += '"'
-        i++
-      } else if (ch === '"') {
-        inQuotes = false
-      } else {
-        field += ch
-      }
-    } else if (ch === '"') {
-      inQuotes = true
-    } else if (ch === delimiter) {
-      row.push(field)
-      field = ''
-    } else if (ch === '\r' || ch === '\n') {
-      if (ch === '\r' && text[i + 1] === '\n') i++
-      row.push(field)
-      rows.push(row)
-      row = []
-      field = ''
-    } else {
-      field += ch
-    }
-  }
-  if (field !== '' || row.length > 0) {
-    row.push(field)
-    rows.push(row)
-  }
-
-  const maxCols = Math.max(1, ...rows.map((r) => r.length))
-  return rows.map((r) => {
-    const padded = [...r]
-    while (padded.length < maxCols) padded.push('')
-    return padded
-  })
-}
-
-function serializeCsv(rows: string[][], delimiter: string): string {
-  return rows
-    .map((row) =>
-      row
-        .map((cell) => {
-          const needsQuote =
-            cell.includes(delimiter) || cell.includes('"') || cell.includes('\n') || cell.includes('\r')
-          return needsQuote ? `"${cell.replace(/"/g, '""')}"` : cell
-        })
-        .join(delimiter)
-    )
-    .join('\n')
 }
 
 export function CsvDocument({
@@ -145,7 +102,8 @@ export function CsvDocument({
     }
   }
 
-  const rows = useMemo(() => parseCsv(value, delimiter), [value, delimiter])
+  const effectiveValue = useMemo(() => workbookJsonToCsv(value) ?? value, [value])
+  const rows = useMemo(() => parseCsv(effectiveValue, delimiter), [effectiveValue, delimiter])
   const headers = rows[0] ?? ['Column 1']
   const dataRows = useMemo(() => {
     const body = rows.slice(1).map((r, originalIdx) => ({ cells: r, originalIdx: originalIdx + 1 }))
@@ -202,7 +160,7 @@ export function CsvDocument({
   }
 
   function handleExport(): void {
-    const blob = new Blob([value], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob([effectiveValue], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -283,20 +241,39 @@ export function CsvDocument({
         <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
 
         <div className="vault-pptx-ribbon-group">
-          <label className="flex items-center gap-1 text-xs text-muted-foreground">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <span>Delim</span>
-            <select
-              aria-label="CSV delimiter"
-              value={delimiter}
-              onChange={(e) => setDelimiter(e.target.value as typeof delimiter)}
-              className="h-7 rounded border border-border bg-transparent px-1.5 text-xs text-foreground"
-            >
-              <option value=",">Comma (,)</option>
-              <option value=";">Semicolon (;)</option>
-              <option value={'\t'}>Tab (\t)</option>
-              <option value="|">Pipe (|)</option>
-            </select>
-          </label>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="CSV delimiter"
+                    className="h-7 min-w-[106px] cursor-pointer justify-between gap-1.5 px-2 text-xs font-normal text-foreground"
+                  />
+                }
+              >
+                <span className="truncate">
+                  {DELIMITER_OPTIONS.find((opt) => opt.value === delimiter)?.label ?? 'Comma (,)'}
+                </span>
+                <ChevronDown size={12} className="shrink-0 opacity-70" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" sideOffset={6} className="w-40">
+                <DropdownMenuRadioGroup
+                  value={delimiter}
+                  onValueChange={(next) => setDelimiter(next as typeof delimiter)}
+                >
+                  {DELIMITER_OPTIONS.map((opt) => (
+                    <DropdownMenuRadioItem key={opt.value} value={opt.value} className="text-xs">
+                      {opt.label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
 
         {!readOnly && (
@@ -386,8 +363,8 @@ export function CsvDocument({
       <div className="vault-code-data-body">
         {mode === 'raw' ? (
           <textarea
-            className="h-full w-full resize-none bg-transparent p-3 font-mono text-[13px] outline-none"
-            value={value}
+            className="h-full w-full resize-none bg-transparent p-3 font-mono text-[13px] text-foreground outline-none"
+            value={effectiveValue}
             readOnly={readOnly}
             onChange={(e) => onChange(e.target.value)}
           />
@@ -399,14 +376,14 @@ export function CsvDocument({
                   <th className="w-10">#</th>
                   {headers.map((h, colIdx) => (
                     <th key={colIdx} className="min-w-[120px] px-1">
-                      <div className="flex items-center gap-1">
+                      <div className="flex min-h-[28px] items-center gap-1">
                         <input
                           type="text"
                           value={h}
                           readOnly={readOnly}
                           aria-label={`Header ${colIdx + 1}`}
                           onChange={(e) => updateCell(0, colIdx, e.target.value)}
-                          className="w-full bg-transparent px-1 font-semibold outline-none"
+                          className="h-[26px] w-full bg-transparent px-1 font-semibold text-foreground outline-none"
                         />
                         <button
                           type="button"
@@ -443,6 +420,7 @@ export function CsvDocument({
                           value={cellVal}
                           readOnly={readOnly}
                           aria-label={`Row ${originalIdx} Column ${colIdx + 1}`}
+                          className="h-[28px] w-full bg-transparent px-2 text-foreground outline-none"
                           onChange={(e) => updateCell(originalIdx, colIdx, e.target.value)}
                         />
                       </td>

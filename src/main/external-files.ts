@@ -2,13 +2,14 @@ import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
-import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { importPresentation } from './pptx-import'
 import { replaceFile } from './atomic-file'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
 import { findVaultNoteIdByDiskPath, getVaultConfig, updateOpenedFolders } from './vault-storage'
 import { buildXlsxBuffer, importXlsxFromBuffer } from './xlsx-service'
+import { isInsideFolder, isSamePath, normalizePath } from '../shared/path-utils'
 
 export const SUPPORTED_EXTERNAL_EXTS = new Set([
   '.md',
@@ -153,7 +154,10 @@ async function saveExternalFilePayload(
 }
 
 type ExternalSaveResult = Awaited<ReturnType<typeof saveExternalFilePayload>>
-const externalWrites = new Map<string, { body: string; promise: Promise<ExternalSaveResult> }>()
+const externalWrites = new Map<
+  string,
+  { body: string; canceled?: boolean; promise: Promise<ExternalSaveResult> }
+>()
 
 export function pendingExternalWrites(): Promise<ExternalSaveResult>[] {
   return Array.from(externalWrites.values(), ({ promise }) => promise)
@@ -177,17 +181,20 @@ function scheduleExternalWrite(filePath: string, body: string): Promise<External
     existing.body = body
     return existing.promise
   }
-  const job: { body: string; promise: Promise<ExternalSaveResult> } = {
+  const job: { body: string; canceled?: boolean; promise: Promise<ExternalSaveResult> } = {
     body,
     promise: delay(350)
       .then(async () => {
         for (;;) {
+          if (job.canceled) return { ok: true }
           const latestBody = job.body
           const result = await saveExternalFilePayload(filePath, latestBody)
-          if (latestBody === job.body) return result
+          if (job.canceled || latestBody === job.body) return result
         }
       })
-      .finally(() => externalWrites.delete(filePath))
+      .finally(() => {
+        if (externalWrites.get(filePath) === job) externalWrites.delete(filePath)
+      })
   }
   externalWrites.set(filePath, job)
   return job.promise
@@ -205,6 +212,7 @@ export interface OpenedExternalFolder {
   name: string
   tree: ExternalFolderNode[]
   missing?: boolean
+  truncated?: boolean
 }
 
 const SKIP_DIRS = new Set([
@@ -219,18 +227,12 @@ const SKIP_DIRS = new Set([
   '__pycache__'
 ])
 
-const approvedFolders = new Set<string>()
-
-function folderKey(path: string): string {
-  const norm = resolve(path)
-  return process.platform === 'win32' ? norm.toLowerCase() : norm
-}
+// Keyed by normalized original path so removal still clears stale entries after rename/delete.
+const approvedFolders = new Map<string, string>()
 
 function isInsideApprovedFolder(targetRealPath: string): boolean {
-  const isWin = process.platform === 'win32'
-  for (const root of approvedFolders) {
-    const rel = relative(isWin ? root.toLowerCase() : root, isWin ? targetRealPath.toLowerCase() : targetRealPath)
-    if (rel && !rel.startsWith('..') && !isAbsolute(rel)) return true
+  for (const root of approvedFolders.values()) {
+    if (isInsideFolder(targetRealPath, root)) return true
   }
   return false
 }
@@ -239,11 +241,19 @@ export async function readExternalFolderTree(
   rootPath: string,
   maxDepth = 4,
   maxEntries = 500
-): Promise<ExternalFolderNode[]> {
+): Promise<{ tree: ExternalFolderNode[]; truncated: boolean }> {
   let count = 0
+  let truncated = false
 
   async function walk(dir: string, depth: number): Promise<ExternalFolderNode[]> {
-    if (depth > maxDepth || count >= maxEntries) return []
+    if (depth > maxDepth) {
+      truncated = true
+      return []
+    }
+    if (count >= maxEntries) {
+      truncated = true
+      return []
+    }
     let entries
     try {
       entries = await readdir(dir, { withFileTypes: true })
@@ -253,7 +263,10 @@ export async function readExternalFolderTree(
     const folders: ExternalFolderNode[] = []
     const files: ExternalFolderNode[] = []
     for (const entry of entries) {
-      if (count >= maxEntries) break
+      if (count >= maxEntries) {
+        truncated = true
+        break
+      }
       if (entry.isSymbolicLink()) continue
       const fullPath = join(dir, entry.name)
       if (entry.isDirectory()) {
@@ -279,7 +292,8 @@ export async function readExternalFolderTree(
     return [...folders, ...files]
   }
 
-  return walk(rootPath, 0)
+  const tree = await walk(rootPath, 0)
+  return { tree, truncated }
 }
 
 async function buildOpenedFolder(folderPath: string): Promise<OpenedExternalFolder> {
@@ -290,11 +304,13 @@ async function buildOpenedFolder(folderPath: string): Promise<OpenedExternalFold
     return { path: resolved, name, tree: [], missing: true }
   }
   const real = await realpath(resolved)
-  approvedFolders.add(real)
+  approvedFolders.set(normalizePath(resolved), real)
+  const { tree, truncated } = await readExternalFolderTree(real)
   return {
     path: resolved,
     name,
-    tree: await readExternalFolderTree(real)
+    tree,
+    ...(truncated ? { truncated: true } : {})
   }
 }
 
@@ -311,45 +327,44 @@ export function registerExternalFileIpc(
     return readExternalFilePayload(pending)
   })
 
-  ipcMain.handle('external-file:open-dialog', async () => {
-    const win = getMainWindow()
-    const options: Electron.OpenDialogOptions = {
-      title: 'Open File in NoteVault',
-      properties: ['openFile'],
-      filters: [
-        {
-          name: 'All Supported Files',
-          extensions: [
-            'md',
-            'mdx',
-            'docx',
-            'xlsx',
-            'csv',
-            'pptx',
-            'excalidraw',
-            'archflow',
-            'json',
-            'yaml',
-            'yml',
-            'sql',
-            'env'
-          ]
-        },
-        { name: 'Markdown', extensions: ['md', 'mdx'] },
-        { name: 'Word Document', extensions: ['docx'] },
-        { name: 'Spreadsheet', extensions: ['xlsx', 'csv'] },
-        { name: 'Presentation', extensions: ['pptx'] },
-        { name: 'Whiteboard', extensions: ['excalidraw'] },
-        { name: 'ArchFlow Schema', extensions: ['archflow'] },
-        { name: 'Data & Config', extensions: ['json', 'yaml', 'yml', 'sql', 'env'] }
-      ]
+  ipcMain.handle('external-file:open-dialog', async (event) => {
+    if (event.sender !== getMainWindow()?.webContents) {
+      return { ok: false, filePath: '', fileName: '', body: '', error: 'Invalid open file request.' }
     }
-    const result =
-      win && !win.isDestroyed()
-        ? await dialog.showOpenDialog(win, options)
-        : await dialog.showOpenDialog(options)
-    if (result.canceled || !result.filePaths.length) return { canceled: true }
-    return readExternalFilePayload(result.filePaths[0])
+    try {
+      const win = getMainWindow()
+      const options: Electron.OpenDialogOptions = {
+        title: 'Open File in NoteVault',
+        properties: ['openFile'],
+        filters: [
+          {
+            name: 'All Supported Files',
+            extensions: [...SUPPORTED_EXTERNAL_EXTS].map((ext) => ext.slice(1))
+          },
+          { name: 'Markdown', extensions: ['md', 'mdx'] },
+          { name: 'Word Document', extensions: ['docx'] },
+          { name: 'Spreadsheet', extensions: ['xlsx', 'csv'] },
+          { name: 'Presentation', extensions: ['pptx'] },
+          { name: 'Whiteboard', extensions: ['excalidraw'] },
+          { name: 'ArchFlow Schema', extensions: ['archflow'] },
+          { name: 'Data & Config', extensions: ['json', 'yaml', 'yml', 'sql', 'env'] }
+        ]
+      }
+      const result =
+        win && !win.isDestroyed()
+          ? await dialog.showOpenDialog(win, options)
+          : await dialog.showOpenDialog(options)
+      if (result.canceled || !result.filePaths.length) return { canceled: true }
+      return readExternalFilePayload(result.filePaths[0])
+    } catch (error) {
+      return {
+        ok: false,
+        filePath: '',
+        fileName: '',
+        body: '',
+        error: error instanceof Error ? error.message : 'Could not open the file picker.'
+      }
+    }
   })
 
   ipcMain.handle(
@@ -426,9 +441,13 @@ export function registerExternalFileIpc(
     }
   )
 
-  ipcMain.handle('external-folder:list', async () => {
+  ipcMain.handle('external-folder:list', async (_event, folderPath?: unknown) => {
     const config = await getVaultConfig()
     const paths = config.openedFolders ?? []
+    if (typeof folderPath === 'string' && folderPath.trim()) {
+      const target = paths.find((p) => isSamePath(p, folderPath))
+      return target ? [await buildOpenedFolder(target)] : []
+    }
     return Promise.all(paths.map((p) => buildOpenedFolder(p)))
   })
 
@@ -454,8 +473,7 @@ export function registerExternalFileIpc(
       }
       const config = await getVaultConfig()
       const existing = config.openedFolders ?? []
-      const key = folderKey(target)
-      const next = [target, ...existing.filter((p) => folderKey(p) !== key)]
+      const next = [target, ...existing.filter((p) => !isSamePath(p, target))]
       await updateOpenedFolders(next)
       return { ok: true, folder }
     } catch (error) {
@@ -472,12 +490,31 @@ export function registerExternalFileIpc(
     }
     try {
       const config = await getVaultConfig()
-      const targetKey = folderKey(folderPath)
-      const next = (config.openedFolders ?? []).filter((p) => folderKey(p) !== targetKey)
+      const next = (config.openedFolders ?? []).filter((p) => !isSamePath(p, folderPath))
       await updateOpenedFolders(next)
-      const real = await realpath(resolve(folderPath)).catch(() => null)
-      if (real) approvedFolders.delete(real)
-      return { ok: true }
+      const resolved = resolve(folderPath)
+      const missing = !(await stat(resolved).catch(() => null))?.isDirectory()
+      const key = normalizePath(resolved)
+      const removedReal = approvedFolders.get(key)
+      approvedFolders.delete(key)
+      for (const [writePath, job] of externalWrites.entries()) {
+        if (
+          isInsideFolder(writePath, folderPath) ||
+          (removedReal && isInsideFolder(writePath, removedReal))
+        ) {
+          job.canceled = true
+          externalWrites.delete(writePath)
+        }
+      }
+      for (const [approvedKey, approvedReal] of approvedFiles.entries()) {
+        if (
+          isInsideFolder(approvedKey, folderPath) ||
+          (removedReal && isInsideFolder(approvedReal, removedReal))
+        ) {
+          approvedFiles.delete(approvedKey)
+        }
+      }
+      return { ok: true, missing }
     } catch (error) {
       return {
         ok: false,
@@ -524,7 +561,8 @@ export function registerExternalFileIpc(
     }
   })
 
-  ipcMain.handle('external-folder:reveal', async (_event, folderPath: unknown) => {
+  ipcMain.handle('external-folder:reveal', async (event, folderPath: unknown) => {
+    if (event.sender !== getMainWindow()?.webContents) return 'Invalid folder request.'
     if (typeof folderPath !== 'string' || !isAbsolute(folderPath)) return 'Invalid folder path.'
     const resolved = resolve(folderPath)
     const info = await stat(resolved).catch(() => null)

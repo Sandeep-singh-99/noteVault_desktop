@@ -27,7 +27,13 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { HintTooltip } from '@/components/ui/tooltip'
-import { parseCsv, serializeCsv, workbookJsonToCsv } from './csv-helpers'
+import {
+  detectCsvDelimiter,
+  parseCsv,
+  serializeCsv,
+  workbookJsonToCsv,
+  type CsvDelimiter
+} from './csv-helpers'
 
 const DELIMITER_OPTIONS: Array<{ value: ',' | ';' | '\t' | '|'; label: string }> = [
   { value: ',', label: 'Comma (,)' },
@@ -57,7 +63,9 @@ export function CsvDocument({
   readOnly,
   onChange
 }: CsvDocumentProps): JSX.Element {
-  const [delimiter, setDelimiter] = useState<',' | ';' | '\t' | '|'>(',')
+  const [delimiter, setDelimiter] = useState<CsvDelimiter>(() =>
+    detectCsvDelimiter(workbookJsonToCsv(value) ?? value)
+  )
   const [mode, setMode] = useState<'table' | 'raw'>('table')
   const [search, setSearch] = useState('')
   const [sortCol, setSortCol] = useState<{ idx: number; dir: 'asc' | 'desc' } | null>(null)

@@ -37,7 +37,6 @@ import {
 import { OpenVaultMenuItems } from '@/components/open-vault-menu'
 import type { Note } from '@/pages/dashboard/notes'
 import type { ThemeMode } from '@/lib/theme'
-import type { RecentVaultEntry } from '../../../../preload/index.d'
 
 interface TitleBarProps {
   openTabs: Note[]
@@ -63,9 +62,7 @@ interface TitleBarProps {
   onNewDocument: () => void
   onToggleTheme: () => void
   vaultPath?: string
-  recentVaults?: RecentVaultEntry[]
   onOpenExternalFile?: () => void
-  onOpenFolderAsVault?: (folderPath: string) => void
   onOpenFolder?: () => void
   onRevealVault?: () => void
 }
@@ -94,9 +91,7 @@ export function TitleBar({
   onNewDocument,
   onToggleTheme,
   vaultPath = '',
-  recentVaults = [],
   onOpenExternalFile,
-  onOpenFolderAsVault,
   onOpenFolder,
   onRevealVault
 }: TitleBarProps): JSX.Element {
@@ -182,10 +177,8 @@ export function TitleBar({
           <DropdownMenuContent align="start" sideOffset={6} className="w-72">
             <OpenVaultMenuItems
               vaultPath={vaultPath}
-              recentVaults={recentVaults}
               onOpenFile={onOpenExternalFile}
               onOpenFolder={onOpenFolder}
-              onSwitchVault={onOpenFolderAsVault}
               onRevealVault={onRevealVault}
             />
           </DropdownMenuContent>

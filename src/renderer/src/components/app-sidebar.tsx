@@ -69,11 +69,8 @@ import {
   SidebarMenuItem
 } from '@/components/ui/sidebar'
 import { OpenVaultMenuItems } from '@/components/open-vault-menu'
-import type {
-  ExternalFolderNode,
-  OpenedExternalFolder,
-  RecentVaultEntry
-} from '../../../preload/index.d'
+import type { ExternalFolderNode, OpenedExternalFolder } from '../../../preload/index.d'
+import { isInsideAnyFolder, isSamePath } from '../../../shared/path-utils'
 import {
   folderColors,
   inView,
@@ -97,6 +94,7 @@ interface AppSidebarProps {
   view: View
   notes: Note[]
   selectedNoteId?: string
+  selectedExternalPath?: string
   folders: Folder[]
   tags: string[]
   folderAction: JSX.Element
@@ -120,15 +118,13 @@ interface AppSidebarProps {
   onSettings: () => void
   vaultName?: string
   vaultPath?: string
-  recentVaults?: RecentVaultEntry[]
   onOpenExternalFile?: () => void
   onOpenFolder?: () => void
-  onOpenFolderAsVault?: (folderPath: string) => void
   onRevealVault?: () => void
   openedFolders?: OpenedExternalFolder[]
   onOpenExternalFolderFile?: (filePath: string) => void
   onRemoveExternalFolder?: (folderPath: string) => void
-  onRefreshExternalFolders?: () => void
+  onRefreshExternalFolder?: (folderPath: string) => void
   onRevealExternalFolder?: (folderPath: string) => void
 }
 
@@ -136,6 +132,7 @@ export const AppSidebar = memo(function AppSidebar({
   view,
   notes,
   selectedNoteId,
+  selectedExternalPath,
   folders,
   tags,
   folderAction,
@@ -155,18 +152,17 @@ export const AppSidebar = memo(function AppSidebar({
   onSettings,
   vaultName = 'Personal Vault',
   vaultPath = '',
-  recentVaults = [],
   onOpenExternalFile,
   onOpenFolder,
-  onOpenFolderAsVault,
   onRevealVault,
   openedFolders = [],
   onOpenExternalFolderFile,
   onRemoveExternalFolder,
-  onRefreshExternalFolders,
+  onRefreshExternalFolder,
   onRevealExternalFolder
 }: AppSidebarProps): JSX.Element {
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({})
+  const [expandedExternal, setExpandedExternal] = useState<Record<string, boolean>>({})
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
   const [newTagName, setNewTagName] = useState('')
   const [tagError, setTagError] = useState('')
@@ -178,15 +174,7 @@ export const AppSidebar = memo(function AppSidebar({
   const hasExpandedFolders = Object.values(expandedFolders).some(Boolean)
 
   const { notesByFolder, rootFiles, tagCounts, viewCounts, trashedFolderCount } = useMemo(() => {
-    const normPath = (p: string): string =>
-      p.trim().replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase()
-    const openedRoots = openedFolders.map((f) => `${normPath(f.path)}/`)
-    const isInOpenedFolder = (filePath?: string): boolean => {
-      if (!filePath || openedRoots.length === 0) return false
-      const target = normPath(filePath)
-      return openedRoots.some((root) => target.startsWith(root))
-    }
-
+    const openedRoots = openedFolders.map((f) => f.path)
     const byFolder = new Map<string, Note[]>()
     const roots: Note[] = []
     const tCounts = new Map<string, number>()
@@ -202,7 +190,7 @@ export const AppSidebar = memo(function AppSidebar({
         const list = byFolder.get(note.folder)
         if (list) list.push(note)
         else byFolder.set(note.folder, [note])
-      } else if (note.fileName && !isInOpenedFolder(note.externalPath)) {
+      } else if (note.fileName && !isInsideAnyFolder(note.externalPath, openedRoots)) {
         roots.push(note)
       }
       for (const t of note.tags) {
@@ -401,15 +389,10 @@ export const AppSidebar = memo(function AppSidebar({
   function renderExternalNodes(nodes: ExternalFolderNode[], depth: number): JSX.Element[] {
     return nodes.map((node) => {
       if (node.kind === 'file') {
-        const normTarget = node.path.trim().replace(/\\/g, '/').toLowerCase()
         const isCurrent =
-          !!selectedNoteId &&
-          notes.some(
-            (n) =>
-              n.id === selectedNoteId &&
-              !!n.externalPath &&
-              n.externalPath.trim().replace(/\\/g, '/').toLowerCase() === normTarget
-          )
+          isSamePath(selectedExternalPath, node.path) ||
+          (!!selectedNoteId &&
+            notes.some((n) => n.id === selectedNoteId && isSamePath(n.externalPath, node.path)))
         return (
           <li key={`ext-file:${node.path}`} className="vault-tree-node">
             <div
@@ -435,13 +418,13 @@ export const AppSidebar = memo(function AppSidebar({
         )
       }
       const key = `ext-dir:${node.path}`
-      const isExpanded = !!expandedFolders[key]
+      const isExpanded = !!expandedExternal[key]
       const children = node.children ?? []
       return (
         <li key={key} className="vault-tree-node">
           <Collapsible
             open={isExpanded}
-            onOpenChange={(open) => setExpandedFolders((prev) => ({ ...prev, [key]: open }))}
+            onOpenChange={(open) => setExpandedExternal((prev) => ({ ...prev, [key]: open }))}
           >
             <div className="vault-tree-row" style={{ '--tree-depth': depth } as CSSProperties}>
               <CollapsibleTrigger
@@ -489,13 +472,13 @@ export const AppSidebar = memo(function AppSidebar({
   function renderOpenedFolders(): JSX.Element[] {
     return openedFolders.map((folder) => {
       const key = `ext-root:${folder.path}`
-      const isExpanded = expandedFolders[key] ?? true
+      const isExpanded = !!expandedExternal[key]
       const hasChildren = folder.tree.length > 0
       return (
         <li key={key} className="vault-tree-node">
           <Collapsible
             open={isExpanded}
-            onOpenChange={(open) => setExpandedFolders((prev) => ({ ...prev, [key]: open }))}
+            onOpenChange={(open) => setExpandedExternal((prev) => ({ ...prev, [key]: open }))}
           >
             <div className="vault-tree-row" style={{ '--tree-depth': 0 } as CSSProperties}>
               <CollapsibleTrigger
@@ -537,13 +520,13 @@ export const AppSidebar = memo(function AppSidebar({
                 </span>
               </CollapsibleTrigger>
               <div className="vault-tree-actions">
-                {onRefreshExternalFolders && (
+                {onRefreshExternalFolder && (
                   <button
                     type="button"
                     className="vault-tree-action-btn"
                     aria-label={`Refresh ${folder.name}`}
                     title="Refresh folder"
-                    onClick={onRefreshExternalFolders}
+                    onClick={() => onRefreshExternalFolder(folder.path)}
                   >
                     <RefreshCw size={12} aria-hidden="true" />
                   </button>
@@ -564,7 +547,20 @@ export const AppSidebar = memo(function AppSidebar({
                       </DropdownMenuItem>
                     )}
                     {onRemoveExternalFolder && (
-                      <DropdownMenuItem onClick={() => onRemoveExternalFolder(folder.path)}>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setExpandedExternal((prev) =>
+                            Object.fromEntries(
+                              Object.entries(prev).filter(
+                                ([entryKey]) =>
+                                  entryKey !== key &&
+                                  !isInsideAnyFolder(entryKey.replace(/^ext-dir:/, ''), [folder.path])
+                              )
+                            )
+                          )
+                          onRemoveExternalFolder(folder.path)
+                        }}
+                      >
                         <X size={13} aria-hidden="true" />
                         Remove from sidebar
                       </DropdownMenuItem>
@@ -590,6 +586,14 @@ export const AppSidebar = memo(function AppSidebar({
                   style={{ '--tree-depth': 0 } as CSSProperties}
                 >
                   {renderExternalNodes(folder.tree, 1)}
+                  {folder.truncated && (
+                    <li
+                      className="px-6 py-1 text-[11px]"
+                      style={{ color: 'var(--sidebar-muted)' }}
+                    >
+                      Showing first 500 items (max depth 4)
+                    </li>
+                  )}
                 </ul>
               </CollapsibleContent>
             ) : (
@@ -1122,10 +1126,8 @@ export const AppSidebar = memo(function AppSidebar({
                   >
                     <OpenVaultMenuItems
                       vaultPath={vaultPath}
-                      recentVaults={recentVaults}
                       onOpenFile={onOpenExternalFile}
                       onOpenFolder={onOpenFolder}
-                      onSwitchVault={onOpenFolderAsVault}
                       onRevealVault={onRevealVault}
                     />
                   </DropdownMenuContent>

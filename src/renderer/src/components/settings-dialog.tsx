@@ -37,7 +37,7 @@ import {
   type ThemeSchedule
 } from '@/lib/theme'
 import type { Folder, Note } from '@/pages/dashboard/notes'
-import type { AppUpdateState, RecentVaultEntry } from '../../../preload/index.d'
+import type { AppUpdateState } from '../../../preload/index.d'
 import { toast } from 'sonner'
 import { StorageManagement } from './storage-management'
 
@@ -79,7 +79,6 @@ interface SettingsDialogProps {
   onVaultChanged?: (next: {
     vaultName: string
     vaultPath: string
-    recentVaults?: RecentVaultEntry[]
     notes: Note[]
     folders: Folder[]
     tags: string[]
@@ -285,7 +284,6 @@ export function SettingsDialog({
       onVaultChanged?.({
         vaultName: result.vaultName,
         vaultPath: result.vaultPath,
-        recentVaults: result.recentVaults,
         notes: result.notes as Note[],
         folders: result.folders as Folder[],
         tags: Array.isArray(result.tags) ? result.tags : []

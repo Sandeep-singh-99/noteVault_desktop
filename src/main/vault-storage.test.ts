@@ -27,7 +27,7 @@ test('vault and external file operations preserve existing data', async (t) => {
     resolve(specifier, context, nextResolve) {
       if (specifier === 'electron') return { url: mockElectron, shortCircuit: true }
       if (
-        specifier.startsWith('./') &&
+        (specifier.startsWith('./') || specifier.startsWith('../shared/')) &&
         !specifier.endsWith('.ts') &&
         context.parentURL?.includes('/src/main/')
       ) {
@@ -494,89 +494,6 @@ test('vault and external file operations preserve existing data', async (t) => {
     }
   )
 
-  await t.test(
-    'opens a folder as a vault without modifying existing files and tracks recent vaults',
-    async () => {
-      const previous = await vault.getVaultConfig()
-      const projectDir = join(root, 'my-project')
-      await mkdir(projectDir)
-      const existingFile = join(projectDir, 'README.md')
-      await writeFile(existingFile, 'Keep untouched')
-
-      // Missing directory fails without changing the active vault.
-      const missing = await invoke('vault:open-folder-as-vault', {
-        folderPath: join(root, 'does-not-exist'),
-        currentPath: previous.vaultPath
-      })
-      assert.equal(missing.ok, false)
-      assert.equal((await vault.getVaultConfig()).vaultPath, previous.vaultPath)
-
-      // Opening a non-empty folder without an index initializes a fresh vault cleanly.
-      const opened = await invoke('vault:open-folder-as-vault', {
-        folderPath: projectDir,
-        currentPath: previous.vaultPath
-      })
-      assert.equal(opened.ok, true, String(opened.error))
-      assert.equal(opened.initialized, true)
-      assert.equal(opened.vaultName, 'my-project')
-      assert.deepEqual(opened.notes, [])
-      assert.equal(await readFile(existingFile, 'utf8'), 'Keep untouched')
-
-      const recentAfterOpen = opened.recentVaults as Array<{ vaultPath: string; vaultName: string }>
-      assert.equal(recentAfterOpen[0]?.vaultPath, projectDir)
-      assert.equal(recentAfterOpen[1]?.vaultPath, previous.vaultPath)
-
-      // Save a note inside the new vault, switch away, then switch back to verify body hydration and search.
-      const projectNote = {
-        ...notes[0],
-        id: 'proj-note',
-        title: 'Project Spec',
-        fileName: 'Project Spec.mdx',
-        body: 'Hydrated project body token-xyz',
-        updatedAt: 10
-      }
-      const savedProj = await invoke('vault:save', {
-        vaultPath: projectDir,
-        notes: [projectNote],
-        folders: []
-      })
-      assert.equal(savedProj.ok, true, String(savedProj.error))
-
-      const backToPrev = await invoke('vault:open-folder-as-vault', {
-        folderPath: previous.vaultPath,
-        currentPath: projectDir
-      })
-      assert.equal(backToPrev.ok, true, String(backToPrev.error))
-      assert.equal(backToPrev.initialized, false)
-      assert.deepEqual(
-        (await invoke('vault:search', 'token-xyz' as unknown as object)) as unknown,
-        []
-      )
-
-      const backToProject = await invoke('vault:open-folder-as-vault', {
-        folderPath: projectDir,
-        currentPath: previous.vaultPath
-      })
-      assert.equal(backToProject.ok, true, String(backToProject.error))
-      assert.equal(backToProject.initialized, false)
-      const reloadedNotes = backToProject.notes as typeof notes
-      assert.equal(reloadedNotes.find((n) => n.id === 'proj-note')?.body, projectNote.body)
-      const hits = (await invoke('vault:search', 'token-xyz' as unknown as object)) as unknown as Array<{
-        id: string
-      }>
-      assert.equal(hits[0]?.id, 'proj-note')
-      assert.equal(await readFile(existingFile, 'utf8'), 'Keep untouched')
-
-      // Opening the already-active vault is a safe no-op.
-      const same = await invoke('vault:open-folder-as-vault', {
-        folderPath: projectDir,
-        currentPath: projectDir
-      })
-      assert.equal(same.ok, true)
-      assert.equal(same.sameVault, true)
-    }
-  )
-
   await t.test('reads and saves external CSV files as plain CSV text', async () => {
     const csvPath = join(root, 'people.csv')
     const initial = 'Name,Role\nAlice,Engineer\nBob,Designer\n'
@@ -656,14 +573,76 @@ test('vault and external file operations preserve existing data', async (t) => {
       assert.doesNotMatch(String(missingFile.error), /ENOENT|realpath/)
       assert.match(String(missingFile.error), /gone\.csv/)
 
+      // Rejects non-main senders for dialog and reveal IPC handlers.
+      const badOpen = await handlers.get('external-file:open-dialog')!({ sender: {} })
+      assert.equal(badOpen.ok, false)
+      const badReveal = await handlers.get('external-folder:reveal')!({ sender: {} }, extDir)
+      assert.equal(typeof badReveal, 'string')
+      assert.match(String(badReveal), /Invalid/)
+
+      // Single-folder refresh returns only the requested folder.
+      const refreshedOne = (await handlers.get('external-folder:list')!(
+        { sender: window.webContents },
+        extDir
+      )) as unknown as Array<{ path: string }>
+      assert.equal(refreshedOne.length, 1)
+      assert.equal(refreshedOne[0]?.path, extDir)
+
+      // Truncated flag turns on when maxEntries is exceeded.
+      const trunc = await external.readExternalFolderTree(extDir, 4, 1)
+      assert.equal(trunc.truncated, true)
+
+      // Linked non-DOCX external notes are NOT duplicated on disk inside the active vault folder.
+      const linkedCsvNote = {
+        ...notes[0],
+        id: 'linked-csv',
+        title: 'data.csv',
+        fileName: 'data.csv',
+        externalPath: csvFile,
+        body: 'a,b\n1,2\n'
+      }
+      const savedLinked = await invoke('vault:save', {
+        vaultPath: before.vaultPath,
+        notes: [linkedCsvNote],
+        folders: []
+      })
+      assert.equal(savedLinked.ok, true, String(savedLinked.error))
+      await assert.rejects(readFile(join(before.vaultPath, 'data.csv')), { code: 'ENOENT' })
+
+      // Removing an existing folder returns missing: false and cancels pending external writes.
+      const pendingSave = invoke('external-file:save', {
+        filePath: mdFile,
+        body: 'should-not-write'
+      })
       const removed = await handlers.get('external-folder:remove')!(
         { sender: window.webContents },
         extDir
       )
       assert.equal(removed.ok, true)
+      assert.equal(removed.missing, false)
+      const pendingResult = await pendingSave
+      assert.equal(pendingResult.ok, true)
       assert.deepEqual((await vault.getVaultConfig()).openedFolders, [])
       assert.equal(await readFile(csvFile, 'utf-8'), 'a,b\n1,2\n')
       assert.equal(await readFile(mdFile, 'utf-8'), '# Nested note')
+      // Removing the folder revokes approval for files inside it.
+      const revokedSave = await invoke('external-file:save', { filePath: mdFile, body: 'blocked' })
+      assert.equal(revokedSave.ok, false)
+
+      // Removing a folder that was already deleted on disk returns missing: true.
+      const goneDir = join(root, 'gone-folder')
+      await mkdir(goneDir, { recursive: true })
+      Object.assign(dialog, {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [goneDir] })
+      })
+      assert.equal((await invoke('external-folder:pick')).ok, true)
+      await rm(goneDir, { recursive: true, force: true })
+      const removedGone = await handlers.get('external-folder:remove')!(
+        { sender: window.webContents },
+        goneDir
+      )
+      assert.equal(removedGone.ok, true)
+      assert.equal(removedGone.missing, true)
     }
   )
 })

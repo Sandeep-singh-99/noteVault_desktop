@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-const { isLegacyWorkbookJson, parseCsv, serializeCsv, workbookJsonToCsv } = (await import(
-  new URL('./csv-helpers.ts', import.meta.url).href
-)) as typeof import('./csv-helpers')
+const { detectCsvDelimiter, isLegacyWorkbookJson, parseCsv, serializeCsv, workbookJsonToCsv } =
+  (await import(new URL('./csv-helpers.ts', import.meta.url).href)) as typeof import('./csv-helpers')
+
+test('detectCsvDelimiter picks comma, semicolon, tab, or pipe from first non-empty line', () => {
+  assert.equal(detectCsvDelimiter('a,b,c\n1,2,3'), ',')
+  assert.equal(detectCsvDelimiter('\uFEFFa;b;c\n1;2;3'), ';')
+  assert.equal(detectCsvDelimiter('\na\tb\tc\n1\t2\t3'), '\t')
+  assert.equal(detectCsvDelimiter('a|b|c\n1|2|3'), '|')
+  assert.equal(detectCsvDelimiter(''), ',')
+})
 
 test('parseCsv strips UTF-8 BOM and parses CRLF rows', () => {
   const rows = parseCsv('\uFEFFName,Role\r\nAlice,"Lead, Dev"\r\nBob,Designer\r\n', ',')

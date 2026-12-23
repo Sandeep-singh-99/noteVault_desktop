@@ -63,6 +63,8 @@ export interface Note {
   title: string
   fileName?: string
   externalPath?: string
+  /** Read-only origin path for unlinked opened-folder copies (e.g. .pptx). Never saved to vault.json. */
+  sourcePath?: string
   externalRevision?: string
   externalEdited?: boolean
   body: string

@@ -4,11 +4,12 @@ import { shortcutFor, usePreferences } from '@/components/desktop-preferences'
 import { restoreSession } from './desktop-session'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react'
 import { toast } from 'sonner'
-import type {
-  ExternalFilePayload,
-  OpenedExternalFolder,
-  RecentVaultEntry
-} from '../../../../preload/index.d'
+import type { ExternalFilePayload, OpenedExternalFolder } from '../../../../preload/index.d'
+import {
+  isInsideAnyFolder,
+  isSamePath,
+  partitionNotesOnFolderRemove
+} from '../../../../shared/path-utils'
 import {
   ArrowDownWideNarrow,
   ArrowLeft,
@@ -318,8 +319,8 @@ export default function Dashboard(): JSX.Element {
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
   const [vaultName, setVaultName] = useState('Personal Vault')
   const [vaultPath, setVaultPath] = useState('')
-  const [recentVaults, setRecentVaults] = useState<RecentVaultEntry[]>([])
   const [openedFolders, setOpenedFolders] = useState<OpenedExternalFolder[]>([])
+  const [externalNotes, setExternalNotes] = useState<Note[]>([])
   const [saveError, setSaveError] = useState(false)
   const [vaultLoadError, setVaultLoadError] = useState('')
   const [externalSaveStatus, setExternalSaveStatus] = useState<
@@ -336,12 +337,20 @@ export default function Dashboard(): JSX.Element {
   const dirtyNoteIdRef = useRef<string | null>(null)
   const fullSaveRequiredRef = useRef(false)
   const drawingSaveRef = useRef<(() => void) | null>(null)
-  const vaultSwitchInFlight = useRef(false)
   const externalSaveRequests = useRef(new Map<string, symbol>())
+  const externalSaveStatusRef = useRef(externalSaveStatus)
+  useEffect(() => {
+    externalSaveStatusRef.current = externalSaveStatus
+  }, [externalSaveStatus])
+  const externalNotesRef = useRef(externalNotes)
+  useEffect(() => {
+    externalNotesRef.current = externalNotes
+  }, [externalNotes])
   const latestVaultRef = useRef({ notes, folders: customFolders, tags: customTags, vaultName })
   useEffect(() => {
     latestVaultRef.current = { notes, folders: customFolders, tags: customTags, vaultName }
   }, [notes, customFolders, customTags, vaultName])
+  const allTabNotes = useMemo(() => [...externalNotes, ...notes], [externalNotes, notes])
   const { isMobile, setOpenMobile, toggleSidebar } = useSidebar()
 
   const restoreDesktop = useCallback((path: string, files: Note[], dirs: NoteFolder[]) => {
@@ -387,12 +396,12 @@ export default function Dashboard(): JSX.Element {
 
   useEffect(() => {
     for (const win of windows) {
-      const note = notes.find((item) => item.id === win.id && !item.trashed)
+      const note = allTabNotes.find((item) => item.id === win.id && !item.trashed)
       if (!note) win.child.close()
       else if (!win.child.closed)
         win.child.document.title = (note.fileName || note.title || 'Untitled') + ' — NoteVault'
     }
-  }, [notes, windows])
+  }, [allTabNotes, windows])
 
   const folderDialogOpen = folderDialog !== null
   const activeCustomFolders = customFolders.filter((folder) => !folder.trashed)
@@ -403,7 +412,7 @@ export default function Dashboard(): JSX.Element {
   const folderOptions = [...folders, ...activeCustomFolders]
   const isFolderView = folderOptions.some(({ id }) => id === view)
   const isTagView = !isFolderView && !library.some(({ id }) => id === view)
-  const activeTabNote = notes.find((note) => note.id === activeTabId && !note.trashed)
+  const activeTabNote = allTabNotes.find((note) => note.id === activeTabId && !note.trashed)
   const editorOpen = !!activeTabNote
   const editorVisible =
     view !== 'trash' && (editorOpen || (view !== 'all' && (!isMobile || isFolderView)))
@@ -851,7 +860,7 @@ export default function Dashboard(): JSX.Element {
   }
 
   const closedTabs = closedTabIds
-    .map((id) => notes.find((note) => note.id === id && !note.trashed))
+    .map((id) => allTabNotes.find((note) => note.id === id && !note.trashed))
     .filter((note): note is Note => !!note)
   const reopenClosedTab = (): void => {
     if (closedTabs[0]) openNoteInTab(closedTabs[0], true)
@@ -1203,12 +1212,12 @@ export default function Dashboard(): JSX.Element {
         (payload.matchedNoteId
           ? currentNotes.find((n) => n.id === payload.matchedNoteId && !n.trashed)
           : undefined) ??
-        currentNotes.find((n) => n.externalPath === payload.filePath && !n.trashed)
-      if (matchedVaultNote?.externalPath === payload.filePath && payload.revision) {
-        const decision = externalDocxReopen(matchedVaultNote, payload.revision, payload.body)
+        currentNotes.find((n) => isSamePath(n.externalPath, payload.filePath) && !n.trashed)
+      if (isSamePath(matchedVaultNote?.externalPath, payload.filePath) && payload.revision) {
+        const decision = externalDocxReopen(matchedVaultNote!, payload.revision, payload.body)
         if (decision === 'refresh') {
           const refreshed = {
-            ...matchedVaultNote,
+            ...matchedVaultNote!,
             body: payload.body,
             externalRevision: payload.revision,
             externalEdited: undefined,
@@ -1218,7 +1227,7 @@ export default function Dashboard(): JSX.Element {
           matchedVaultNote = refreshed
         } else if (decision === 'preserve-edits') {
           const draft = {
-            ...matchedVaultNote,
+            ...matchedVaultNote!,
             title: payload.fileName.replace(/\.docx$/i, ' (local edits).docx'),
             fileName: payload.fileName.replace(/\.docx$/i, ' (local edits).docx'),
             externalPath: undefined,
@@ -1232,13 +1241,25 @@ export default function Dashboard(): JSX.Element {
       }
       if (
         matchedVaultNote &&
-        payload.fileName.toLowerCase().endsWith('.csv') &&
-        matchedVaultNote.body !== payload.body &&
-        isLegacyWorkbookJson(matchedVaultNote.body)
+        !payload.revision &&
+        !payload.fileName.toLowerCase().endsWith('.pptx') &&
+        matchedVaultNote.body !== payload.body
       ) {
-        const refreshed = { ...matchedVaultNote, body: payload.body, updatedAt: now }
-        saveNotes(currentNotes.map((note) => (note.id === refreshed.id ? refreshed : note)))
-        matchedVaultNote = refreshed
+        const saveState = matchedVaultNote.externalPath
+          ? externalSaveStatusRef.current[matchedVaultNote.externalPath]
+          : undefined
+        const isStaleCsvJson =
+          payload.fileName.toLowerCase().endsWith('.csv') &&
+          isLegacyWorkbookJson(matchedVaultNote.body)
+        if (isStaleCsvJson || (saveState !== 'pending' && saveState !== 'failed')) {
+          const refreshed = { ...matchedVaultNote, body: payload.body, updatedAt: now }
+          saveNotes(currentNotes.map((note) => (note.id === refreshed.id ? refreshed : note)))
+          matchedVaultNote = refreshed
+        } else {
+          toast.warning(`Kept unsaved local edits for ${payload.fileName}`, {
+            description: 'The file on disk changed, so your pending edits were not overwritten.'
+          })
+        }
       }
       if (matchedVaultNote) {
         openNoteInTab(matchedVaultNote)
@@ -1285,7 +1306,6 @@ export default function Dashboard(): JSX.Element {
         activeVaultPath.current = result.vaultPath
         setVaultPath(result.vaultPath)
         if (result.vaultName) setVaultName(result.vaultName)
-        if (Array.isArray(result.recentVaults)) setRecentVaults(result.recentVaults)
         if (result.exists) {
           const purged = purgeExpiredTrash(result.notes as Note[], result.folders as NoteFolder[])
           const loadedTags = Array.isArray(result.tags) ? result.tags : []
@@ -1365,7 +1385,6 @@ export default function Dashboard(): JSX.Element {
     (next: {
       vaultName: string
       vaultPath: string
-      recentVaults?: RecentVaultEntry[]
       notes: Note[]
       folders: NoteFolder[]
       tags: string[]
@@ -1385,11 +1404,12 @@ export default function Dashboard(): JSX.Element {
         vaultName: next.vaultName
       }
       setVaultName(next.vaultName)
-      if (Array.isArray(next.recentVaults)) setRecentVaults(next.recentVaults)
-      if (next.vaultPath !== previousPath) {
+      if (!isSamePath(next.vaultPath, previousPath)) {
         setView('all')
         setQuery('')
         setSelectedId(undefined)
+        externalNotesRef.current = []
+        setExternalNotes([])
         restoreDesktop(next.vaultPath, next.notes, next.folders)
       }
       setVaultPath(next.vaultPath)
@@ -1422,58 +1442,25 @@ export default function Dashboard(): JSX.Element {
     if (!ok) throw new Error('Could not finish saving the active vault.')
   }, [flushDiskSave, windows.length])
 
-  const openFolderAsVault = useCallback(
-    async (folderPath?: string): Promise<void> => {
-      const api = window.api?.vault?.openFolderAsVault
-      if (!api) {
-        toast.error('Restart NoteVault to enable Open Folder as Vault.')
-        return
-      }
-      if (vaultSwitchInFlight.current) return
-      vaultSwitchInFlight.current = true
-      try {
-        await flushBeforeVaultChange()
-        const result = await api({ folderPath, currentPath: activeVaultPath.current })
-        if (result.canceled) return
-        if (!result.ok || !result.vaultPath) {
-          throw new Error(result.error || 'Could not open folder as vault.')
-        }
-        if (result.sameVault) {
-          if (Array.isArray(result.recentVaults)) setRecentVaults(result.recentVaults)
-          return
-        }
-        applyVaultState({
-          vaultName: result.vaultName || 'Personal Vault',
-          vaultPath: result.vaultPath,
-          recentVaults: result.recentVaults,
-          notes: (result.notes ?? []) as Note[],
-          folders: (result.folders ?? []) as NoteFolder[],
-          tags: Array.isArray(result.tags) ? result.tags : []
-        })
-        toast.success(
-          result.initialized
-            ? `Opened "${result.vaultName}" as a new vault`
-            : `Switched to vault "${result.vaultName}"`
-        )
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Could not open folder as vault.')
-      } finally {
-        vaultSwitchInFlight.current = false
-      }
-    },
-    [applyVaultState, flushBeforeVaultChange]
-  )
-
   const revealCurrentVault = useCallback((): void => {
     if (!vaultPath || !window.api?.vault?.openFolder) return
     void window.api.vault.openFolder(vaultPath)
   }, [vaultPath])
 
-  const refreshExternalFolders = useCallback((): void => {
+  const refreshExternalFolder = useCallback((folderPath?: string): void => {
     const api = window.api?.externalFolder
     if (!api) return
-    void api.list().then((foldersList) => {
-      if (Array.isArray(foldersList)) setOpenedFolders(foldersList)
+    void api.list(folderPath).then((foldersList) => {
+      if (!Array.isArray(foldersList)) return
+      if (!folderPath) {
+        setOpenedFolders(foldersList)
+        return
+      }
+      const updated = foldersList[0]
+      if (!updated) return
+      setOpenedFolders((prev) =>
+        prev.map((item) => (isSamePath(item.path, folderPath) ? updated : item))
+      )
     })
   }, [])
 
@@ -1492,7 +1479,7 @@ export default function Dashboard(): JSX.Element {
       const nextFolder = result.folder
       setOpenedFolders((prev) => [
         nextFolder,
-        ...prev.filter((item) => item.path.toLowerCase() !== nextFolder.path.toLowerCase())
+        ...prev.filter((item) => !isSamePath(item.path, nextFolder.path))
       ])
       toast.success(`Added "${nextFolder.name}" to sidebar`)
     } catch (error) {
@@ -1504,48 +1491,62 @@ export default function Dashboard(): JSX.Element {
     (folderPath: string): void => {
       const api = window.api?.externalFolder
       if (!api) return
-      const normPath = (p: string): string =>
-        p.trim().replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase()
-      const rootPrefix = `${normPath(folderPath)}/`
-      const isInside = (filePath?: string): boolean =>
-        !!filePath && normPath(filePath).startsWith(rootPrefix)
 
       void api.remove(folderPath).then((result) => {
         if (!result.ok) {
           toast.error(result.error || 'Could not remove folder.')
           return
         }
-        setOpenedFolders((prev) =>
-          prev.filter((item) => normPath(item.path) !== normPath(folderPath))
+        setOpenedFolders((prev) => prev.filter((item) => !isSamePath(item.path, folderPath)))
+        const detachedIds = new Set(windowMap.current.keys())
+        const options = {
+          detachedIds,
+          saveStatus: externalSaveStatusRef.current,
+          folderMissing: !!result.missing
+        }
+        const extPart = partitionNotesOnFolderRemove(externalNotesRef.current, folderPath, options)
+        const vaultPart = partitionNotesOnFolderRemove(
+          latestVaultRef.current.notes,
+          folderPath,
+          options
         )
-        const currentNotes = latestVaultRef.current.notes
-        const removedIds = new Set<string>()
-        let preservedEditedDocx = 0
-        const nextNotes = currentNotes.filter((note) => {
-          if (!isInside(note.externalPath)) return true
-          if (note.externalEdited && note.externalPath?.toLowerCase().endsWith('.docx')) {
-            preservedEditedDocx++
-            return true
-          }
-          removedIds.add(note.id)
-          return false
-        })
+        if (extPart.removedIds.size > 0) {
+          externalNotesRef.current = extPart.kept
+          setExternalNotes(extPart.kept)
+        }
+        if (vaultPart.removedIds.size > 0) {
+          saveNotes(vaultPart.kept, true)
+        }
+        const removedIds = new Set([...extPart.removedIds, ...vaultPart.removedIds])
+        const removedPaths = [...extPart.removedPaths, ...vaultPart.removedPaths]
         if (removedIds.size > 0) {
-          saveNotes(nextNotes, true)
           setOpenTabIds((prev) => prev.filter((id) => !removedIds.has(id)))
           setClosedTabIds((prev) => prev.filter((id) => !removedIds.has(id)))
           setPins((prev) => prev.filter((id) => !removedIds.has(id)))
-          if (removedIds.has(activeTabId)) setActiveTabId('home')
-          if (selectedId && removedIds.has(selectedId)) setSelectedId(undefined)
+          setActiveTabId((prev) => (removedIds.has(prev) ? 'home' : prev))
+          setSelectedId((prev) => (prev && removedIds.has(prev) ? undefined : prev))
         }
-        if (preservedEditedDocx > 0) {
-          toast.info(
-            `Kept ${preservedEditedDocx} edited Word ${preservedEditedDocx === 1 ? 'copy' : 'copies'} in your vault.`
-          )
+        if (removedPaths.length > 0) {
+          for (const path of removedPaths) externalSaveRequests.current.delete(path)
+          setExternalSaveStatus((prev) => {
+            const next = { ...prev }
+            for (const path of removedPaths) delete next[path]
+            return next
+          })
+        }
+        const preservedEditedDocx = extPart.preservedEditedDocx + vaultPart.preservedEditedDocx
+        const preservedUnsaved = extPart.preservedUnsaved + vaultPart.preservedUnsaved
+        const preservedDetached = extPart.preservedDetached + vaultPart.preservedDetached
+        const notesKept: string[] = []
+        if (preservedEditedDocx > 0) notesKept.push(`${preservedEditedDocx} edited Word copy`)
+        if (preservedUnsaved > 0) notesKept.push(`${preservedUnsaved} unsaved file`)
+        if (preservedDetached > 0) notesKept.push(`${preservedDetached} detached window`)
+        if (notesKept.length > 0) {
+          toast.info(`Kept ${notesKept.join(', ')} so no changes were lost.`)
         }
       })
     },
-    [activeTabId, saveNotes, selectedId]
+    [saveNotes]
   )
 
   const openExternalFolderFile = useCallback(
@@ -1553,11 +1554,109 @@ export default function Dashboard(): JSX.Element {
       const api = window.api?.externalFolder
       if (!api) return
       void api.openFile(filePath).then((payload) => {
-        if (!payload.ok) refreshExternalFolders()
-        openExternalPayload(payload)
+        if (!payload.ok) {
+          refreshExternalFolder()
+          openExternalPayload(payload)
+          return
+        }
+        const lower = payload.fileName.toLowerCase()
+        const isDocx = lower.endsWith('.docx')
+        const isPptx = lower.endsWith('.pptx')
+        if (isPptx && !payload.body) {
+          toast.error('Could not open presentation', {
+            description: 'This PowerPoint file is no longer linked to the active vault.'
+          })
+          return
+        }
+        const now = currentTimestamp()
+        let nextList = externalNotesRef.current
+        let existing = nextList.find((n) =>
+          isSamePath(n.externalPath ?? n.sourcePath, payload.filePath)
+        )
+        if (existing && isDocx && payload.revision && existing.externalPath) {
+          const decision = externalDocxReopen(existing, payload.revision, payload.body)
+          if (decision === 'refresh') {
+            const refreshed: Note = {
+              ...existing,
+              body: payload.body,
+              externalRevision: payload.revision,
+              externalEdited: undefined,
+              updatedAt: now
+            }
+            nextList = nextList.map((n) => (n.id === refreshed.id ? refreshed : n))
+            externalNotesRef.current = nextList
+            setExternalNotes(nextList)
+            openNoteInTab(refreshed, true)
+            return
+          }
+          if (decision === 'preserve-edits') {
+            const draftName = payload.fileName.replace(/\.docx$/i, ' (local edits).docx')
+            const draft: Note = {
+              ...existing,
+              title: draftName,
+              fileName: draftName,
+              externalPath: undefined,
+              sourcePath: payload.filePath,
+              externalRevision: undefined,
+              externalEdited: undefined
+            }
+            nextList = nextList.map((n) => (n.id === draft.id ? draft : n))
+            existing = undefined
+            toast.info('Opened the updated original. Your local edits are in a separate open tab.')
+          }
+        }
+        if (existing) {
+          let nextNote = existing
+          if (!isPptx && !isDocx && existing.body !== payload.body) {
+            const saveState = existing.externalPath
+              ? Object.entries(externalSaveStatusRef.current).find(([key]) =>
+                  isSamePath(key, existing!.externalPath)
+                )?.[1]
+              : undefined
+            const isStaleCsvJson =
+              lower.endsWith('.csv') && isLegacyWorkbookJson(existing.body)
+            if (isStaleCsvJson || (saveState !== 'pending' && saveState !== 'failed')) {
+              nextNote = { ...existing, body: payload.body, updatedAt: now }
+              nextList = nextList.map((n) => (n.id === nextNote.id ? nextNote : n))
+              externalNotesRef.current = nextList
+              setExternalNotes(nextList)
+            } else {
+              toast.warning(`Kept unsaved local edits for ${payload.fileName}`, {
+                description: 'The file on disk changed, so your pending edits were not overwritten.'
+              })
+            }
+          }
+          openNoteInTab(nextNote, true)
+          return
+        }
+        const displayName = isPptx
+          ? payload.fileName.replace(/\.pptx$/i, ' (copy).pptx')
+          : payload.fileName
+        const nextNote: Note = {
+          id: crypto.randomUUID(),
+          title: displayName,
+          fileName: displayName,
+          externalPath: isPptx ? undefined : payload.filePath,
+          sourcePath: isPptx ? payload.filePath : undefined,
+          externalRevision: isDocx ? payload.revision : undefined,
+          body: payload.body,
+          folder: null,
+          tags: [],
+          createdAt: now,
+          updatedAt: now
+        }
+        nextList = [nextNote, ...nextList]
+        externalNotesRef.current = nextList
+        setExternalNotes(nextList)
+        if (isPptx) {
+          toast.info('Opened as a read-safe copy', {
+            description: 'Use Export to save changes. Original PowerPoint files stay untouched.'
+          })
+        }
+        openNoteInTab(nextNote, true)
       })
     },
-    [openExternalPayload, refreshExternalFolders]
+    [openExternalPayload, openNoteInTab, refreshExternalFolder]
   )
 
   const revealExternalFolder = useCallback((folderPath: string): void => {
@@ -1572,19 +1671,32 @@ export default function Dashboard(): JSX.Element {
       next.add(id)
       return next
     })
+    const externalTarget = externalNotesRef.current.find((note) => note.id === id)
     const currentNotes = latestVaultRef.current.notes
-    const target = currentNotes.find((note) => note.id === id)
+    const target = externalTarget ?? currentNotes.find((note) => note.id === id)
     const editsExternalDocx =
-      target?.externalPath?.toLowerCase().endsWith('.docx') && typeof changes.body === 'string'
-    saveNotes(
-      currentNotes.map((note) =>
+      !!target?.externalPath?.toLowerCase().endsWith('.docx') &&
+      typeof changes.body === 'string' &&
+      changes.body !== target.body
+    if (externalTarget) {
+      const nextList = externalNotesRef.current.map((note) =>
         note.id === id
           ? { ...note, ...changes, ...(editsExternalDocx ? { externalEdited: true } : {}) }
           : note
-      ),
-      false,
-      id
-    )
+      )
+      externalNotesRef.current = nextList
+      setExternalNotes(nextList)
+    } else {
+      saveNotes(
+        currentNotes.map((note) =>
+          note.id === id
+            ? { ...note, ...changes, ...(editsExternalDocx ? { externalEdited: true } : {}) }
+            : note
+        ),
+        false,
+        id
+      )
+    }
     if (
       !editsExternalDocx &&
       target?.externalPath &&
@@ -1592,23 +1704,57 @@ export default function Dashboard(): JSX.Element {
       window.api?.externalFile
     ) {
       const filePath = target.externalPath
+      const fileBody = changes.body
       const request = Symbol()
       externalSaveRequests.current.set(filePath, request)
       setExternalSaveStatus((status) => ({ ...status, [filePath]: 'pending' }))
-      void window.api.externalFile
-        .save({ filePath, body: changes.body })
-        .then((result) => result.ok)
-        .catch(() => false)
-        .then((ok) => {
-          if (externalSaveRequests.current.get(filePath) !== request) return
-          externalSaveRequests.current.delete(filePath)
-          setExternalSaveStatus((status) => ({ ...status, [filePath]: ok ? 'saved' : 'failed' }))
-        })
+      const saveToDisk = (body: string): void => {
+        void window.api!.externalFile!
+          .save({ filePath, body })
+          .then((result) => result)
+          .catch((error: unknown) => ({
+            ok: false,
+            error: error instanceof Error ? error.message : 'Could not save file.'
+          }))
+          .then((result) => {
+            if (externalSaveRequests.current.get(filePath) !== request) return
+            externalSaveRequests.current.delete(filePath)
+            setExternalSaveStatus((status) => ({
+              ...status,
+              [filePath]: result.ok ? 'saved' : 'failed'
+            }))
+            if (result.ok && externalTarget) {
+              setDirtyTabIds((prev) => {
+                if (!prev.has(id)) return prev
+                const next = new Set(prev)
+                next.delete(id)
+                return next
+              })
+            }
+            if (!result.ok) {
+              toast.error(`Could not sync ${target.fileName ?? 'file'}`, {
+                id: `ext-save-fail:${filePath}`,
+                description: result.error || 'The file may be locked or moved.',
+                action: {
+                  label: 'Retry',
+                  onClick: () => {
+                    const latest =
+                      externalNotesRef.current.find((n) => n.id === id) ??
+                      latestVaultRef.current.notes.find((n) => n.id === id)
+                    saveToDisk(latest?.body ?? body)
+                  }
+                }
+              })
+            }
+          })
+      }
+      saveToDisk(fileBody)
     }
   }
 
   async function replaceOriginalDocx(id: string): Promise<void> {
-    const note = latestVaultRef.current.notes.find((item) => item.id === id)
+    const externalNote = externalNotesRef.current.find((item) => item.id === id)
+    const note = externalNote ?? latestVaultRef.current.notes.find((item) => item.id === id)
     if (!note?.externalPath || !note.externalRevision || !window.api?.externalFile) return
     try {
       const result = await window.api.externalFile.replaceDocx({
@@ -1618,11 +1764,32 @@ export default function Dashboard(): JSX.Element {
       })
       if (result.canceled) return
       if (!result.ok || !result.revision) throw new Error(result.error || 'Could not replace the original.')
-      const currentNotes = latestVaultRef.current.notes
-      saveNotes(currentNotes.map((item) => item.id === id && item.externalPath === note.externalPath &&
-        item.externalRevision === note.externalRevision
-        ? { ...item, externalRevision: result.revision, externalEdited: item.body !== note.body }
-        : item))
+      if (externalNote) {
+        const nextList = externalNotesRef.current.map((item) =>
+          item.id === id &&
+          item.externalPath === note.externalPath &&
+          item.externalRevision === note.externalRevision
+            ? { ...item, externalRevision: result.revision, externalEdited: item.body !== note.body }
+            : item
+        )
+        externalNotesRef.current = nextList
+        setExternalNotes(nextList)
+        const updated = nextList.find((item) => item.id === id)
+        if (updated && !updated.externalEdited) {
+          setDirtyTabIds((prev) => {
+            if (!prev.has(id)) return prev
+            const next = new Set(prev)
+            next.delete(id)
+            return next
+          })
+        }
+      } else {
+        const currentNotes = latestVaultRef.current.notes
+        saveNotes(currentNotes.map((item) => item.id === id && item.externalPath === note.externalPath &&
+          item.externalRevision === note.externalRevision
+          ? { ...item, externalRevision: result.revision, externalEdited: item.body !== note.body }
+          : item))
+      }
       toast.success('Replaced the original Word document')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not replace the original.')
@@ -1977,13 +2144,24 @@ export default function Dashboard(): JSX.Element {
     )
   }
 
-  const homeFiles = useMemo(() => notes.filter((note) => inView(note, 'all')), [notes])
+  const homeFiles = useMemo(() => {
+    const openedRoots = openedFolders.map((folder) => folder.path)
+    return notes.filter(
+      (note) => inView(note, 'all') && !isInsideAnyFolder(note.externalPath, openedRoots)
+    )
+  }, [notes, openedFolders])
   const openTabs = openTabIds.filter((id) => !windows.some((win) => win.id === id))
-    .map((id) => notes.find((n) => n.id === id && !n.trashed))
+    .map((id) => allTabNotes.find((n) => n.id === id && !n.trashed))
     .filter((n): n is Note => !!n)
   const effectiveSelected = editorVisible ? selected : undefined
+  const selectedIsExternal =
+    !!effectiveSelected && externalNotes.some((n) => n.id === effectiveSelected.id)
 
   function moveToTrash(note: Note): void {
+    if (externalNotesRef.current.some((n) => n.id === note.id)) {
+      closeTab(note.id)
+      return
+    }
     updateNote(note.id, { trashed: true, trashedAt: currentTimestamp() })
     if (openTabIds.includes(note.id)) closeTab(note.id)
   }
@@ -1991,7 +2169,7 @@ export default function Dashboard(): JSX.Element {
   return (
     <div className="wps-shell-root" data-mode={editorOpen ? mode : 'normal'}>
       {windows.map((win) => {
-        const note = notes.find((n) => n.id === win.id && !n.trashed)
+        const note = allTabNotes.find((n) => n.id === win.id && !n.trashed)
         if (!note || win.child.closed) return null
         return createPortal(
           <>
@@ -2016,7 +2194,9 @@ export default function Dashboard(): JSX.Element {
       )}
       <TitleBar
         openTabs={openTabs}
-        detachedTabs={windows.flatMap((win) => notes.filter((n) => n.id === win.id && !n.trashed))}
+        detachedTabs={windows.flatMap((win) =>
+          allTabNotes.filter((n) => n.id === win.id && !n.trashed)
+        )}
         onDock={dock}
         activeTabId={activeTabId}
         dirtyTabIds={dirtyTabIds}
@@ -2038,10 +2218,8 @@ export default function Dashboard(): JSX.Element {
         onNewDocument={() => openFolderDialog({ mode: 'file' })}
         onToggleTheme={toggleThemeMode}
         vaultPath={vaultPath}
-        recentVaults={recentVaults}
         onOpenExternalFile={window.api?.externalFile ? openExternalFileFromDialog : undefined}
         onOpenFolder={window.api?.externalFile ? () => void openExternalFolder() : undefined}
-        onOpenFolderAsVault={window.api?.vault ? (path) => void openFolderAsVault(path) : undefined}
         onRevealVault={vaultPath ? revealCurrentVault : undefined}
       />
       <div className="wps-shell-body">
@@ -2049,6 +2227,7 @@ export default function Dashboard(): JSX.Element {
         view={view}
         notes={notes}
         selectedNoteId={effectiveSelected?.id}
+        selectedExternalPath={effectiveSelected?.externalPath ?? effectiveSelected?.sourcePath}
         folders={customFolders}
         tags={allTags}
         folderAction={folderAction}
@@ -2097,15 +2276,13 @@ export default function Dashboard(): JSX.Element {
         onSettings={() => openSettings()}
         vaultName={vaultName}
         vaultPath={vaultPath}
-        recentVaults={recentVaults}
         onOpenExternalFile={window.api?.externalFile ? openExternalFileFromDialog : undefined}
         onOpenFolder={window.api?.externalFile ? () => void openExternalFolder() : undefined}
-        onOpenFolderAsVault={window.api?.vault ? (path) => void openFolderAsVault(path) : undefined}
         onRevealVault={vaultPath ? revealCurrentVault : undefined}
         openedFolders={openedFolders}
         onOpenExternalFolderFile={openExternalFolderFile}
         onRemoveExternalFolder={removeExternalFolder}
-        onRefreshExternalFolders={refreshExternalFolders}
+        onRefreshExternalFolder={refreshExternalFolder}
         onRevealExternalFolder={revealExternalFolder}
       />
       <main
@@ -2153,7 +2330,7 @@ export default function Dashboard(): JSX.Element {
                   <kbd>{keys.Search}</kbd>
                 )}
               </div>
-              {editorVisible && selected && !selected.trashed && (
+              {editorVisible && selected && !selected.trashed && !selectedIsExternal && (
                 <div className="vault-search-actions" role="group" aria-label="Note actions">
                   <DropdownMenu>
                     <DropdownMenuTrigger
@@ -2559,9 +2736,6 @@ export default function Dashboard(): JSX.Element {
         onNewFolder={() => openFolderDialog({ mode: 'create' })}
         onOpenExternal={window.api?.externalFile ? () => void openExternalFileFromDialog() : undefined}
         onOpenFolder={window.api?.externalFile ? () => void openExternalFolder() : undefined}
-        onSwitchVault={window.api?.vault ? (path) => void openFolderAsVault(path) : undefined}
-        vaultPath={vaultPath}
-        recentVaults={recentVaults}
         onToggleTheme={toggleThemeMode}
         onOpenSettings={() => openSettings()}
       />

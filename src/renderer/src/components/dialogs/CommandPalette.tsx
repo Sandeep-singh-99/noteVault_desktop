@@ -12,10 +12,8 @@ import {
   CommandSeparator,
   CommandShortcut
 } from '@/components/ui/command'
-import { isSameVaultPath } from '@/components/open-vault-menu'
 import type { Note, View } from '@/pages/dashboard/notes'
 import type { ThemeMode } from '@/lib/theme'
-import type { RecentVaultEntry } from '../../../../preload/index.d'
 
 interface CommandPaletteProps {
   open: boolean
@@ -29,9 +27,6 @@ interface CommandPaletteProps {
   onNewFolder: () => void
   onOpenExternal?: () => void
   onOpenFolder?: () => void
-  onSwitchVault?: (folderPath: string) => void
-  vaultPath?: string
-  recentVaults?: RecentVaultEntry[]
   onToggleTheme: () => void
   onOpenSettings: () => void
 }
@@ -48,17 +43,11 @@ export function CommandPalette({
   onNewFolder,
   onOpenExternal,
   onOpenFolder,
-  onSwitchVault,
-  vaultPath = '',
-  recentVaults = [],
   onToggleTheme,
   onOpenSettings
 }: CommandPaletteProps): JSX.Element {
   const { keys } = usePreferences()
   const activeNotes = open ? notes.filter((n) => !n.trashed) : []
-  const otherRecentVaults = open
-    ? recentVaults.filter((entry) => !isSameVaultPath(entry.vaultPath, vaultPath))
-    : []
 
   function run(fn: () => void): void {
     onOpenChange(false)
@@ -131,27 +120,6 @@ export function CommandPalette({
             <span>Trash</span>
           </CommandItem>
         </CommandGroup>
-
-        {otherRecentVaults.length > 0 && onSwitchVault && (
-          <>
-            <CommandSeparator />
-            <CommandGroup heading="Recent Vaults">
-              {otherRecentVaults.map((entry) => (
-                <CommandItem
-                  key={entry.vaultPath}
-                  value={`vault ${entry.vaultName} ${entry.vaultPath}`}
-                  onSelect={() => run(() => onSwitchVault(entry.vaultPath))}
-                >
-                  <FolderOpen />
-                  <span className="truncate">{entry.vaultName}</span>
-                  <span className="ml-auto max-w-[45%] truncate text-[11px] text-muted-foreground">
-                    {entry.vaultPath}
-                  </span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </>
-        )}
 
         {activeNotes.length > 0 && (
           <>

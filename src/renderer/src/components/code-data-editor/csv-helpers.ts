@@ -1,3 +1,21 @@
+export type CsvDelimiter = ',' | ';' | '\t' | '|'
+
+export function detectCsvDelimiter(text: string): CsvDelimiter {
+  const clean = text.startsWith('\uFEFF') ? text.slice(1) : text
+  const firstLine = clean.split(/\r?\n/).find((line) => line.trim().length > 0) ?? ''
+  const candidates: CsvDelimiter[] = [',', ';', '\t', '|']
+  let best: CsvDelimiter = ','
+  let bestCount = 0
+  for (const candidate of candidates) {
+    const count = firstLine.split(candidate).length - 1
+    if (count > bestCount) {
+      bestCount = count
+      best = candidate
+    }
+  }
+  return best
+}
+
 export function serializeCsv(rows: string[][], delimiter: string): string {
   return rows
     .map((row) =>

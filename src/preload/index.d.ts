@@ -1,16 +1,9 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type { ArchFlowDocument } from '../shared/archflow'
 
-export interface RecentVaultEntry {
-  vaultPath: string
-  vaultName: string
-  lastOpenedAt: number
-}
-
 export interface VaultConfigDTO {
   vaultPath: string
   vaultName: string
-  recentVaults?: RecentVaultEntry[]
 }
 
 export interface StorageReport {
@@ -26,24 +19,9 @@ export interface VaultLoadResult {
   exists: boolean
   vaultPath: string
   vaultName: string
-  recentVaults?: RecentVaultEntry[]
   notes: unknown[]
   folders: unknown[]
   tags?: string[]
-}
-
-export interface VaultOpenResult {
-  ok: boolean
-  canceled?: boolean
-  sameVault?: boolean
-  vaultPath?: string
-  vaultName?: string
-  recentVaults?: RecentVaultEntry[]
-  notes?: unknown[]
-  folders?: unknown[]
-  tags?: string[]
-  initialized?: boolean
-  error?: string
 }
 
 export interface VaultSaveResult {
@@ -56,7 +34,6 @@ export interface VaultChangeLocationResult {
   ok: boolean
   vaultPath: string
   vaultName: string
-  recentVaults?: RecentVaultEntry[]
   notes: unknown[]
   folders: unknown[]
   tags?: string[]
@@ -76,6 +53,7 @@ export interface OpenedExternalFolder {
   name: string
   tree: ExternalFolderNode[]
   missing?: boolean
+  truncated?: boolean
 }
 
 export interface ExternalFilePayload {
@@ -124,10 +102,6 @@ export interface NoteVaultAPI {
     getConfig: () => Promise<VaultConfigDTO>
     pickFolder: () => Promise<string | null>
     openFolder: (targetPath?: string) => Promise<string>
-    openFolderAsVault?: (payload?: {
-      folderPath?: string
-      currentPath?: string
-    }) => Promise<VaultOpenResult>
     importSlides: (bytes: Uint8Array) => Promise<string>
     pickSlideMedia: () => Promise<{ type: 'audio' | 'video'; src: string; name: string } | null>
     exportSlides: (body: string, name: string) => Promise<void>
@@ -234,14 +208,14 @@ export interface NoteVaultAPI {
     onOpened: (listener: (payload: ExternalFilePayload) => void) => () => void
   }
   externalFolder?: {
-    list: () => Promise<OpenedExternalFolder[]>
+    list: (folderPath?: string) => Promise<OpenedExternalFolder[]>
     pick: () => Promise<{
       ok: boolean
       canceled?: boolean
       folder?: OpenedExternalFolder
       error?: string
     }>
-    remove: (folderPath: string) => Promise<{ ok: boolean; error?: string }>
+    remove: (folderPath: string) => Promise<{ ok: boolean; missing?: boolean; error?: string }>
     openFile: (filePath: string) => Promise<ExternalFilePayload>
     reveal: (folderPath: string) => Promise<string>
   }

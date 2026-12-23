@@ -322,7 +322,6 @@ export default function Dashboard(): JSX.Element {
   const [openedFolders, setOpenedFolders] = useState<OpenedExternalFolder[]>([])
   const [saveError, setSaveError] = useState(false)
   const [vaultLoadError, setVaultLoadError] = useState('')
-  const [externalOpenError, setExternalOpenError] = useState('')
   const [externalSaveStatus, setExternalSaveStatus] = useState<
     Record<string, 'pending' | 'saved' | 'failed'>
   >({})
@@ -1192,9 +1191,10 @@ export default function Dashboard(): JSX.Element {
 
   const openExternalPayload = useCallback(
     (payload: ExternalFilePayload): void => {
-      setExternalOpenError('')
       if (!payload.ok) {
-        setExternalOpenError(payload.error || 'Could not open the external file.')
+        toast.error(payload.fileName ? `Could not open ${payload.fileName}` : 'Could not open file', {
+          description: payload.error || 'The file could not be loaded.'
+        })
         return
       }
       const now = currentTimestamp()
@@ -1246,7 +1246,9 @@ export default function Dashboard(): JSX.Element {
       }
       const presentation = payload.fileName.toLowerCase().endsWith('.pptx')
       if (presentation && !payload.body) {
-        setExternalOpenError('This PowerPoint file is no longer linked to the active vault.')
+        toast.error('Could not open presentation', {
+          description: 'This PowerPoint file is no longer linked to the active vault.'
+        })
         return
       }
       const name = presentation ? payload.fileName.replace(/\.pptx$/i, ' (copy).pptx') : payload.revision
@@ -1498,27 +1500,64 @@ export default function Dashboard(): JSX.Element {
     }
   }, [])
 
-  const removeExternalFolder = useCallback((folderPath: string): void => {
-    const api = window.api?.externalFolder
-    if (!api) return
-    void api.remove(folderPath).then((result) => {
-      if (!result.ok) {
-        toast.error(result.error || 'Could not remove folder.')
-        return
-      }
-      setOpenedFolders((prev) =>
-        prev.filter((item) => item.path.toLowerCase() !== folderPath.toLowerCase())
-      )
-    })
-  }, [])
+  const removeExternalFolder = useCallback(
+    (folderPath: string): void => {
+      const api = window.api?.externalFolder
+      if (!api) return
+      const normPath = (p: string): string =>
+        p.trim().replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase()
+      const rootPrefix = `${normPath(folderPath)}/`
+      const isInside = (filePath?: string): boolean =>
+        !!filePath && normPath(filePath).startsWith(rootPrefix)
+
+      void api.remove(folderPath).then((result) => {
+        if (!result.ok) {
+          toast.error(result.error || 'Could not remove folder.')
+          return
+        }
+        setOpenedFolders((prev) =>
+          prev.filter((item) => normPath(item.path) !== normPath(folderPath))
+        )
+        const currentNotes = latestVaultRef.current.notes
+        const removedIds = new Set<string>()
+        let preservedEditedDocx = 0
+        const nextNotes = currentNotes.filter((note) => {
+          if (!isInside(note.externalPath)) return true
+          if (note.externalEdited && note.externalPath?.toLowerCase().endsWith('.docx')) {
+            preservedEditedDocx++
+            return true
+          }
+          removedIds.add(note.id)
+          return false
+        })
+        if (removedIds.size > 0) {
+          saveNotes(nextNotes, true)
+          setOpenTabIds((prev) => prev.filter((id) => !removedIds.has(id)))
+          setClosedTabIds((prev) => prev.filter((id) => !removedIds.has(id)))
+          setPins((prev) => prev.filter((id) => !removedIds.has(id)))
+          if (removedIds.has(activeTabId)) setActiveTabId('home')
+          if (selectedId && removedIds.has(selectedId)) setSelectedId(undefined)
+        }
+        if (preservedEditedDocx > 0) {
+          toast.info(
+            `Kept ${preservedEditedDocx} edited Word ${preservedEditedDocx === 1 ? 'copy' : 'copies'} in your vault.`
+          )
+        }
+      })
+    },
+    [activeTabId, saveNotes, selectedId]
+  )
 
   const openExternalFolderFile = useCallback(
     (filePath: string): void => {
       const api = window.api?.externalFolder
       if (!api) return
-      void api.openFile(filePath).then((payload) => openExternalPayload(payload))
+      void api.openFile(filePath).then((payload) => {
+        if (!payload.ok) refreshExternalFolders()
+        openExternalPayload(payload)
+      })
     },
-    [openExternalPayload]
+    [openExternalPayload, refreshExternalFolders]
   )
 
   const revealExternalFolder = useCallback((folderPath: string): void => {
@@ -2179,22 +2218,6 @@ export default function Dashboard(): JSX.Element {
           </header>
         )}
 
-        {externalOpenError && (
-          <div
-            role="alert"
-            className="flex items-center justify-between gap-2 px-4 py-2 text-destructive"
-          >
-            {externalOpenError}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Dismiss file error"
-              onClick={() => setExternalOpenError('')}
-            >
-              <X aria-hidden="true" />
-            </Button>
-          </div>
-        )}
         {vaultLoadError ? (
           <p role="alert" className="p-4 text-destructive">
             {vaultLoadError}

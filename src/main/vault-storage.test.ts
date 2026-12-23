@@ -648,6 +648,14 @@ test('vault and external file operations preserve existing data', async (t) => {
       )
       assert.equal(blocked.ok, false)
 
+      const missingFile = await handlers.get('external-folder:open-file')!(
+        { sender: window.webContents },
+        join(extDir, 'gone.csv')
+      )
+      assert.equal(missingFile.ok, false)
+      assert.doesNotMatch(String(missingFile.error), /ENOENT|realpath/)
+      assert.match(String(missingFile.error), /gone\.csv/)
+
       const removed = await handlers.get('external-folder:remove')!(
         { sender: window.webContents },
         extDir

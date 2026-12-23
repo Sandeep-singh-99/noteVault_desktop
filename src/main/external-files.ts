@@ -63,6 +63,24 @@ function fileRevision(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
+function formatFileError(error: unknown, fileName: string, fallback: string): string {
+  const code = (error as NodeJS.ErrnoException | null)?.code
+  if (code === 'ENOENT') {
+    return fileName
+      ? `"${fileName}" was moved, renamed, or deleted.`
+      : 'This file was moved, renamed, or deleted.'
+  }
+  if (code === 'EACCES' || code === 'EPERM') {
+    return fileName
+      ? `Permission denied while accessing "${fileName}".`
+      : 'Permission denied while accessing this file.'
+  }
+  if (code === 'EISDIR') {
+    return fileName ? `"${fileName}" is a folder, not a file.` : 'Selected path is a folder.'
+  }
+  return error instanceof Error ? error.message : fallback
+}
+
 export async function readExternalFilePayload(filePath: string): Promise<ExternalFilePayload> {
   const resolved = resolve(filePath)
   const fileName = basename(resolved)
@@ -103,7 +121,7 @@ export async function readExternalFilePayload(filePath: string): Promise<Externa
       filePath: resolved,
       fileName,
       body: '',
-      error: error instanceof Error ? error.message : 'Failed to open file.'
+      error: formatFileError(error, fileName, 'Failed to open file.')
     }
   }
 }
@@ -497,7 +515,11 @@ export function registerExternalFileIpc(
         filePath: typeof filePath === 'string' ? filePath : '',
         fileName: typeof filePath === 'string' ? basename(filePath) : '',
         body: '',
-        error: error instanceof Error ? error.message : 'Failed to open file.'
+        error: formatFileError(
+          error,
+          typeof filePath === 'string' ? basename(filePath) : '',
+          'Failed to open file.'
+        )
       }
     }
   })

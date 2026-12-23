@@ -65,7 +65,8 @@ interface TitleBarProps {
   vaultPath?: string
   recentVaults?: RecentVaultEntry[]
   onOpenExternalFile?: () => void
-  onOpenFolderAsVault?: (folderPath?: string) => void
+  onOpenFolderAsVault?: (folderPath: string) => void
+  onOpenFolder?: () => void
   onRevealVault?: () => void
 }
 
@@ -96,6 +97,7 @@ export function TitleBar({
   recentVaults = [],
   onOpenExternalFile,
   onOpenFolderAsVault,
+  onOpenFolder,
   onRevealVault
 }: TitleBarProps): JSX.Element {
   const [maximized, setMaximized] = useState(false)
@@ -161,14 +163,14 @@ export function TitleBar({
         <span className="wps-logo-name">NoteVault</span>
       </div>
 
-      {(onOpenExternalFile || onOpenFolderAsVault) && (
+      {(onOpenExternalFile || onOpenFolder) && (
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <button
                 type="button"
                 className="wps-open-btn app-no-drag"
-                aria-label="Open file or vault folder"
+                aria-label="Open file or folder"
                 title={`Open file (${keys['Open file']}) or folder (${keys['Open folder']})`}
               />
             }
@@ -182,7 +184,8 @@ export function TitleBar({
               vaultPath={vaultPath}
               recentVaults={recentVaults}
               onOpenFile={onOpenExternalFile}
-              onOpenFolder={onOpenFolderAsVault}
+              onOpenFolder={onOpenFolder}
+              onSwitchVault={onOpenFolderAsVault}
               onRevealVault={onRevealVault}
             />
           </DropdownMenuContent>

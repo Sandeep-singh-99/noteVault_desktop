@@ -1,13 +1,13 @@
-import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
-import { readFile, realpath, writeFile } from 'node:fs/promises'
-import { basename, extname, resolve } from 'node:path'
+import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { importPresentation } from './pptx-import'
 import { replaceFile } from './atomic-file'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
-import { findVaultNoteIdByDiskPath } from './vault-storage'
+import { findVaultNoteIdByDiskPath, getVaultConfig, updateOpenedFolders } from './vault-storage'
 import { buildXlsxBuffer, importXlsxFromBuffer } from './xlsx-service'
 
 export const SUPPORTED_EXTERNAL_EXTS = new Set([
@@ -175,6 +175,111 @@ function scheduleExternalWrite(filePath: string, body: string): Promise<External
   return job.promise
 }
 
+export interface ExternalFolderNode {
+  name: string
+  path: string
+  kind: 'folder' | 'file'
+  children?: ExternalFolderNode[]
+}
+
+export interface OpenedExternalFolder {
+  path: string
+  name: string
+  tree: ExternalFolderNode[]
+  missing?: boolean
+}
+
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.notevault',
+  '.vscode',
+  '.next',
+  'dist',
+  'out',
+  'build',
+  '__pycache__'
+])
+
+const approvedFolders = new Set<string>()
+
+function folderKey(path: string): string {
+  const norm = resolve(path)
+  return process.platform === 'win32' ? norm.toLowerCase() : norm
+}
+
+function isInsideApprovedFolder(targetRealPath: string): boolean {
+  const isWin = process.platform === 'win32'
+  for (const root of approvedFolders) {
+    const rel = relative(isWin ? root.toLowerCase() : root, isWin ? targetRealPath.toLowerCase() : targetRealPath)
+    if (rel && !rel.startsWith('..') && !isAbsolute(rel)) return true
+  }
+  return false
+}
+
+export async function readExternalFolderTree(
+  rootPath: string,
+  maxDepth = 4,
+  maxEntries = 500
+): Promise<ExternalFolderNode[]> {
+  let count = 0
+
+  async function walk(dir: string, depth: number): Promise<ExternalFolderNode[]> {
+    if (depth > maxDepth || count >= maxEntries) return []
+    let entries
+    try {
+      entries = await readdir(dir, { withFileTypes: true })
+    } catch {
+      return []
+    }
+    const folders: ExternalFolderNode[] = []
+    const files: ExternalFolderNode[] = []
+    for (const entry of entries) {
+      if (count >= maxEntries) break
+      if (entry.isSymbolicLink()) continue
+      const fullPath = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name.toLowerCase())) continue
+        count++
+        folders.push({
+          name: entry.name,
+          path: fullPath,
+          kind: 'folder',
+          children: await walk(fullPath, depth + 1)
+        })
+      } else if (entry.isFile() && isSupportedExternalFile(entry.name)) {
+        count++
+        files.push({
+          name: entry.name,
+          path: fullPath,
+          kind: 'file'
+        })
+      }
+    }
+    folders.sort((a, b) => a.name.localeCompare(b.name))
+    files.sort((a, b) => a.name.localeCompare(b.name))
+    return [...folders, ...files]
+  }
+
+  return walk(rootPath, 0)
+}
+
+async function buildOpenedFolder(folderPath: string): Promise<OpenedExternalFolder> {
+  const resolved = resolve(folderPath)
+  const name = basename(resolved) || resolved
+  const info = await stat(resolved).catch(() => null)
+  if (!info?.isDirectory()) {
+    return { path: resolved, name, tree: [], missing: true }
+  }
+  const real = await realpath(resolved)
+  approvedFolders.add(real)
+  return {
+    path: resolved,
+    name,
+    tree: await readExternalFolderTree(real)
+  }
+}
+
 export function registerExternalFileIpc(
   getMainWindow: () => BrowserWindow | null,
   consumePendingPath: () => string | null
@@ -302,4 +407,106 @@ export function registerExternalFileIpc(
       }
     }
   )
+
+  ipcMain.handle('external-folder:list', async () => {
+    const config = await getVaultConfig()
+    const paths = config.openedFolders ?? []
+    return Promise.all(paths.map((p) => buildOpenedFolder(p)))
+  })
+
+  ipcMain.handle('external-folder:pick', async (event) => {
+    if (event.sender !== getMainWindow()?.webContents) {
+      return { ok: false, error: 'Invalid open folder request.' }
+    }
+    try {
+      const win = getMainWindow()
+      const options: Electron.OpenDialogOptions = {
+        title: 'Open Folder',
+        properties: ['openDirectory']
+      }
+      const picked =
+        win && !win.isDestroyed()
+          ? await dialog.showOpenDialog(win, options)
+          : await dialog.showOpenDialog(options)
+      if (picked.canceled || !picked.filePaths.length) return { ok: false, canceled: true }
+      const target = resolve(picked.filePaths[0])
+      const folder = await buildOpenedFolder(target)
+      if (folder.missing) {
+        return { ok: false, error: 'Could not read the selected folder.' }
+      }
+      const config = await getVaultConfig()
+      const existing = config.openedFolders ?? []
+      const key = folderKey(target)
+      const next = [target, ...existing.filter((p) => folderKey(p) !== key)]
+      await updateOpenedFolders(next)
+      return { ok: true, folder }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Could not open folder.'
+      }
+    }
+  })
+
+  ipcMain.handle('external-folder:remove', async (event, folderPath: unknown) => {
+    if (event.sender !== getMainWindow()?.webContents || typeof folderPath !== 'string') {
+      return { ok: false, error: 'Invalid folder request.' }
+    }
+    try {
+      const config = await getVaultConfig()
+      const targetKey = folderKey(folderPath)
+      const next = (config.openedFolders ?? []).filter((p) => folderKey(p) !== targetKey)
+      await updateOpenedFolders(next)
+      const real = await realpath(resolve(folderPath)).catch(() => null)
+      if (real) approvedFolders.delete(real)
+      return { ok: true }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Could not remove folder.'
+      }
+    }
+  })
+
+  ipcMain.handle('external-folder:open-file', async (event, filePath: unknown) => {
+    if (event.sender !== getMainWindow()?.webContents || typeof filePath !== 'string') {
+      return {
+        ok: false,
+        filePath: '',
+        fileName: '',
+        body: '',
+        error: 'Invalid file request.'
+      }
+    }
+    try {
+      const resolved = resolve(filePath)
+      const real = await realpath(resolved)
+      if (!isInsideApprovedFolder(real)) {
+        return {
+          ok: false,
+          filePath: resolved,
+          fileName: basename(resolved),
+          body: '',
+          error: 'This file is outside the opened folders.'
+        }
+      }
+      return readExternalFilePayload(resolved)
+    } catch (error) {
+      return {
+        ok: false,
+        filePath: typeof filePath === 'string' ? filePath : '',
+        fileName: typeof filePath === 'string' ? basename(filePath) : '',
+        body: '',
+        error: error instanceof Error ? error.message : 'Failed to open file.'
+      }
+    }
+  })
+
+  ipcMain.handle('external-folder:reveal', async (_event, folderPath: unknown) => {
+    if (typeof folderPath !== 'string' || !isAbsolute(folderPath)) return 'Invalid folder path.'
+    const resolved = resolve(folderPath)
+    const info = await stat(resolved).catch(() => null)
+    if (!info?.isDirectory()) return 'This folder is no longer available.'
+    return shell.openPath(resolved)
+  })
 }

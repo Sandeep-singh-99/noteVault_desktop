@@ -50,7 +50,7 @@ test('vault and external file operations preserve existing data', async (t) => {
   const external = (await import(
     new URL('./external-files.ts', import.meta.url).href
   )) as typeof import('./external-files')
-  const window = { webContents: {} } as import('electron').BrowserWindow
+  const window = { webContents: {}, isDestroyed: () => false } as import('electron').BrowserWindow
   vault.registerVaultIpc(() => window)
   external.registerExternalFileIpc(
     () => window,
@@ -590,4 +590,72 @@ test('vault and external file operations preserve existing data', async (t) => {
     assert.equal(saved.ok, true, String(saved.error))
     assert.equal(await readFile(csvPath, 'utf-8'), updated)
   })
+
+  await t.test(
+    'opens an external folder in the sidebar without changing the active vault location',
+    async () => {
+      const before = await vault.getVaultConfig()
+      const extDir = join(root, 'linked-folder')
+      const subDir = join(extDir, 'sub')
+      const ignoredDir = join(extDir, 'node_modules')
+      await mkdir(subDir, { recursive: true })
+      await mkdir(ignoredDir, { recursive: true })
+      const csvFile = join(extDir, 'data.csv')
+      const mdFile = join(subDir, 'notes.md')
+      const outsideFile = join(root, 'outside.md')
+      await writeFile(csvFile, 'a,b\n1,2\n', 'utf-8')
+      await writeFile(mdFile, '# Nested note', 'utf-8')
+      await writeFile(join(extDir, 'ignore.exe'), 'bin')
+      await writeFile(join(ignoredDir, 'pkg.md'), 'skip')
+      await writeFile(outsideFile, 'secret', 'utf-8')
+
+      Object.assign(dialog, {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [extDir] })
+      })
+      const picked = await invoke('external-folder:pick')
+      assert.equal(picked.ok, true, String(picked.error))
+      // Default vault path and name must remain unchanged.
+      const after = await vault.getVaultConfig()
+      assert.equal(after.vaultPath, before.vaultPath)
+      assert.equal(after.vaultName, before.vaultName)
+      assert.deepEqual(after.openedFolders, [extDir])
+
+      const folder = picked.folder as {
+        path: string
+        name: string
+        tree: Array<{ name: string; kind: string; path: string; children?: Array<{ name: string }> }>
+      }
+      assert.equal(folder.name, 'linked-folder')
+      assert.deepEqual(
+        folder.tree.map((n) => n.name),
+        ['sub', 'data.csv']
+      )
+      assert.deepEqual(
+        folder.tree[0].children?.map((n) => n.name),
+        ['notes.md']
+      )
+
+      const inside = await handlers.get('external-folder:open-file')!(
+        { sender: window.webContents },
+        mdFile
+      )
+      assert.equal(inside.ok, true)
+      assert.equal(inside.body, '# Nested note')
+
+      const blocked = await handlers.get('external-folder:open-file')!(
+        { sender: window.webContents },
+        outsideFile
+      )
+      assert.equal(blocked.ok, false)
+
+      const removed = await handlers.get('external-folder:remove')!(
+        { sender: window.webContents },
+        extDir
+      )
+      assert.equal(removed.ok, true)
+      assert.deepEqual((await vault.getVaultConfig()).openedFolders, [])
+      assert.equal(await readFile(csvFile, 'utf-8'), 'a,b\n1,2\n')
+      assert.equal(await readFile(mdFile, 'utf-8'), '# Nested note')
+    }
+  )
 })

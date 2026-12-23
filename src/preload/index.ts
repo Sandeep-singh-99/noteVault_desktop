@@ -104,6 +104,13 @@ const api = {
       ipcRenderer.on('external-file:opened', handler)
       return () => ipcRenderer.removeListener('external-file:opened', handler)
     }
+  },
+  externalFolder: {
+    list: () => ipcRenderer.invoke('external-folder:list'),
+    pick: () => ipcRenderer.invoke('external-folder:pick'),
+    remove: (folderPath: string) => ipcRenderer.invoke('external-folder:remove', folderPath),
+    openFile: (filePath: string) => ipcRenderer.invoke('external-folder:open-file', filePath),
+    reveal: (folderPath: string) => ipcRenderer.invoke('external-folder:reveal', folderPath)
   }
 }
 

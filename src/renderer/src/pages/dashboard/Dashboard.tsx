@@ -4,7 +4,11 @@ import { shortcutFor, usePreferences } from '@/components/desktop-preferences'
 import { restoreSession } from './desktop-session'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react'
 import { toast } from 'sonner'
-import type { ExternalFilePayload, RecentVaultEntry } from '../../../../preload/index.d'
+import type {
+  ExternalFilePayload,
+  OpenedExternalFolder,
+  RecentVaultEntry
+} from '../../../../preload/index.d'
 import {
   ArrowDownWideNarrow,
   ArrowLeft,
@@ -315,6 +319,7 @@ export default function Dashboard(): JSX.Element {
   const [vaultName, setVaultName] = useState('Personal Vault')
   const [vaultPath, setVaultPath] = useState('')
   const [recentVaults, setRecentVaults] = useState<RecentVaultEntry[]>([])
+  const [openedFolders, setOpenedFolders] = useState<OpenedExternalFolder[]>([])
   const [saveError, setSaveError] = useState(false)
   const [vaultLoadError, setVaultLoadError] = useState('')
   const [externalOpenError, setExternalOpenError] = useState('')
@@ -1105,7 +1110,7 @@ export default function Dashboard(): JSX.Element {
           void openExternalFileFromDialog()
           break
         case keys['Open folder']:
-          if (!event.repeat) void openFolderAsVault()
+          if (!event.repeat) void openExternalFolder()
           break
         case keys.Settings:
           openSettings()
@@ -1314,6 +1319,9 @@ export default function Dashboard(): JSX.Element {
         void window.api.externalFile?.consumePending().then((payload) => {
           if (active && payload) openExternalPayload(payload)
         })
+        void window.api.externalFolder?.list().then((foldersList) => {
+          if (active && Array.isArray(foldersList)) setOpenedFolders(foldersList)
+        })
       })
       .catch((error: unknown) => {
         if (active)
@@ -1458,6 +1466,64 @@ export default function Dashboard(): JSX.Element {
     if (!vaultPath || !window.api?.vault?.openFolder) return
     void window.api.vault.openFolder(vaultPath)
   }, [vaultPath])
+
+  const refreshExternalFolders = useCallback((): void => {
+    const api = window.api?.externalFolder
+    if (!api) return
+    void api.list().then((foldersList) => {
+      if (Array.isArray(foldersList)) setOpenedFolders(foldersList)
+    })
+  }, [])
+
+  const openExternalFolder = useCallback(async (): Promise<void> => {
+    const api = window.api?.externalFolder
+    if (!api) {
+      toast.error('Restart NoteVault to enable Open Folder.')
+      return
+    }
+    try {
+      const result = await api.pick()
+      if (result.canceled) return
+      if (!result.ok || !result.folder) {
+        throw new Error(result.error || 'Could not open folder.')
+      }
+      const nextFolder = result.folder
+      setOpenedFolders((prev) => [
+        nextFolder,
+        ...prev.filter((item) => item.path.toLowerCase() !== nextFolder.path.toLowerCase())
+      ])
+      toast.success(`Added "${nextFolder.name}" to sidebar`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not open folder.')
+    }
+  }, [])
+
+  const removeExternalFolder = useCallback((folderPath: string): void => {
+    const api = window.api?.externalFolder
+    if (!api) return
+    void api.remove(folderPath).then((result) => {
+      if (!result.ok) {
+        toast.error(result.error || 'Could not remove folder.')
+        return
+      }
+      setOpenedFolders((prev) =>
+        prev.filter((item) => item.path.toLowerCase() !== folderPath.toLowerCase())
+      )
+    })
+  }, [])
+
+  const openExternalFolderFile = useCallback(
+    (filePath: string): void => {
+      const api = window.api?.externalFolder
+      if (!api) return
+      void api.openFile(filePath).then((payload) => openExternalPayload(payload))
+    },
+    [openExternalPayload]
+  )
+
+  const revealExternalFolder = useCallback((folderPath: string): void => {
+    void window.api?.externalFolder?.reveal(folderPath)
+  }, [])
 
   function updateNote(id: string, changes: Partial<Note>): void {
     if (!windowMap.current.has(id)) setSelectedId(id)
@@ -1935,6 +2001,7 @@ export default function Dashboard(): JSX.Element {
         vaultPath={vaultPath}
         recentVaults={recentVaults}
         onOpenExternalFile={window.api?.externalFile ? openExternalFileFromDialog : undefined}
+        onOpenFolder={window.api?.externalFile ? () => void openExternalFolder() : undefined}
         onOpenFolderAsVault={window.api?.vault ? (path) => void openFolderAsVault(path) : undefined}
         onRevealVault={vaultPath ? revealCurrentVault : undefined}
       />
@@ -1993,8 +2060,14 @@ export default function Dashboard(): JSX.Element {
         vaultPath={vaultPath}
         recentVaults={recentVaults}
         onOpenExternalFile={window.api?.externalFile ? openExternalFileFromDialog : undefined}
+        onOpenFolder={window.api?.externalFile ? () => void openExternalFolder() : undefined}
         onOpenFolderAsVault={window.api?.vault ? (path) => void openFolderAsVault(path) : undefined}
         onRevealVault={vaultPath ? revealCurrentVault : undefined}
+        openedFolders={openedFolders}
+        onOpenExternalFolderFile={openExternalFolderFile}
+        onRemoveExternalFolder={removeExternalFolder}
+        onRefreshExternalFolders={refreshExternalFolders}
+        onRevealExternalFolder={revealExternalFolder}
       />
       <main
         className="vault-main"
@@ -2198,7 +2271,7 @@ export default function Dashboard(): JSX.Element {
             }}
             onCreateFolder={() => openFolderDialog({ mode: 'create' })}
             onOpenExternalFile={window.api?.externalFile ? openExternalFileFromDialog : undefined}
-            onOpenFolderAsVault={window.api?.vault ? () => void openFolderAsVault() : undefined}
+            onOpenFolderAsVault={window.api?.externalFile ? () => void openExternalFolder() : undefined}
             onOpenFile={(note) => openNoteInTab(note, true)}
             onRenameFile={(note) => openFolderDialog({ mode: 'rename-file', note })}
             onToggleFavorite={(note) =>
@@ -2462,7 +2535,8 @@ export default function Dashboard(): JSX.Element {
         onNewFile={() => openFolderDialog({ mode: 'file' })}
         onNewFolder={() => openFolderDialog({ mode: 'create' })}
         onOpenExternal={window.api?.externalFile ? () => void openExternalFileFromDialog() : undefined}
-        onOpenFolder={window.api?.vault ? (path) => void openFolderAsVault(path) : undefined}
+        onOpenFolder={window.api?.externalFile ? () => void openExternalFolder() : undefined}
+        onSwitchVault={window.api?.vault ? (path) => void openFolderAsVault(path) : undefined}
         vaultPath={vaultPath}
         recentVaults={recentVaults}
         onToggleTheme={toggleThemeMode}

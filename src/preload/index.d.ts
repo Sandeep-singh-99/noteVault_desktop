@@ -64,6 +64,20 @@ export interface VaultChangeLocationResult {
   error?: string
 }
 
+export interface ExternalFolderNode {
+  name: string
+  path: string
+  kind: 'folder' | 'file'
+  children?: ExternalFolderNode[]
+}
+
+export interface OpenedExternalFolder {
+  path: string
+  name: string
+  tree: ExternalFolderNode[]
+  missing?: boolean
+}
+
 export interface ExternalFilePayload {
   ok: boolean
   filePath: string
@@ -218,6 +232,18 @@ export interface NoteVaultAPI {
       revision: string
     }) => Promise<{ ok: boolean; canceled?: boolean; error?: string; revision?: string }>
     onOpened: (listener: (payload: ExternalFilePayload) => void) => () => void
+  }
+  externalFolder?: {
+    list: () => Promise<OpenedExternalFolder[]>
+    pick: () => Promise<{
+      ok: boolean
+      canceled?: boolean
+      folder?: OpenedExternalFolder
+      error?: string
+    }>
+    remove: (folderPath: string) => Promise<{ ok: boolean; error?: string }>
+    openFile: (filePath: string) => Promise<ExternalFilePayload>
+    reveal: (folderPath: string) => Promise<string>
   }
 }
 

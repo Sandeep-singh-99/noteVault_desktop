@@ -61,6 +61,7 @@ export interface VaultConfig {
   vaultPath: string
   vaultName: string
   recentVaults?: RecentVaultEntry[]
+  openedFolders?: string[]
 }
 
 interface ExportedFileMeta {
@@ -256,14 +257,41 @@ export async function getVaultConfig(): Promise<VaultConfig> {
       ? saved.vaultName.trim()
       : DEFAULT_VAULT_NAME
   const recentVaults = normalizeRecentVaults(saved?.recentVaults)
-  return { vaultPath, vaultName, recentVaults }
+  const openedFolders = Array.isArray(saved?.openedFolders)
+    ? Array.from(
+        new Set(
+          saved.openedFolders
+            .filter((p): p is string => typeof p === 'string' && isAbsolute(p.trim()))
+            .map((p) => normalize(p.trim()))
+        )
+      )
+    : []
+  return { vaultPath, vaultName, recentVaults, openedFolders }
+}
+
+export async function updateOpenedFolders(nextFolders: string[]): Promise<string[]> {
+  const current = await getVaultConfig()
+  const normalized = Array.from(
+    new Set(
+      nextFolders
+        .filter((p): p is string => typeof p === 'string' && isAbsolute(p.trim()))
+        .map((p) => normalize(p.trim()))
+    )
+  )
+  await writeVaultConfig({ ...current, openedFolders: normalized })
+  return normalized
 }
 
 async function writeVaultConfig(config: VaultConfig): Promise<void> {
   const path = getConfigFilePath()
+  const existing = config.openedFolders === undefined ? await readJsonFile<Partial<VaultConfig>>(path).catch(() => undefined) : undefined
+  const next: VaultConfig =
+    config.openedFolders === undefined && Array.isArray(existing?.openedFolders)
+      ? { ...config, openedFolders: existing.openedFolders }
+      : config
   await ensureDir(dirname(path))
   await replaceFile(path, (temporary) =>
-    writeFile(temporary, JSON.stringify(config, null, 2), 'utf-8')
+    writeFile(temporary, JSON.stringify(next, null, 2), 'utf-8')
   )
 }
 

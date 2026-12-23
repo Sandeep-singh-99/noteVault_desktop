@@ -28,7 +28,8 @@ interface CommandPaletteProps {
   onNewFile: () => void
   onNewFolder: () => void
   onOpenExternal?: () => void
-  onOpenFolder?: (folderPath?: string) => void
+  onOpenFolder?: () => void
+  onSwitchVault?: (folderPath: string) => void
   vaultPath?: string
   recentVaults?: RecentVaultEntry[]
   onToggleTheme: () => void
@@ -47,6 +48,7 @@ export function CommandPalette({
   onNewFolder,
   onOpenExternal,
   onOpenFolder,
+  onSwitchVault,
   vaultPath = '',
   recentVaults = [],
   onToggleTheme,
@@ -96,9 +98,9 @@ export function CommandPalette({
             </CommandItem>
           )}
           {onOpenFolder && (
-            <CommandItem onSelect={() => run(() => onOpenFolder())}>
+            <CommandItem onSelect={() => run(onOpenFolder)}>
               <FolderOpen />
-              <span>Open Folder as Vault…</span>
+              <span>Open Folder…</span>
               <CommandShortcut>{keys['Open folder']}</CommandShortcut>
             </CommandItem>
           )}
@@ -130,7 +132,7 @@ export function CommandPalette({
           </CommandItem>
         </CommandGroup>
 
-        {otherRecentVaults.length > 0 && onOpenFolder && (
+        {otherRecentVaults.length > 0 && onSwitchVault && (
           <>
             <CommandSeparator />
             <CommandGroup heading="Recent Vaults">
@@ -138,7 +140,7 @@ export function CommandPalette({
                 <CommandItem
                   key={entry.vaultPath}
                   value={`vault ${entry.vaultName} ${entry.vaultPath}`}
-                  onSelect={() => run(() => onOpenFolder(entry.vaultPath))}
+                  onSelect={() => run(() => onSwitchVault(entry.vaultPath))}
                 >
                   <FolderOpen />
                   <span className="truncate">{entry.vaultName}</span>

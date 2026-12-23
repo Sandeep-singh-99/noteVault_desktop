@@ -6,6 +6,7 @@ import {
   ChevronsUpDown,
   Clock,
   Ellipsis,
+  ExternalLink,
   FilePlus,
   FolderIcon,
   FolderOpen,
@@ -14,6 +15,7 @@ import {
   LibraryBig,
   Pencil,
   Plus,
+  RefreshCw,
   Settings,
   Star,
   Tags,
@@ -67,7 +69,11 @@ import {
   SidebarMenuItem
 } from '@/components/ui/sidebar'
 import { OpenVaultMenuItems } from '@/components/open-vault-menu'
-import type { RecentVaultEntry } from '../../../preload/index.d'
+import type {
+  ExternalFolderNode,
+  OpenedExternalFolder,
+  RecentVaultEntry
+} from '../../../preload/index.d'
 import {
   folderColors,
   inView,
@@ -116,8 +122,14 @@ interface AppSidebarProps {
   vaultPath?: string
   recentVaults?: RecentVaultEntry[]
   onOpenExternalFile?: () => void
-  onOpenFolderAsVault?: (folderPath?: string) => void
+  onOpenFolder?: () => void
+  onOpenFolderAsVault?: (folderPath: string) => void
   onRevealVault?: () => void
+  openedFolders?: OpenedExternalFolder[]
+  onOpenExternalFolderFile?: (filePath: string) => void
+  onRemoveExternalFolder?: (folderPath: string) => void
+  onRefreshExternalFolders?: () => void
+  onRevealExternalFolder?: (folderPath: string) => void
 }
 
 export const AppSidebar = memo(function AppSidebar({
@@ -145,8 +157,14 @@ export const AppSidebar = memo(function AppSidebar({
   vaultPath = '',
   recentVaults = [],
   onOpenExternalFile,
+  onOpenFolder,
   onOpenFolderAsVault,
-  onRevealVault
+  onRevealVault,
+  openedFolders = [],
+  onOpenExternalFolderFile,
+  onRemoveExternalFolder,
+  onRefreshExternalFolders,
+  onRevealExternalFolder
 }: AppSidebarProps): JSX.Element {
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({})
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
@@ -160,6 +178,15 @@ export const AppSidebar = memo(function AppSidebar({
   const hasExpandedFolders = Object.values(expandedFolders).some(Boolean)
 
   const { notesByFolder, rootFiles, tagCounts, viewCounts, trashedFolderCount } = useMemo(() => {
+    const normPath = (p: string): string =>
+      p.trim().replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase()
+    const openedRoots = openedFolders.map((f) => `${normPath(f.path)}/`)
+    const isInOpenedFolder = (filePath?: string): boolean => {
+      if (!filePath || openedRoots.length === 0) return false
+      const target = normPath(filePath)
+      return openedRoots.some((root) => target.startsWith(root))
+    }
+
     const byFolder = new Map<string, Note[]>()
     const roots: Note[] = []
     const tCounts = new Map<string, number>()
@@ -175,7 +202,7 @@ export const AppSidebar = memo(function AppSidebar({
         const list = byFolder.get(note.folder)
         if (list) list.push(note)
         else byFolder.set(note.folder, [note])
-      } else if (note.fileName) {
+      } else if (note.fileName && !isInOpenedFolder(note.externalPath)) {
         roots.push(note)
       }
       for (const t of note.tags) {
@@ -193,7 +220,7 @@ export const AppSidebar = memo(function AppSidebar({
       viewCounts: vCounts,
       trashedFolderCount: trashedFolders
     }
-  }, [notes, folders])
+  }, [notes, folders, openedFolders])
 
   function renderFileIcon(fileName?: string): JSX.Element {
     return renderFileTypeIcon(fileName ?? '', 15)
@@ -369,6 +396,216 @@ export const AppSidebar = memo(function AppSidebar({
         </ContextMenu>
       </li>
     )
+  }
+
+  function renderExternalNodes(nodes: ExternalFolderNode[], depth: number): JSX.Element[] {
+    return nodes.map((node) => {
+      if (node.kind === 'file') {
+        const normTarget = node.path.trim().replace(/\\/g, '/').toLowerCase()
+        const isCurrent =
+          !!selectedNoteId &&
+          notes.some(
+            (n) =>
+              n.id === selectedNoteId &&
+              !!n.externalPath &&
+              n.externalPath.trim().replace(/\\/g, '/').toLowerCase() === normTarget
+          )
+        return (
+          <li key={`ext-file:${node.path}`} className="vault-tree-node">
+            <div
+              className="vault-tree-row"
+              style={{ '--tree-depth': depth } as CSSProperties}
+              data-active={isCurrent || undefined}
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                className="vault-tree-item vault-tree-file h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit"
+                data-active={isCurrent || undefined}
+                aria-current={isCurrent ? 'page' : undefined}
+                title={node.path}
+                onClick={() => onOpenExternalFolderFile?.(node.path)}
+              >
+                <span className="vault-tree-spacer" aria-hidden="true" />
+                {renderFileIcon(node.name)}
+                <span className="vault-tree-label">{node.name}</span>
+              </Button>
+            </div>
+          </li>
+        )
+      }
+      const key = `ext-dir:${node.path}`
+      const isExpanded = !!expandedFolders[key]
+      const children = node.children ?? []
+      return (
+        <li key={key} className="vault-tree-node">
+          <Collapsible
+            open={isExpanded}
+            onOpenChange={(open) => setExpandedFolders((prev) => ({ ...prev, [key]: open }))}
+          >
+            <div className="vault-tree-row" style={{ '--tree-depth': depth } as CSSProperties}>
+              <CollapsibleTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="vault-tree-item h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit aria-expanded:bg-transparent aria-expanded:text-inherit"
+                    title={node.path}
+                  />
+                }
+              >
+                <ChevronRight
+                  size={14}
+                  aria-hidden="true"
+                  className={`vault-tree-chevron ${isExpanded ? 'rotate-90' : ''} ${
+                    children.length > 0 ? 'opacity-85' : 'opacity-30'
+                  }`}
+                />
+                {isExpanded ? (
+                  <FolderOpen size={15} className="vault-tree-folder-icon" aria-hidden="true" />
+                ) : (
+                  <FolderIcon size={15} className="vault-tree-folder-icon" aria-hidden="true" />
+                )}
+                <span className="vault-tree-label">{node.name}</span>
+              </CollapsibleTrigger>
+            </div>
+            {children.length > 0 && (
+              <CollapsibleContent>
+                <ul
+                  className="vault-tree-children group-data-[collapsible=icon]:hidden"
+                  role="group"
+                  style={{ '--tree-depth': depth } as CSSProperties}
+                >
+                  {renderExternalNodes(children, depth + 1)}
+                </ul>
+              </CollapsibleContent>
+            )}
+          </Collapsible>
+        </li>
+      )
+    })
+  }
+
+  function renderOpenedFolders(): JSX.Element[] {
+    return openedFolders.map((folder) => {
+      const key = `ext-root:${folder.path}`
+      const isExpanded = expandedFolders[key] ?? true
+      const hasChildren = folder.tree.length > 0
+      return (
+        <li key={key} className="vault-tree-node">
+          <Collapsible
+            open={isExpanded}
+            onOpenChange={(open) => setExpandedFolders((prev) => ({ ...prev, [key]: open }))}
+          >
+            <div className="vault-tree-row" style={{ '--tree-depth': 0 } as CSSProperties}>
+              <CollapsibleTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="vault-tree-item h-full flex-1 justify-start rounded-none px-0 font-normal hover:bg-transparent hover:text-inherit aria-expanded:bg-transparent aria-expanded:text-inherit"
+                    title={folder.missing ? `${folder.path} (missing)` : folder.path}
+                  />
+                }
+              >
+                <ChevronRight
+                  size={14}
+                  aria-hidden="true"
+                  className={`vault-tree-chevron ${isExpanded ? 'rotate-90' : ''} ${
+                    hasChildren ? 'opacity-85' : 'opacity-30'
+                  }`}
+                />
+                {isExpanded ? (
+                  <FolderOpen
+                    size={15}
+                    color="#0f766e"
+                    fill="#ccfbf1"
+                    className="vault-tree-folder-icon"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <FolderIcon
+                    size={15}
+                    color="#0f766e"
+                    fill="#ccfbf1"
+                    className="vault-tree-folder-icon"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className={`vault-tree-label ${folder.missing ? 'opacity-50 line-through' : ''}`}>
+                  {folder.name}
+                </span>
+              </CollapsibleTrigger>
+              <div className="vault-tree-actions">
+                {onRefreshExternalFolders && (
+                  <button
+                    type="button"
+                    className="vault-tree-action-btn"
+                    aria-label={`Refresh ${folder.name}`}
+                    title="Refresh folder"
+                    onClick={onRefreshExternalFolders}
+                  >
+                    <RefreshCw size={12} aria-hidden="true" />
+                  </button>
+                )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    className="vault-tree-action-btn"
+                    aria-label={`Actions for ${folder.name}`}
+                    title="More actions..."
+                  >
+                    <Ellipsis size={13} aria-hidden="true" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="vault-sidebar-menu w-48">
+                    {onRevealExternalFolder && !folder.missing && (
+                      <DropdownMenuItem onClick={() => onRevealExternalFolder(folder.path)}>
+                        <ExternalLink size={13} aria-hidden="true" />
+                        Reveal in Explorer
+                      </DropdownMenuItem>
+                    )}
+                    {onRemoveExternalFolder && (
+                      <DropdownMenuItem onClick={() => onRemoveExternalFolder(folder.path)}>
+                        <X size={13} aria-hidden="true" />
+                        Remove from sidebar
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+            {folder.missing ? (
+              <CollapsibleContent>
+                <div
+                  className="px-6 py-1 text-[11px] group-data-[collapsible=icon]:hidden"
+                  style={{ color: 'var(--sidebar-muted)' }}
+                >
+                  Folder not found
+                </div>
+              </CollapsibleContent>
+            ) : hasChildren ? (
+              <CollapsibleContent>
+                <ul
+                  className="vault-tree-children group-data-[collapsible=icon]:hidden"
+                  role="group"
+                  style={{ '--tree-depth': 0 } as CSSProperties}
+                >
+                  {renderExternalNodes(folder.tree, 1)}
+                </ul>
+              </CollapsibleContent>
+            ) : (
+              <CollapsibleContent>
+                <div
+                  className="px-6 py-1 text-[11px] group-data-[collapsible=icon]:hidden"
+                  style={{ color: 'var(--sidebar-muted)' }}
+                >
+                  No supported files
+                </div>
+              </CollapsibleContent>
+            )}
+          </Collapsible>
+        </li>
+      )
+    })
   }
 
   function renderFolders(parentId?: Folder['id'], depth = 0): JSX.Element[] {
@@ -659,6 +896,7 @@ export const AppSidebar = memo(function AppSidebar({
               }}
             >
               {renderFolders()}
+              {renderOpenedFolders()}
               {rootFiles.map((note) => renderFileNode(note, 0, 'all'))}
             </ul>
           </SidebarGroup>
@@ -860,15 +1098,15 @@ export const AppSidebar = memo(function AppSidebar({
 
         <SidebarFooter className="vault-sidebar-footer">
           <SidebarMenu>
-            {(onOpenExternalFile || onOpenFolderAsVault) && (
+            {(onOpenExternalFile || onOpenFolder) && (
               <SidebarMenuItem>
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
                       <SidebarMenuButton
                         className="vault-nav-button vault-switcher-btn"
-                        tooltip={`Switch vault (${vaultName})`}
-                        aria-label={`Open file or switch vault (${vaultName})`}
+                        tooltip={`Open file or folder (${vaultName})`}
+                        aria-label={`Open file or folder (${vaultName})`}
                       />
                     }
                   >
@@ -886,7 +1124,8 @@ export const AppSidebar = memo(function AppSidebar({
                       vaultPath={vaultPath}
                       recentVaults={recentVaults}
                       onOpenFile={onOpenExternalFile}
-                      onOpenFolder={onOpenFolderAsVault}
+                      onOpenFolder={onOpenFolder}
+                      onSwitchVault={onOpenFolderAsVault}
                       onRevealVault={onRevealVault}
                     />
                   </DropdownMenuContent>

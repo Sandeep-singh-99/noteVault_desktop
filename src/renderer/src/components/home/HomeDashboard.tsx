@@ -193,7 +193,7 @@ const QUICK_ACTIONS: Array<{
   {
     id: 'open-folder',
     label: 'Open Folder',
-    sub: 'Open as vault',
+    sub: 'Show in sidebar',
     icon: FolderOpen,
     accent: '#0f766e',
     kind: 'open-folder'

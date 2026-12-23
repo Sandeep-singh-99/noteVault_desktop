@@ -14,7 +14,8 @@ interface OpenVaultMenuItemsProps {
   vaultPath: string
   recentVaults: RecentVaultEntry[]
   onOpenFile?: () => void
-  onOpenFolder?: (folderPath?: string) => void
+  onOpenFolder?: () => void
+  onSwitchVault?: (folderPath: string) => void
   onRevealVault?: () => void
 }
 
@@ -28,6 +29,7 @@ export function OpenVaultMenuItems({
   recentVaults,
   onOpenFile,
   onOpenFolder,
+  onSwitchVault,
   onRevealVault
 }: OpenVaultMenuItemsProps): JSX.Element {
   const { keys } = usePreferences()
@@ -45,13 +47,13 @@ export function OpenVaultMenuItems({
         {onOpenFolder && (
           <DropdownMenuItem onClick={() => onOpenFolder()}>
             <FolderOpen size={14} aria-hidden="true" />
-            <span>Open Folder as Vault…</span>
+            <span>Open Folder…</span>
             <DropdownMenuShortcut>{keys['Open folder']}</DropdownMenuShortcut>
           </DropdownMenuItem>
         )}
       </DropdownMenuGroup>
 
-      {recentVaults.length > 0 && onOpenFolder && (
+      {recentVaults.length > 1 && onSwitchVault && (
         <>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
@@ -63,7 +65,7 @@ export function OpenVaultMenuItems({
                   key={entry.vaultPath}
                   title={entry.vaultPath}
                   onClick={() => {
-                    if (!active) onOpenFolder(entry.vaultPath)
+                    if (!active) onSwitchVault(entry.vaultPath)
                   }}
                 >
                   <span className="flex min-w-0 flex-1 flex-col">

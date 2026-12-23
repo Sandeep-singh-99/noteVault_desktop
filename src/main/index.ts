@@ -268,7 +268,7 @@ if (!hasSingleInstanceLock) {
       mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : null
     registerVaultIpc(getMainWindowRef)
     registerArchFlowIpc(getActiveWindow)
-    registerExternalFileIpc(getActiveWindow, () => {
+    registerExternalFileIpc(getMainWindowRef, () => {
       const next = pendingExternalFilePath
       pendingExternalFilePath = null
       return next

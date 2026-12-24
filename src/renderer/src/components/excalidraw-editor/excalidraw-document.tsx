@@ -735,6 +735,46 @@ export function ExcalidrawDocument({
     )
   }, [activeCategory, blockQuery])
 
+  const isSearching = blockQuery.trim().length > 0
+  const { matchedNodes, matchedIcons } = useMemo(() => {
+    if (!isSearching) return { matchedNodes: [], matchedIcons: [] }
+    const nodes: (typeof SYSTEM_DESIGN_BLOCKS)[number][] = []
+    const icons: (typeof SYSTEM_DESIGN_BLOCKS)[number][] = []
+    for (const block of filteredBlocks) {
+      if (block.category === 'icons') icons.push(block)
+      else nodes.push(block)
+    }
+    return { matchedNodes: nodes, matchedIcons: icons }
+  }, [filteredBlocks, isSearching])
+
+  const renderBlockTile = (
+    block: (typeof SYSTEM_DESIGN_BLOCKS)[number],
+    hint: string
+  ): JSX.Element => {
+    const Icon = BLOCK_ICONS[block.icon]
+    const tone = SYSTEM_DESIGN_TONES[block.tone]
+    const isIconOnly = block.category === 'icons'
+    return (
+      <button
+        key={block.id}
+        type="button"
+        className="vault-excalidraw-node-tile"
+        data-kind={isIconOnly ? 'icon' : 'node'}
+        style={{ '--node-accent': tone.accent } as CSSProperties}
+        title={`${block.title}${isIconOnly ? ' (Icon only)' : ''}${block.subtitle ? ` — ${block.subtitle}` : ''}\n${block.description}`}
+        onClick={() => handleInsertBlock(block.id)}
+      >
+        <span className="vault-excalidraw-node-icon">
+          <Icon size={15} strokeWidth={1.85} aria-hidden="true" />
+        </span>
+        <span className="vault-excalidraw-node-meta">
+          <span className="vault-excalidraw-node-name">{block.shortLabel}</span>
+          <span className="vault-excalidraw-node-sub">{hint}</span>
+        </span>
+      </button>
+    )
+  }
+
   const baseName = fileName.replace(/\.excalidraw$/i, '') || 'drawing'
 
   async function handleExportPng(options?: {
@@ -1154,11 +1194,16 @@ export function ExcalidrawDocument({
                     {recentBlocks.map((block) => {
                       const Icon = BLOCK_ICONS[block.icon]
                       const tone = SYSTEM_DESIGN_TONES[block.tone]
+                      const isIconOnly = block.category === 'icons'
                       return (
-                        <HintTooltip key={block.id} label={`Insert ${block.title}`}>
+                        <HintTooltip
+                          key={block.id}
+                          label={isIconOnly ? `Insert ${block.title} (icon only)` : `Insert ${block.title}`}
+                        >
                           <button
                             type="button"
                             className="vault-excalidraw-recent-btn"
+                            data-kind={isIconOnly ? 'icon' : 'node'}
                             style={{ '--node-accent': tone.accent } as CSSProperties}
                             onClick={() => handleInsertBlock(block.id)}
                           >
@@ -1171,62 +1216,89 @@ export function ExcalidrawDocument({
                 </section>
               )}
 
-              <section className="vault-excalidraw-section">
-                <div className="vault-excalidraw-section-head">
-                  <span>
-                    {blockQuery.trim()
-                      ? 'Matches'
-                      : (categoryLabelMap.get(activeCategory) ?? activeCategory)}
-                  </span>
-                  <span className="tabular-nums">
-                    {blockQuery.trim()
-                      ? filteredBlocks.length
-                      : (categoryCounts.get(activeCategory) ?? filteredBlocks.length)}
-                  </span>
-                </div>
-
-                {filteredBlocks.length === 0 ? (
-                  <div className="vault-excalidraw-empty">
-                    <Search size={18} strokeWidth={1.6} aria-hidden="true" />
-                    <p>No nodes match “{blockQuery.trim()}”</p>
-                    <button
-                      type="button"
-                      className="vault-excalidraw-link-btn"
-                      onClick={() => setBlockQuery('')}
-                    >
-                      Clear search
-                    </button>
-                  </div>
+              {isSearching ? (
+                filteredBlocks.length === 0 ? (
+                  <section className="vault-excalidraw-section">
+                    <div className="vault-excalidraw-section-head">
+                      <span>Matches</span>
+                      <span className="tabular-nums">0</span>
+                    </div>
+                    <div className="vault-excalidraw-empty">
+                      <Search size={18} strokeWidth={1.6} aria-hidden="true" />
+                      <p>No nodes or icons match “{blockQuery.trim()}”</p>
+                      <button
+                        type="button"
+                        className="vault-excalidraw-link-btn"
+                        onClick={() => setBlockQuery('')}
+                      >
+                        Clear search
+                      </button>
+                    </div>
+                  </section>
                 ) : (
-                  <div className="vault-excalidraw-tray-list">
-                    {filteredBlocks.map((block) => {
-                      const Icon = BLOCK_ICONS[block.icon]
-                      const tone = SYSTEM_DESIGN_TONES[block.tone]
-                      const hint = blockQuery.trim()
-                        ? (categoryLabelMap.get(block.category) ?? block.subtitle)
-                        : block.subtitle || block.description
-                      return (
-                        <button
-                          key={block.id}
-                          type="button"
-                          className="vault-excalidraw-node-tile"
-                          style={{ '--node-accent': tone.accent } as CSSProperties}
-                          title={`${block.title}${block.subtitle ? ` — ${block.subtitle}` : ''}\n${block.description}`}
-                          onClick={() => handleInsertBlock(block.id)}
-                        >
-                          <span className="vault-excalidraw-node-icon">
-                            <Icon size={15} strokeWidth={1.85} aria-hidden="true" />
+                  <>
+                    {matchedNodes.length > 0 && (
+                      <section className="vault-excalidraw-section" aria-label="Matching nodes">
+                        <div className="vault-excalidraw-section-head">
+                          <span className="vault-excalidraw-match-label">
+                            <span>Nodes</span>
+                            <span className="vault-excalidraw-kind-pill">Card</span>
                           </span>
-                          <span className="vault-excalidraw-node-meta">
-                            <span className="vault-excalidraw-node-name">{block.shortLabel}</span>
-                            <span className="vault-excalidraw-node-sub">{hint}</span>
+                          <span className="tabular-nums">{matchedNodes.length}</span>
+                        </div>
+                        <div className="vault-excalidraw-tray-list">
+                          {matchedNodes.map((block) =>
+                            renderBlockTile(
+                              block,
+                              categoryLabelMap.get(block.category) ?? block.subtitle
+                            )
+                          )}
+                        </div>
+                      </section>
+                    )}
+
+                    {matchedIcons.length > 0 && (
+                      <section className="vault-excalidraw-section" aria-label="Matching icons">
+                        <div className="vault-excalidraw-section-head">
+                          <span className="vault-excalidraw-match-label">
+                            <span>Icons</span>
+                            <span className="vault-excalidraw-kind-pill" data-kind="icon">
+                              Icon only
+                            </span>
                           </span>
-                        </button>
-                      )
-                    })}
+                          <span className="tabular-nums">{matchedIcons.length}</span>
+                        </div>
+                        <div className="vault-excalidraw-tray-list">
+                          {matchedIcons.map((block) =>
+                            renderBlockTile(block, block.subtitle || block.description)
+                          )}
+                        </div>
+                      </section>
+                    )}
+                  </>
+                )
+              ) : (
+                <section className="vault-excalidraw-section">
+                  <div className="vault-excalidraw-section-head">
+                    <span className="vault-excalidraw-match-label">
+                      <span>{categoryLabelMap.get(activeCategory) ?? activeCategory}</span>
+                      {activeCategory === 'icons' && (
+                        <span className="vault-excalidraw-kind-pill" data-kind="icon">
+                          Icon only
+                        </span>
+                      )}
+                    </span>
+                    <span className="tabular-nums">
+                      {categoryCounts.get(activeCategory) ?? filteredBlocks.length}
+                    </span>
                   </div>
-                )}
-              </section>
+                  <div className="vault-excalidraw-tray-list">
+                    {filteredBlocks.map((block) =>
+                      renderBlockTile(block, block.subtitle || block.description)
+                    )}
+                  </div>
+                </section>
+              )}
             </div>
           </aside>
         )}

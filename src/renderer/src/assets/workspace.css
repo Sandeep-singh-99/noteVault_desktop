@@ -4377,6 +4377,32 @@ input:focus-visible + .vault-folder-swatch {
   border-color: color-mix(in srgb, var(--node-accent) 60%, var(--border));
   background: color-mix(in srgb, var(--node-accent) 16%, var(--paper));
 }
+.vault-excalidraw-match-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.vault-excalidraw-kind-pill {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--muted);
+  padding: 0 5px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 15px;
+  text-transform: none;
+  color: var(--muted-foreground);
+}
+.vault-excalidraw-kind-pill[data-kind='icon'] {
+  border-style: dashed;
+  background: transparent;
+  color: var(--foreground);
+}
+.vault-excalidraw-recent-btn[data-kind='icon'],
+.vault-excalidraw-node-tile[data-kind='icon'] {
+  border-style: dashed;
+}
 .vault-excalidraw-tray-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

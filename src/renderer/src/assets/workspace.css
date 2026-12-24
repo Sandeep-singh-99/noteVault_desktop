@@ -4293,6 +4293,9 @@ input:focus-visible + .vault-folder-swatch {
   color: var(--muted-foreground);
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
+.vault-excalidraw-tray-tab[data-category='icons'] {
+  grid-column: 1 / -1;
+}
 .vault-excalidraw-tray-tab:hover {
   background: var(--muted);
   color: var(--foreground);

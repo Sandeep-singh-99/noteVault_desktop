@@ -41,7 +41,22 @@ test('all Eraser-style system design blocks generate valid grouped skeletons', (
       }
     }
 
-    if (block.kind === 'card') {
+    if (block.category === 'icons') {
+      assert.ok(items.length >= 2, `${block.id} icon should include tile and glyph`)
+      assert.ok(
+        items.every((item) => item.type !== 'text'),
+        `${block.id} icon-only canvas item should not include text labels`
+      )
+      const tile = items[0]
+      assert.equal(tile.type, 'rectangle')
+      assert.ok(tile.type === 'rectangle' && tile.width === tile.height)
+      assert.ok(tile.groupIds && tile.groupIds.length === 1)
+      const groupId = tile.groupIds[0]
+      for (const item of items) {
+        assert.ok(item.groupIds?.includes(groupId))
+      }
+      assert.ok(items.some((item) => item.id.includes('-ico-')))
+    } else if (block.kind === 'card') {
       assert.ok(items.length >= 4, `${block.id} card should include tile, glyph, and title`)
       const card = items[0]
       assert.equal(card.type, 'rectangle')
@@ -59,4 +74,17 @@ test('all Eraser-style system design blocks generate valid grouped skeletons', (
       assert.equal(badge.label?.text, '3')
     }
   }
+})
+
+test('Architecture Kit has a separate Icons tab with 250+ coding and workflow icons', () => {
+  assert.ok(
+    SYSTEM_DESIGN_CATEGORIES.some((cat) => cat.id === 'icons' && cat.label === 'Icons'),
+    'expected dedicated Icons tab'
+  )
+  const iconBlocks = SYSTEM_DESIGN_BLOCKS.filter((block) => block.category === 'icons')
+  assert.ok(
+    iconBlocks.length >= 250,
+    `expected at least 250 icons in Icons tab, got ${iconBlocks.length}`
+  )
+  assert.equal(SYSTEM_DESIGN_CATEGORIES.length, 13)
 })

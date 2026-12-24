@@ -11,6 +11,7 @@ export type SystemDesignCategory =
   | 'gcp'
   | 'azure'
   | 'platforms'
+  | 'icons'
 
 export type SystemDesignIconKey =
   | 'user'
@@ -82,6 +83,113 @@ export type SystemDesignIconKey =
   | 'decision'
   | 'step'
   | 'note'
+  // Coding & DevTools
+  | 'code'
+  | 'terminal'
+  | 'filecode'
+  | 'binary'
+  | 'regex'
+  | 'bug'
+  | 'func'
+  | 'pkg'
+  | 'hammer'
+  | 'settings'
+  | 'sliders'
+  | 'layers3'
+  | 'puzzle'
+  | 'brackets'
+  | 'keyboard'
+  | 'monitor'
+  | 'laptop'
+  | 'usb'
+  | 'circuit'
+  | 'ram'
+  // Git & CI
+  | 'gitcommit'
+  | 'gitpr'
+  | 'gitmerge'
+  | 'gitcompare'
+  | 'tag'
+  | 'history'
+  | 'rocket'
+  | 'archive'
+  | 'rollback'
+  | 'filter'
+  // Testing, Security, Network & Observe
+  | 'testtube'
+  | 'flask'
+  | 'gauge'
+  | 'shieldcheck'
+  | 'shieldalert'
+  | 'fingerprint'
+  | 'key'
+  | 'scan'
+  | 'router'
+  | 'wifi'
+  | 'cable'
+  | 'ssh'
+  | 'shieldban'
+  | 'lockopen'
+  | 'siren'
+  | 'heartpulse'
+  | 'microscope'
+  | 'target'
+  | 'crosshair'
+  | 'radar'
+  // Workflow & Business
+  | 'lightbulb'
+  | 'brain'
+  | 'kanban'
+  | 'checklist'
+  | 'calendar'
+  | 'timer'
+  | 'hourglass'
+  | 'bookmark'
+  | 'trophy'
+  | 'book'
+  | 'pen'
+  | 'presentation'
+  | 'mail'
+  | 'inbox'
+  | 'send'
+  | 'chat'
+  | 'phone'
+  | 'video'
+  | 'users'
+  | 'userplus'
+  | 'briefcase'
+  | 'building'
+  | 'handshake'
+  | 'wallet'
+  | 'card'
+  | 'receipt'
+  | 'dollar'
+  | 'scale'
+  | 'lifebuoy'
+  | 'ticket'
+  | 'megaphone'
+  | 'thumbsup'
+  | 'star'
+  | 'folder'
+  | 'paperclip'
+  | 'alert'
+  | 'info'
+  | 'help'
+  | 'checkcircle'
+  | 'xcircle'
+  | 'play'
+  | 'pause'
+  | 'repeat'
+  | 'compass'
+  | 'map'
+  | 'piechart'
+  | 'linechart'
+  | 'table'
+  | 'calculator'
+  | 'qrcode'
+  | 'graduation'
+  | 'stamp'
+  | 'pin'
 
 export const DEFAULT_FONT_FAMILY = 2 // FONT_FAMILY.Helvetica
 
@@ -200,7 +308,8 @@ export const SYSTEM_DESIGN_CATEGORIES: Array<{
   { id: 'aws', label: 'AWS' },
   { id: 'gcp', label: 'GCP' },
   { id: 'azure', label: 'Azure' },
-  { id: 'platforms', label: 'Cloud+' }
+  { id: 'platforms', label: 'Cloud+' },
+  { id: 'icons', label: 'Icons' }
 ]
 
 export const SYSTEM_DESIGN_BLOCKS: SystemDesignBlock[] = [
@@ -3265,6 +3374,343 @@ export const SYSTEM_DESIGN_BLOCKS: SystemDesignBlock[] = [
   }
 ]
 
+type ExtraBlockGroup =
+  | 'coding'
+  | 'gitci'
+  | 'testing'
+  | 'security'
+  | 'network'
+  | 'observe'
+  | 'workflow'
+  | 'business'
+
+type ExtraBlockTuple = [
+  id: string,
+  title: string,
+  subtitle: string,
+  shortLabel: string,
+  group: ExtraBlockGroup,
+  icon: SystemDesignIconKey,
+  tone: ToneKey,
+  description: string,
+  keywords: string[],
+  strokeStyle?: 'solid' | 'dashed' | 'dotted'
+]
+
+function expandBlocks(rows: ExtraBlockTuple[]): SystemDesignBlock[] {
+  return rows.map(
+    ([id, title, subtitle, shortLabel, group, icon, tone, description, keywords, strokeStyle]) => ({
+      id,
+      title,
+      subtitle,
+      shortLabel,
+      category: 'icons',
+      icon,
+      tone,
+      description,
+      keywords: keywords.includes(group) ? keywords : [...keywords, group],
+      kind: 'card',
+      width: Math.max(188, Math.min(220, Math.round(Math.max(title.length * 8.2, subtitle.length * 6.4) + 72))),
+      height: 62,
+      ...(strokeStyle ? { strokeStyle } : {})
+    })
+  )
+}
+
+const EXTRA_SYSTEM_DESIGN_BLOCKS: ExtraBlockTuple[] = [
+  // Coding & DevTools (36)
+  ['lang-ts', 'TypeScript', 'Typed JS · Runtime', 'TypeScript', 'coding', 'code', 'blue', 'Statically typed JavaScript layer', ['ts', 'typescript', 'javascript', 'types', 'coding']],
+  ['lang-js', 'JavaScript', 'ES2024 · Browser/Node', 'JavaScript', 'coding', 'brackets', 'amber', 'Dynamic scripting runtime for web & server', ['js', 'javascript', 'ecmascript', 'node', 'coding']],
+  ['lang-python', 'Python', '3.x · FastAPI · ML', 'Python', 'coding', 'filecode', 'teal', 'General-purpose scripting, API & data language', ['python', 'py', 'django', 'fastapi', 'ml']],
+  ['lang-rust', 'Rust', 'Safe · Zero-Cost', 'Rust', 'coding', 'circuit', 'orange', 'Memory-safe systems programming language', ['rust', 'cargo', 'systems', 'wasm', 'performance']],
+  ['lang-go', 'Go', 'Goroutines · Cloud', 'Go / Golang', 'coding', 'binary', 'cyan', 'Fast compiled language for backend services', ['go', 'golang', 'goroutine', 'cloud', 'backend']],
+  ['lang-java', 'Java / JVM', 'Spring · Enterprise', 'Java / JVM', 'coding', 'layers3', 'rose', 'JVM runtime and enterprise backend ecosystem', ['java', 'jvm', 'spring', 'kotlin', 'scala']],
+  ['lang-csharp', 'C# / .NET', 'ASP.NET · Native', 'C# / .NET', 'coding', 'code', 'violet', 'Microsoft .NET runtime and C# services', ['csharp', 'dotnet', 'aspnet', 'windows', 'api']],
+  ['lang-cpp', 'C / C++', 'Native · Embedded', 'C / C++', 'coding', 'ram', 'slate', 'Low-level systems and native library code', ['c', 'cpp', 'c++', 'native', 'embedded', 'cmake']],
+  ['lang-php', 'PHP / Laravel', 'Web · CMS · API', 'PHP / Laravel', 'coding', 'filecode', 'indigo', 'Server-side web scripting and Laravel apps', ['php', 'laravel', 'symfony', 'wordpress', 'web']],
+  ['lang-ruby', 'Ruby / Rails', 'MVC · Rapid Web', 'Ruby / Rails', 'coding', 'code', 'rose', 'Convention-over-configuration web framework', ['ruby', 'rails', 'ror', 'gem', 'web']],
+  ['node-runtime', 'Node.js', 'V8 · Event Loop', 'Node.js', 'coding', 'terminal', 'emerald', 'Asynchronous server-side JavaScript runtime', ['node', 'nodejs', 'v8', 'npm', 'runtime']],
+  ['bun-deno', 'Bun / Deno', 'Fast JS Runtime', 'Bun / Deno', 'coding', 'rocket', 'amber', 'Modern TypeScript-first JS runtimes', ['bun', 'deno', 'runtime', 'typescript', 'fast']],
+  ['cli-tool', 'CLI Tool', 'Flags · Pipes · TTY', 'CLI Tool', 'coding', 'terminal', 'slate', 'Command-line interface binary or script', ['cli', 'shell', 'bash', 'zsh', 'terminal', 'command']],
+  ['shell-script', 'Shell Script', 'Bash · PowerShell', 'Shell Script', 'coding', 'terminal', 'emerald', 'Automation scripts for POSIX or Windows shells', ['bash', 'sh', 'zsh', 'powershell', 'script', 'automation']],
+  ['compiler', 'Compiler', 'Parse · Type · Emit', 'Compiler', 'coding', 'hammer', 'indigo', 'Transforms source code into bytecode or binary', ['compiler', 'tsc', 'llvm', 'gcc', 'rustc', 'transpiler']],
+  ['ast-parser', 'AST / Parser', 'Lexer · Syntax Tree', 'AST / Parser', 'coding', 'func', 'violet', 'Parses source text into structured syntax trees', ['ast', 'parser', 'lexer', 'babel', 'swc', 'tree-sitter']],
+  ['regex-engine', 'Regex Engine', 'Patterns · Match', 'Regex', 'coding', 'regex', 'fuchsia', 'Regular expression matching and extraction', ['regex', 'regexp', 'pattern', 'match', 'parse']],
+  ['linter', 'Linter', 'ESLint · Ruff · Clippy', 'Linter', 'coding', 'filter', 'amber', 'Static code quality and style rule checker', ['lint', 'eslint', 'ruff', 'clippy', 'biome', 'static']],
+  ['formatter', 'Formatter', 'Prettier · Black · Gofmt', 'Formatter', 'coding', 'sliders', 'cyan', 'Consistent automated source code formatting', ['prettier', 'black', 'gofmt', 'rustfmt', 'format']],
+  ['type-checker', 'Type Checker', 'tsc · Mypy · Pyright', 'Type Checker', 'coding', 'checkcircle', 'blue', 'Static type verification before runtime', ['types', 'tsc', 'mypy', 'pyright', 'soundness']],
+  ['debugger', 'Debugger', 'Breakpoints · Stack', 'Debugger', 'coding', 'bug', 'rose', 'Interactive stepping, watches & stack inspection', ['debug', 'breakpoint', 'gdb', 'lldb', 'dap', 'devtools']],
+  ['ide-editor', 'IDE / Editor', 'VS Code · Neovim', 'IDE / Editor', 'coding', 'monitor', 'blue', 'Primary developer code editing environment', ['ide', 'vscode', 'neovim', 'intellij', 'cursor', 'editor']],
+  ['sdk-lib', 'SDK / Library', 'Typed Public API', 'SDK / Library', 'coding', 'pkg', 'teal', 'Reusable client or domain software package', ['sdk', 'library', 'package', 'npm', 'pip', 'crate']],
+  ['pkg-manager', 'Pkg Manager', 'pnpm · uv · Cargo', 'Pkg Manager', 'coding', 'pkg', 'orange', 'Dependency resolution, lockfiles & scripts', ['npm', 'pnpm', 'yarn', 'pip', 'uv', 'cargo', 'maven']],
+  ['monorepo', 'Monorepo', 'Workspaces · Turbo', 'Monorepo', 'coding', 'layers3', 'indigo', 'Multi-package repo with cached builds', ['monorepo', 'turborepo', 'nx', 'bazel', 'workspaces']],
+  ['plugin-system', 'Plugin Host', 'Hooks · Extensions', 'Plugin Host', 'coding', 'puzzle', 'violet', 'Extensible architecture via third-party plugins', ['plugin', 'extension', 'addon', 'hooks', 'sdk'], 'dashed'],
+  ['design-pattern', 'Design Pattern', 'Factory · Adapter', 'Patterns', 'coding', 'puzzle', 'slate', 'Reusable software architecture pattern module', ['pattern', 'solid', 'factory', 'strategy', 'observer', 'cqrs']],
+  ['algorithm', 'Algorithm', 'Sort · Search · DP', 'Algorithm', 'coding', 'func', 'cyan', 'Core computational logic or optimization step', ['algo', 'algorithm', 'sort', 'search', 'dp', 'complexity']],
+  ['data-structure', 'Data Structure', 'Tree · Map · Heap', 'Data Struct', 'coding', 'binary', 'emerald', 'In-memory collection, graph, or index structure', ['tree', 'heap', 'trie', 'hashmap', 'queue', 'stack']],
+  ['concurrency', 'Thread Pool', 'Async · Mutex · Lock', 'Concurrency', 'coding', 'repeat', 'orange', 'Parallel task execution and synchronization', ['thread', 'async', 'mutex', 'lock', 'worker', 'parallel']],
+  ['config-env', 'Config / Env', '.env · YAML · TOML', 'Config / Env', 'coding', 'settings', 'slate', 'Environment variables and typed config loading', ['env', 'config', 'yaml', 'toml', 'dotenv', 'json']],
+  ['feature-code', 'Core Module', 'Domain Business Logic', 'Core Module', 'coding', 'code', 'blue', 'Pure domain logic decoupled from I/O', ['domain', 'module', 'clean', 'hexagonal', 'service']],
+  ['desktop-app', 'Desktop App', 'Electron · Tauri', 'Desktop App', 'coding', 'laptop', 'indigo', 'Cross-platform native desktop client', ['electron', 'tauri', 'desktop', 'windows', 'mac', 'linux']],
+  ['usb-peripheral', 'USB / Serial', 'Device · Driver I/O', 'USB / Serial', 'coding', 'usb', 'slate', 'Hardware port, serial, or peripheral interface', ['usb', 'serial', 'hid', 'driver', 'hardware', 'port']],
+  ['keyboard-input', 'Keybindings', 'Shortcuts · Commands', 'Keybindings', 'coding', 'keyboard', 'teal', 'Keyboard navigation, hotkeys & command palette', ['keyboard', 'shortcut', 'hotkey', 'command', 'vim', 'a11y']],
+  ['firmware-mcu', 'Firmware / MCU', 'RTOS · Arduino · ESP', 'Firmware', 'coding', 'circuit', 'amber', 'Embedded microcontroller firmware and drivers', ['firmware', 'mcu', 'esp32', 'arduino', 'rtos', 'iot'], 'dashed'],
+
+  // Git & CI/CD (32)
+  ['git-repo', 'Git Repository', 'Source of Truth', 'Git Repo', 'gitci', 'folder', 'slate', 'Version-controlled code repository', ['git', 'github', 'gitlab', 'bitbucket', 'repo', 'vcs']],
+  ['git-commit', 'Commit', 'Snapshot · SHA', 'Commit', 'gitci', 'gitcommit', 'blue', 'Atomic tracked change with SHA hash', ['git', 'commit', 'sha', 'snapshot', 'diff']],
+  ['git-branch', 'Branch', 'Feature · Main · Dev', 'Branch', 'gitci', 'cicd', 'indigo', 'Isolated line of development in Git', ['git', 'branch', 'main', 'feature', 'develop']],
+  ['git-pr', 'Pull Request', 'Review · Checks', 'Pull Request', 'gitci', 'gitpr', 'emerald', 'Proposed code change with review and CI checks', ['pr', 'pull request', 'mr', 'merge request', 'review']],
+  ['git-merge', 'Merge / Rebase', 'Squash · Fast-Fwd', 'Merge / Rebase', 'gitci', 'gitmerge', 'violet', 'Integrates branch changes into target branch', ['merge', 'rebase', 'squash', 'cherry-pick', 'git']],
+  ['git-diff', 'Code Diff', 'Patch · Compare', 'Code Diff', 'gitci', 'gitcompare', 'amber', 'Line-by-line delta between two revisions', ['diff', 'patch', 'compare', 'delta', 'review']],
+  ['git-stash', 'Stash / WIP', 'Temp Patch Stack', 'Stash / WIP', 'gitci', 'archive', 'slate', 'Temporarily saves uncommitted local edits', ['stash', 'wip', 'patch', 'local'], 'dashed'],
+  ['git-tag', 'Release Tag', 'SemVer · v1.x.y', 'Release Tag', 'gitci', 'tag', 'teal', 'Immutable version marker in repository history', ['tag', 'semver', 'version', 'release', 'git']],
+  ['git-history', 'Git History', 'Log · Blame · Bisect', 'Git History', 'gitci', 'history', 'slate', 'Chronological revision log and bisect tools', ['history', 'log', 'blame', 'bisect', 'reflog']],
+  ['code-review', 'Code Review', 'Approve · Changes', 'Code Review', 'gitci', 'checkcircle', 'emerald', 'Peer inspection for correctness and style', ['review', 'approve', 'nit', 'codeowners', 'pr']],
+  ['codeowners', 'CODEOWNERS', 'Ownership Rules', 'CODEOWNERS', 'gitci', 'users', 'indigo', 'Routes reviews automatically to file owners', ['codeowners', 'ownership', 'review', 'team', 'rules']],
+  ['issue-tracker', 'Issue Tracker', 'Bugs · Features', 'Issues', 'gitci', 'ticket', 'orange', 'Tracked work items, bugs & feature requests', ['issue', 'jira', 'linear', 'github issues', 'bug']],
+  ['changelog', 'Changelog', 'Release Notes', 'Changelog', 'gitci', 'book', 'blue', 'Generated summary of user-facing changes', ['changelog', 'release notes', 'conventional commits']],
+  ['ci-pipeline', 'CI Pipeline', 'Lint · Test · Build', 'CI Pipeline', 'gitci', 'play', 'blue', 'Automated continuous integration workflow', ['ci', 'github actions', 'gitlab ci', 'jenkins', 'build']],
+  ['ci-runner', 'CI Runner', 'Self-Hosted · Cloud', 'CI Runner', 'gitci', 'monitor', 'cyan', 'Compute worker executing pipeline jobs', ['runner', 'agent', 'worker', 'github actions', 'ci']],
+  ['build-step', 'Build Step', 'Compile · Bundle', 'Build Step', 'gitci', 'hammer', 'indigo', 'Compiles assets, binaries, or images', ['build', 'compile', 'bundle', 'package', 'artifact']],
+  ['build-cache', 'Build Cache', 'Turbo · Layer Cache', 'Build Cache', 'gitci', 'ram', 'amber', 'Speeds up CI with reused build artifacts', ['cache', 'turborepo', 'docker layer', 'nx', 'ccache']],
+  ['matrix-build', 'Matrix Build', 'OS · Node Versions', 'Matrix Build', 'gitci', 'layers3', 'violet', 'Runs parallel jobs across OS/runtime combos', ['matrix', 'parallel', 'cross-platform', 'ci']],
+  ['artifact-store', 'Build Artifact', 'Exe · Wheel · Tar', 'Artifact', 'gitci', 'archive', 'teal', 'Versioned deployable output from CI', ['artifact', 'binary', 'bundle', 'installer', 'tarball']],
+  ['gitci-oci-signing', 'OCI Signing', 'Cosign · Sigstore', 'OCI Signing', 'gitci', 'pkg', 'cyan', 'Cryptographically signs container images in CI', ['cosign', 'sigstore', 'oci', 'registry', 'supply chain']],
+  ['npm-registry', 'Package Reg.', 'npm · PyPI · Crates', 'Pkg Registry', 'gitci', 'pkg', 'orange', 'Publishes internal or public code packages', ['npm', 'pypi', 'crates', 'nuget', 'verdaccio']],
+  ['deploy-gate', 'Deploy Gate', 'Manual Approval', 'Deploy Gate', 'gitci', 'shieldcheck', 'amber', 'Checks or sign-off required before shipping', ['gate', 'approval', 'promotion', 'environment', 'cd']],
+  ['env-dev', 'Dev / Local', 'Sandbox Environment', 'Dev Env', 'gitci', 'laptop', 'slate', 'Local or shared developer sandbox environment', ['dev', 'local', 'sandbox', 'environment']],
+  ['env-staging', 'Staging Env', 'Pre-Prod Mirror', 'Staging Env', 'gitci', 'layers3', 'amber', 'Production-like testing environment', ['staging', 'preprod', 'qa', 'preview', 'env']],
+  ['env-prod', 'Production', 'Live User Traffic', 'Production', 'gitci', 'rocket', 'emerald', 'Live production environment serving customers', ['prod', 'production', 'live', 'release']],
+  ['preview-env', 'Preview Deploy', 'Per-PR Live URL', 'Preview URL', 'gitci', 'rocket', 'cyan', 'Ephemeral deploy created for every pull request', ['preview', 'ephemeral', 'pr', 'vercel', 'netlify'], 'dashed'],
+  ['canary-deploy', 'Canary Deploy', '5% → 25% → 100%', 'Canary', 'gitci', 'gauge', 'teal', 'Gradual traffic ramp to limit blast radius', ['canary', 'rollout', 'progressive', 'argo', 'deploy']],
+  ['blue-green', 'Blue / Green', 'Zero-Downtime Swap', 'Blue / Green', 'gitci', 'repeat', 'indigo', 'Dual environments switched atomically on release', ['blue green', 'zero downtime', 'swap', 'deploy']],
+  ['rollback', 'Rollback', 'Revert Last Release', 'Rollback', 'gitci', 'rollback', 'rose', 'Instant recovery to last known-good version', ['rollback', 'revert', 'hotfix', 'incident', 'cd']],
+  ['hotfix', 'Hotfix Release', 'Urgent Patch', 'Hotfix', 'gitci', 'siren', 'rose', 'Fast-track patch straight to production', ['hotfix', 'patch', 'urgent', 'production', 'bug']],
+  ['nightly-job', 'Nightly Build', 'Scheduled Full Run', 'Nightly Build', 'gitci', 'timer', 'slate', 'Scheduled overnight builds, scans, and suites', ['nightly', 'cron', 'schedule', 'ci', 'build']],
+  ['release-train', 'Release Train', 'Cadence · Cutover', 'Release', 'gitci', 'rocket', 'emerald', 'Coordinated production release milestone', ['release', 'launch', 'train', 'cutover', 'deploy']],
+
+  // Testing & QA (30)
+  ['unit-test', 'Unit Test', 'Fast · Isolated', 'Unit Test', 'testing', 'testtube', 'emerald', 'Verifies single functions or modules in isolation', ['unit', 'jest', 'vitest', 'pytest', 'junit', 'test']],
+  ['integration-test', 'Integration Test', 'DB · API · Services', 'Integration', 'testing', 'flask', 'blue', 'Validates interaction between real components', ['integration', 'test', 'api', 'database', 'docker']],
+  ['e2e-test', 'E2E Test', 'Playwright · Cypress', 'E2E Test', 'testing', 'monitor', 'indigo', 'Simulates real user flows across full stack', ['e2e', 'playwright', 'cypress', 'selenium', 'browser']],
+  ['contract-test', 'Contract Test', 'Pact · OpenAPI', 'Contract Test', 'testing', 'handshake', 'cyan', 'Checks producer/consumer API compatibility', ['contract', 'pact', 'schema', 'openapi', 'cdc']],
+  ['snapshot-test', 'Snapshot Test', 'UI / Output Lock', 'Snapshot', 'testing', 'pin', 'violet', 'Detects unintended changes to serialized output', ['snapshot', 'jest', 'vitest', 'golden', 'test']],
+  ['visual-diff', 'Visual Diff', 'Pixel Compare', 'Visual Diff', 'testing', 'scan', 'fuchsia', 'Flags UI layout or styling regressions visually', ['visual', 'chromatic', 'percy', 'screenshot', 'diff']],
+  ['load-test', 'Load Test', 'k6 · Locust · JMeter', 'Load Test', 'testing', 'gauge', 'amber', 'Measures throughput & latency under expected load', ['load', 'k6', 'locust', 'jmeter', 'perf', 'rps']],
+  ['stress-test', 'Stress Test', 'Breaking Point', 'Stress Test', 'testing', 'siren', 'orange', 'Pushes system past limits to find failure modes', ['stress', 'spike', 'soak', 'capacity', 'perf']],
+  ['soak-test', 'Soak Test', 'Memory Leaks · 24h', 'Soak Test', 'testing', 'hourglass', 'amber', 'Long-duration test for leaks and drift', ['soak', 'endurance', 'leak', 'stability', 'perf']],
+  ['chaos-test', 'Chaos Test', 'Fault Injection', 'Chaos Test', 'testing', 'crosshair', 'rose', 'Injects outages to test resilience & failover', ['chaos', 'litmus', 'gremlin', 'resilience', 'fault'], 'dashed'],
+  ['fuzz-test', 'Fuzz Test', 'Random Inputs', 'Fuzz Test', 'testing', 'bug', 'orange', 'Feeds malformed inputs to uncover crashes', ['fuzz', 'afl', 'libfuzzer', 'security', 'edge case']],
+  ['mutation-test', 'Mutation Test', 'Test Strength', 'Mutation', 'testing', 'microscope', 'violet', 'Mutates code to verify tests catch real bugs', ['mutation', 'stryker', 'pitest', 'coverage', 'qa']],
+  ['property-test', 'Property Test', 'Invariant Checks', 'Property Test', 'testing', 'sliders', 'teal', 'Tests invariants across generated input sets', ['property', 'hypothesis', 'fast-check', 'quickcheck']],
+  ['a11y-audit', 'A11y Audit', 'WCAG · Screen Reader', 'A11y Audit', 'testing', 'checkcircle', 'emerald', 'Checks contrast, keyboard nav, and ARIA roles', ['a11y', 'accessibility', 'wcag', 'axe', 'aria']],
+  ['lighthouse', 'Perf Audit', 'Lighthouse · CWV', 'Lighthouse', 'testing', 'gauge', 'cyan', 'Scores performance, SEO, and Core Web Vitals', ['lighthouse', 'cwv', 'lcp', 'cls', 'inp', 'speed']],
+  ['benchmark', 'Benchmark', 'p50 · p95 · p99', 'Benchmark', 'testing', 'linechart', 'indigo', 'Tracks repeatable micro or macro perf numbers', ['benchmark', 'hyperfine', 'latency', 'p99', 'perf']],
+  ['coverage-gate', 'Coverage Gate', 'Line · Branch %', 'Coverage', 'testing', 'piechart', 'emerald', 'Enforces minimum test coverage threshold in CI', ['coverage', 'istanbul', 'c8', 'codecov', 'sonar']],
+  ['mock-server', 'Mock Server', 'MSW · WireMock', 'Mock Server', 'testing', 'puzzle', 'slate', 'Stubs external HTTP/gRPC APIs in test runs', ['mock', 'msw', 'wiremock', 'stub', 'fake'], 'dashed'],
+  ['test-fixture', 'Test Fixtures', 'Seeds · Factories', 'Fixtures', 'testing', 'table', 'teal', 'Deterministic seed data and factory builders', ['fixture', 'seed', 'factory', 'faker', 'dataset']],
+  ['smoke-test', 'Smoke Test', 'Post-Deploy Sanity', 'Smoke Test', 'testing', 'play', 'emerald', 'Fast critical-path check after every deploy', ['smoke', 'sanity', 'deploy', 'health', 'verify']],
+  ['regression-suite', 'Regression', 'Full Release Suite', 'Regression', 'testing', 'repeat', 'blue', 'Ensures previously fixed bugs stay fixed', ['regression', 'suite', 'nightly', 'qa', 'verify']],
+  ['bug-report', 'Bug Report', 'Repro · Severity', 'Bug Report', 'testing', 'bug', 'rose', 'Logged defect with steps, expected & actual', ['bug', 'defect', 'repro', 'severity', 'triage']],
+  ['flaky-quarantine', 'Flaky Tests', 'Retry · Quarantine', 'Flaky Tests', 'testing', 'alert', 'amber', 'Tracks and isolates non-deterministic tests', ['flaky', 'retry', 'quarantine', 'ci', 'stability']],
+  ['qa-manual', 'Manual QA', 'Exploratory Check', 'Manual QA', 'testing', 'checklist', 'indigo', 'Human exploratory testing and edge-case hunt', ['qa', 'manual', 'exploratory', 'uat', 'verify']],
+  ['uat-env', 'UAT Sign-Off', 'User Acceptance', 'UAT Sign-Off', 'testing', 'thumbsup', 'emerald', 'Stakeholder validation before production launch', ['uat', 'acceptance', 'signoff', 'qa', 'release']],
+  ['test-matrix', 'Test Matrix', 'OS · Browser · Device', 'Test Matrix', 'testing', 'table', 'cyan', 'Coverage grid across target environments', ['matrix', 'browserstack', 'safari', 'chrome', 'mobile']],
+  ['profiler', 'CPU Profiler', 'Hotpaths · Flame', 'Profiler', 'testing', 'microscope', 'orange', 'Pinpoints CPU bottlenecks and allocations', ['profiler', 'flamegraph', 'pprof', 'perf', 'cpu']],
+  ['static-analysis', 'Static Analysis', 'Sonar · CodeQL', 'Static Check', 'testing', 'scan', 'violet', 'Finds bugs and smells without running code', ['sonar', 'codeql', 'semgrep', 'static', 'lint']],
+  ['test-report', 'Test Report', 'JUnit · HTML Dash', 'Test Report', 'testing', 'info', 'blue', 'Aggregated pass/fail metrics and failure logs', ['report', 'junit', 'allure', 'html', 'ci']],
+  ['qa-blocker', 'Release Blocker', 'Fail · Stop Ship', 'Blocker', 'testing', 'xcircle', 'rose', 'Critical failure halting release promotion', ['blocker', 'fail', 'p0', 'stop', 'qa']],
+
+  // Security & Auth (32)
+  ['iam-policy', 'IAM Policy', 'Least Privilege', 'IAM Policy', 'security', 'shieldcheck', 'indigo', 'Identity and permission boundaries across resources', ['iam', 'policy', 'least privilege', 'permissions', 'aws']],
+  ['sso-saml', 'SSO / SAML', 'Enterprise Login', 'SSO / SAML', 'security', 'key', 'blue', 'Federated enterprise single sign-on integration', ['sso', 'saml', 'okta', 'entra', 'enterprise', 'login']],
+  ['oidc-oauth', 'OIDC / OAuth 2', 'PKCE · Tokens', 'OIDC / OAuth', 'security', 'fingerprint', 'violet', 'Delegated authorization and identity token flow', ['oidc', 'oauth', 'oauth2', 'pkce', 'token', 'auth']],
+  ['rbac-abac', 'RBAC / ABAC', 'Roles · Attributes', 'RBAC / ABAC', 'security', 'users', 'indigo', 'Role- and attribute-based access control engine', ['rbac', 'abac', 'opa', 'casbin', 'roles', 'policy']],
+  ['mfa-totp', 'MFA / TOTP', '2FA · Authenticator', 'MFA / 2FA', 'security', 'fingerprint', 'emerald', 'Second-factor verification for sensitive logins', ['mfa', '2fa', 'totp', 'sms', 'auth', 'security']],
+  ['passkey-webauthn', 'Passkeys', 'WebAuthn · FIDO2', 'Passkeys', 'security', 'key', 'cyan', 'Phishing-resistant passwordless hardware auth', ['passkey', 'webauthn', 'fido2', 'biometric', 'login']],
+  ['jwt-service', 'JWT / JWE', 'Sign · Verify · JWKS', 'JWT / JWKS', 'security', 'key', 'amber', 'Signed or encrypted stateless access tokens', ['jwt', 'jwe', 'jwks', 'rs256', 'token', 'auth']],
+  ['api-key-mgr', 'API Keys', 'Scoped · Rotated', 'API Keys', 'security', 'key', 'orange', 'Programmatic service credentials and quotas', ['api key', 'secret', 'token', 'scope', 'rotation']],
+  ['tls-ssl', 'TLS / SSL Cert', 'HTTPS · ACME · HSTS', 'TLS / Cert', 'security', 'shieldcheck', 'emerald', 'Transport encryption and certificate renewal', ['tls', 'ssl', 'https', 'letsencrypt', 'acme', 'hsts']],
+  ['mtls', 'mTLS Mesh', 'Mutual Cert Auth', 'mTLS', 'security', 'shieldcheck', 'teal', 'Zero-trust mutual certificate service auth', ['mtls', 'istio', 'linkerd', 'mesh', 'cert', 'zero trust']],
+  ['kms-encrypt', 'KMS', 'Envelope Encryption', 'KMS', 'security', 'lockopen', 'violet', 'Managed cryptographic key lifecycle service', ['kms', 'encrypt', 'decrypt', 'cmk', 'aes', 'keys']],
+  ['hsm', 'HSM', 'Hardware Root Key', 'HSM', 'security', 'circuit', 'slate', 'Tamper-resistant hardware cryptographic module', ['hsm', 'fips', 'root', 'signing', 'hardware']],
+  ['secret-rotation', 'Secret Rotation', 'Auto Renew · Lease', 'Secret Rotate', 'security', 'repeat', 'amber', 'Automated periodic credential rotation', ['rotation', 'vault', 'secrets', 'lease', 'ttl']],
+  ['zero-trust', 'Zero Trust', 'Verify Every Call', 'Zero Trust', 'security', 'shieldalert', 'indigo', 'Never trust implicitly by network location', ['zero trust', 'ztna', 'beyondcorp', 'identity'], 'dashed'],
+  ['firewall', 'Firewall', 'L3/L4 Allow · Deny', 'Firewall', 'security', 'shieldban', 'rose', 'Stateful packet filtering and ACL rules', ['firewall', 'acl', 'iptables', 'nacl', 'security group']],
+  ['ddos-shield', 'DDoS Shield', 'Rate · Scrub · Anycast', 'DDoS Shield', 'security', 'shieldalert', 'orange', 'Volumetric and L7 flood mitigation layer', ['ddos', 'cloudflare', 'shield', 'mitigation', 'edge']],
+  ['ids-ips', 'IDS / IPS', 'Intrusion Detect', 'IDS / IPS', 'security', 'radar', 'rose', 'Monitors and blocks suspicious traffic patterns', ['ids', 'ips', 'suricata', 'snort', 'anomaly']],
+  ['siem', 'SIEM', 'Correlate · Threat', 'SIEM', 'security', 'scan', 'violet', 'Central security event aggregation & alerts', ['siem', 'splunk', 'sentinel', 'wazuh', 'logs']],
+  ['soc-team', 'SOC / SecOps', '24/7 Response', 'SOC / SecOps', 'security', 'siren', 'rose', 'Security operations triage and incident team', ['soc', 'secops', 'triage', 'response', 'incident']],
+  ['sec-audit-log', 'Audit Log', 'Immutable · Signed', 'Audit Log', 'security', 'book', 'slate', 'Tamper-evident record of sensitive actions', ['audit', 'compliance', 'soc2', 'immutable', 'trail']],
+  ['sast-scan', 'SAST Scan', 'Code Vuln Check', 'SAST', 'security', 'scan', 'amber', 'Static application security code scanning', ['sast', 'semgrep', 'codeql', 'bandit', 'appsec']],
+  ['dast-scan', 'DAST Scan', 'Live Probe · OWASP', 'DAST', 'security', 'crosshair', 'orange', 'Dynamic testing against running web endpoints', ['dast', 'zap', 'burp', 'owasp', 'pentest']],
+  ['sca-deps', 'SCA / Deps Scan', 'CVE · Lockfile Check', 'SCA / CVE', 'security', 'alert', 'amber', 'Detects vulnerable open-source dependencies', ['sca', 'cve', 'dependabot', 'snyk', 'trivy', 'renovate']],
+  ['sbom', 'SBOM', 'SPDX · CycloneDX', 'SBOM', 'security', 'checklist', 'teal', 'Software bill of materials for supply chain', ['sbom', 'spdx', 'cyclonedx', 'supply chain', 'slsa']],
+  ['secret-scanner', 'Secret Scanner', 'Pre-Commit · Leaks', 'Secret Scan', 'security', 'fingerprint', 'rose', 'Catches leaked tokens and keys before commit', ['gitleaks', 'trufflehog', 'secret', 'leak', 'pre-commit']],
+  ['pen-test', 'Pen Test', 'Red Team · Report', 'Pen Test', 'security', 'target', 'rose', 'Authorized simulated attack assessment', ['pentest', 'red team', 'exploit', 'owasp', 'security']],
+  ['bug-bounty', 'Bug Bounty', 'HackerOne · Triage', 'Bug Bounty', 'security', 'trophy', 'violet', 'External researcher vulnerability disclosure', ['bounty', 'hackerone', 'bugcrowd', 'cvss', 'disclosure']],
+  ['threat-model', 'Threat Model', 'STRIDE · Attack Path', 'Threat Model', 'security', 'shieldalert', 'indigo', 'Design-time analysis of risks and mitigations', ['stride', 'threat', 'risk', 'attack tree', 'appsec']],
+  ['encrypt-rest', 'Encrypt at Rest', 'AES-256 · Disk/DB', 'Enc at Rest', 'security', 'lockopen', 'emerald', 'Protects stored disks, backups, and rows', ['aes', 'tde', 'encryption', 'at rest', 'disk', 'db']],
+  ['pii-masking', 'PII Masking', 'Redact · Tokenize', 'PII Masking', 'security', 'shieldban', 'teal', 'Anonymizes or redacts sensitive user fields', ['pii', 'redact', 'tokenize', 'gdpr', 'privacy', 'dlp']],
+  ['sec-adaptive-throttle', 'Adaptive Throttle', 'Quota · Burst · WAF', 'Throttle', 'security', 'gauge', 'amber', 'Dynamic per-tenant throttling against abusive spikes', ['rate limit', 'throttle', 'quota', 'burst', 'abuse', 'waf']],
+  ['bot-protection', 'Bot Defense', 'Turnstile · CAPTCHA', 'Bot Defense', 'security', 'shieldcheck', 'cyan', 'Prevents scraping, stuffing, and automated abuse', ['captcha', 'turnstile', 'recaptcha', 'bot', 'waf']],
+
+  // Networking & Protocols (30)
+  ['net-router', 'Router', 'L3 Packet Forwarding', 'Router', 'network', 'router', 'blue', 'Routes IP packets across networks and VPCs', ['router', 'l3', 'ip', 'gateway', 'network']],
+  ['net-switch', 'Switch', 'L2 · VLAN · Trunk', 'Switch / L2', 'network', 'cable', 'slate', 'Forwards Ethernet frames inside a LAN segment', ['switch', 'l2', 'ethernet', 'vlan', 'lan']],
+  ['vpc-net', 'VPC Network', 'Isolated Cloud Net', 'VPC', 'network', 'map', 'indigo', 'Logically isolated virtual private cloud', ['vpc', 'vnet', 'network', 'cidr', 'private'], 'dashed'],
+  ['subnet-pub', 'Public Subnet', 'IGW · External IP', 'Public Subnet', 'network', 'wifi', 'cyan', 'Subnet with direct internet gateway routing', ['subnet', 'public', 'igw', 'cidr', 'dmz'], 'dashed'],
+  ['subnet-priv', 'Private Subnet', 'Internal · No Ingress', 'Private Net', 'network', 'shieldcheck', 'emerald', 'Isolated subnet for databases and internal apps', ['subnet', 'private', 'internal', 'nat', 'db'], 'dashed'],
+  ['vlan', 'VLAN', 'Segmented Broadcast', 'VLAN', 'network', 'layers3', 'slate', 'Tagged virtual LAN segmentation', ['vlan', '802.1q', 'segment', 'lan', 'office']],
+  ['nat-gw', 'NAT Gateway', 'Outbound Egress Only', 'NAT Gateway', 'network', 'router', 'teal', 'Allows private nodes outbound internet access', ['nat', 'egress', 'gateway', 'outbound', 'ip']],
+  ['vpn-tunnel', 'VPN Tunnel', 'IPsec · Site-to-Site', 'VPN Tunnel', 'network', 'shieldcheck', 'violet', 'Encrypted tunnel connecting remote networks', ['vpn', 'ipsec', 'openvpn', 'tunnel', 'site-to-site']],
+  ['wireguard', 'WireGuard', 'Fast Mesh · Tailscale', 'WireGuard', 'network', 'wifi', 'emerald', 'Modern lightweight encrypted mesh VPN', ['wireguard', 'tailscale', 'headscale', 'mesh', 'vpn']],
+  ['ssh-bastion', 'SSH Bastion', 'Jump Host · Audit', 'SSH Bastion', 'network', 'ssh', 'amber', 'Hardened jump server for remote admin access', ['ssh', 'bastion', 'jump host', 'ssm', 'admin']],
+  ['http3-quic', 'HTTP/3 / QUIC', 'UDP · 0-RTT · Fast', 'HTTP/3 QUIC', 'network', 'rocket', 'cyan', 'Multiplexed low-latency transport over UDP', ['http3', 'quic', 'udp', 'tls', 'web']],
+  ['tcp-conn', 'TCP Stream', 'Ordered · Reliable', 'TCP', 'network', 'cable', 'blue', 'Connection-oriented reliable byte stream', ['tcp', 'tls', 'socket', 'keepalive', 'transport']],
+  ['udp-dgram', 'UDP Datagram', 'Low-Latency · Lossy', 'UDP', 'network', 'wifi', 'orange', 'Connectionless fast datagrams for media/games', ['udp', 'voip', 'dns', 'gaming', 'streaming']],
+  ['ws-hub', 'WebSocket Hub', 'Full-Duplex · Fanout', 'WS Hub', 'network', 'repeat', 'indigo', 'Stateful persistent socket broker for live apps', ['websocket', 'ws', 'realtime', 'chat', 'socketio']],
+  ['net-long-polling', 'Long Polling', 'HTTP Keep-Alive', 'Long Polling', 'network', 'send', 'teal', 'Fallback real-time HTTP polling when WS unavailable', ['long polling', 'http', 'keepalive', 'realtime', 'fallback']],
+  ['cors-policy', 'CORS Policy', 'Origins · Preflight', 'CORS Policy', 'network', 'shieldcheck', 'amber', 'Controls cross-origin browser request access', ['cors', 'origin', 'preflight', 'options', 'header']],
+  ['rev-tunnel', 'Reverse Tunnel', 'ngrok · Cloudflare', 'Tunnel', 'network', 'cable', 'violet', 'Exposes local services safely via outbound tunnel', ['ngrok', 'cloudflared', 'tunnel', 'localhost', 'webhook']],
+  ['dns-zone', 'DNS Zone', 'A · AAAA · CNAME · TXT', 'DNS Zone', 'network', 'compass', 'blue', 'Authoritative domain records and TTL config', ['dns', 'cname', 'mx', 'txt', 'spf', 'dkim']],
+  ['geodns', 'GeoDNS', 'Nearest Region', 'GeoDNS', 'network', 'map', 'cyan', 'Routes clients to lowest-latency regional PoP', ['geodns', 'latency', 'route53', 'region', 'routing']],
+  ['anycast', 'Anycast IP', 'Global BGP Edge', 'Anycast', 'network', 'radar', 'indigo', 'Single IP announced from many global locations', ['anycast', 'bgp', 'edge', 'cdn', 'ddos']],
+  ['bgp-peer', 'BGP Peering', 'IXP · Autonomous Sys', 'BGP Peer', 'network', 'router', 'slate', 'Border gateway routing between networks/ISPs', ['bgp', 'asn', 'ixp', 'peering', 'transit']],
+  ['port-fwd', 'Port Forward', 'TCP/UDP Mapping', 'Port Forward', 'network', 'sliders', 'slate', 'Maps external port traffic to internal host', ['port', 'forward', 'nat', 'docker', 'expose']],
+  ['conn-pool', 'Socket Pool', 'Keep-Alive · Reuse', 'Socket Pool', 'network', 'layers3', 'emerald', 'Reuses persistent sockets to cut handshake cost', ['pool', 'pgbouncer', 'keepalive', 'http', 'connections']],
+  ['net-load-shedding', 'Load Shedding', 'Queue Cap · 503', 'Load Shed', 'network', 'pause', 'rose', 'Drops excess low-priority requests to keep core healthy', ['load shedding', 'backpressure', '503', 'resilience', 'overload']],
+  ['retry-backoff', 'Retry / Backoff', 'Jitter · Idempotent', 'Retry Backoff', 'network', 'repeat', 'amber', 'Retries transient errors with exponential delay', ['retry', 'backoff', 'jitter', 'idempotent', 'resilience']],
+  ['bulkhead', 'Bulkhead', 'Isolated Pools', 'Bulkhead', 'network', 'building', 'indigo', 'Contains failure inside separate resource pools', ['bulkhead', 'isolation', 'resilience', 'pool']],
+  ['smtp-server', 'SMTP Relay', 'Outbound Email', 'SMTP Relay', 'network', 'mail', 'blue', 'Sends transactional and notification emails', ['smtp', 'ses', 'resend', 'postmark', 'sendgrid', 'email']],
+  ['imap-pop', 'IMAP / POP3', 'Inbound Mail Sync', 'IMAP / Mail', 'network', 'inbox', 'cyan', 'Fetches and syncs mailbox folders on clients', ['imap', 'pop3', 'email', 'mailbox', 'sync']],
+  ['sftp-scp', 'SFTP / SCP', 'Encrypted File Xfer', 'SFTP / SCP', 'network', 'folder', 'teal', 'Secure batch file exchange over SSH', ['sftp', 'scp', 'ftp', 'batch', 'transfer']],
+  ['mqtt-iot', 'MQTT Broker', 'IoT · Lightweight', 'MQTT Broker', 'network', 'wifi', 'emerald', 'Low-bandwidth pub/sub protocol for IoT devices', ['mqtt', 'iot', 'emqx', 'mosquitto', 'telemetry']],
+
+  // Observability & Reliability (30)
+  ['log-collector', 'Log Collector', 'Fluent Bit · Vector', 'Log Collector', 'observe', 'inbox', 'slate', 'Ships logs from hosts and containers to store', ['logs', 'fluentbit', 'vector', 'promtail', 'logstash']],
+  ['structured-logs', 'Structured Logs', 'JSON · Trace ID', 'JSON Logs', 'observe', 'filecode', 'blue', 'Searchable JSON logs correlated by trace ID', ['logs', 'json', 'pino', 'zap', 'serilog', 'correlation']],
+  ['metrics-scrape', 'Metrics Scraper', 'Prometheus · Pull', 'Metrics Pull', 'observe', 'linechart', 'orange', 'Periodically scrapes counters and histograms', ['prometheus', 'metrics', 'scrape', 'exporter', 'promql']],
+  ['dist-trace', 'Dist. Tracing', 'Spans · Waterfall', 'Dist. Tracing', 'observe', 'compass', 'violet', 'Follows a request end-to-end across services', ['trace', 'jaeger', 'tempo', 'zipkin', 'spans']],
+  ['otel-collector', 'OpenTelemetry', 'Traces · Metrics · Logs', 'OpenTelemetry', 'observe', 'radar', 'indigo', 'Vendor-neutral telemetry collection pipeline', ['otel', 'opentelemetry', 'collector', 'otlp', 'telemetry']],
+  ['obs-dashboard', 'Dashboards', 'Grafana · Golden Sig', 'Dashboards', 'observe', 'piechart', 'emerald', 'Visualizes latency, traffic, errors & saturation', ['grafana', 'dashboard', 'kibana', 'golden signals', 'charts']],
+  ['alert-manager', 'Alert Manager', 'Group · Route · Silence', 'Alert Manager', 'observe', 'siren', 'amber', 'Deduplicates and routes firing alert rules', ['alertmanager', 'alert', 'threshold', 'rule', 'ops']],
+  ['on-call', 'On-Call / Page', 'PagerDuty · Opsgenie', 'On-Call', 'observe', 'phone', 'rose', 'Wakes responders with escalation schedules', ['oncall', 'pagerduty', 'opsgenie', 'incident', 'page']],
+  ['war-room', 'War Room', 'Incident Bridge', 'War Room', 'observe', 'video', 'rose', 'Live coordination bridge during P0 outages', ['incident', 'war room', 'bridge', 'sev1', 'mitigate']],
+  ['status-page', 'Status Page', 'Public Uptime', 'Status Page', 'observe', 'heartpulse', 'emerald', 'Communicates outages and maintenance externally', ['status', 'uptime', 'statuspage', 'betterstack', 'outage']],
+  ['uptime-probe', 'Uptime Probe', 'HTTP · Ping · Multi-Reg', 'Uptime Probe', 'observe', 'heartpulse', 'teal', 'External availability checks every minute', ['uptime', 'ping', 'probe', 'check', 'monitoring']],
+  ['synthetic-mon', 'Synthetic Test', 'Scheduled User Flow', 'Synthetic', 'observe', 'play', 'cyan', 'Headless browser checks running continuously', ['synthetic', 'canary', 'checkly', 'datadog', 'monitor']],
+  ['slo-sli', 'SLO / SLI', '99.9% Target', 'SLO / SLI', 'observe', 'target', 'indigo', 'Formal reliability objective and measured ratio', ['slo', 'sli', 'sla', 'availability', 'reliability']],
+  ['error-budget', 'Error Budget', 'Burn Rate Policy', 'Error Budget', 'observe', 'gauge', 'amber', 'Allowable downtime guiding release velocity', ['error budget', 'burn rate', 'slo', 'sre', 'reliability']],
+  ['apm-agent', 'APM Agent', 'Datadog · New Relic', 'APM Agent', 'observe', 'microscope', 'violet', 'In-process runtime tracing and slow-query capture', ['apm', 'datadog', 'new relic', 'dynatrace', 'sentry']],
+  ['flamegraph', 'Flamegraph', 'Stack · CPU Time', 'Flamegraph', 'observe', 'linechart', 'orange', 'Visual call-stack breakdown of CPU/wall time', ['flamegraph', 'pyroscope', 'parca', 'profile', 'cpu']],
+  ['heap-dump', 'Heap Snapshot', 'RAM · Leak Analysis', 'Heap Dump', 'observe', 'ram', 'amber', 'Captures live memory graph to debug OOM leaks', ['heap', 'memory', 'oom', 'leak', 'snapshot']],
+  ['gc-monitor', 'GC Telemetry', 'Pauses · Alloc Rate', 'GC Monitor', 'observe', 'repeat', 'slate', 'Tracks garbage collection pause duration', ['gc', 'jvm', 'v8', 'pause', 'memory']],
+  ['crash-dump', 'Crash Dump', 'Core · Stacktrace', 'Crash Dump', 'observe', 'bug', 'rose', 'Symbolicated native or app crash diagnostics', ['crash', 'sentry', 'dump', 'stacktrace', 'sourcemap']],
+  ['runbook', 'Runbook', 'Playbook · Mitigate', 'Runbook', 'observe', 'book', 'blue', 'Step-by-step guide for resolving known alerts', ['runbook', 'playbook', 'sop', 'oncall', 'ops']],
+  ['postmortem', 'Postmortem', 'Blameless Review', 'Postmortem', 'observe', 'pen', 'violet', 'Timeline, impact & action items after outage', ['postmortem', 'coe', 'rca', 'blameless', 'incident']],
+  ['rca-node', 'Root Cause', '5 Whys · Analysis', 'Root Cause', 'observe', 'microscope', 'rose', 'Verified underlying trigger of an incident', ['rca', 'root cause', '5 whys', 'bug', 'incident']],
+  ['anomaly-detect', 'Anomaly Detect', 'Baseline · Spike', 'Anomaly', 'observe', 'radar', 'fuchsia', 'ML or seasonal drift alerts on metric spikes', ['anomaly', 'ml', 'outlier', 'spike', 'drift']],
+  ['log-retention', 'Log Retention', 'Hot · Warm · Cold', 'Log Archive', 'observe', 'archive', 'slate', 'Lifecycle tiering for compliance & cost control', ['retention', 's3', 'glacier', 'archive', 'logs']],
+  ['audit-export', 'SIEM / Export', 'Parquet · Stream', 'Audit Export', 'observe', 'send', 'teal', 'Streams telemetry to long-term analytics lakes', ['export', 'parquet', 'bigquery', 'snowflake', 'siem']],
+  ['finops-cost', 'Cost Monitor', 'FinOps · Spend Alert', 'Cost / FinOps', 'observe', 'dollar', 'emerald', 'Tracks cloud unit cost and budget anomalies', ['finops', 'cost', 'billing', 'budget', 'cloud']],
+  ['health-check', 'Health Check', '/healthz · Liveness', 'Health Check', 'observe', 'checkcircle', 'emerald', 'Fast endpoint confirming process liveness', ['health', 'healthz', 'liveness', 'k8s', 'probe']],
+  ['readiness-probe', 'Readiness', '/readyz · Traffic Gate', 'Readiness', 'observe', 'play', 'cyan', 'Signals when instance is ready for live traffic', ['readyz', 'readiness', 'warmup', 'k8s', 'probe']],
+  ['heartbeat', 'Heartbeat', 'Lease · Keepalive', 'Heartbeat', 'observe', 'heartpulse', 'rose', 'Periodic worker/node alive pulse', ['heartbeat', 'keepalive', 'lease', 'leader', 'cron']],
+  ['telemetry-sink', 'Telemetry Sink', 'ClickHouse · Loki', 'Telemetry DB', 'observe', 'layers3', 'indigo', 'High-ingest store for traces, logs & events', ['clickhouse', 'loki', 'tempo', 'mimir', 'victoriametrics']],
+
+  // Normal Workflow & Productivity (44)
+  ['wf-idea', 'Idea / Spark', 'Concept · Opportunity', 'Idea / Spark', 'workflow', 'lightbulb', 'amber', 'Initial concept or hypothesis to explore', ['idea', 'brainstorm', 'spark', 'concept', 'innovation']],
+  ['wf-brainstorm', 'Brainstorm', 'Diverge · Cluster', 'Brainstorm', 'workflow', 'brain', 'fuchsia', 'Collaborative ideation and sticky clustering', ['brainstorm', 'workshop', 'ideate', 'sticky', 'miro']],
+  ['wf-discovery', 'Discovery', 'Research · Interviews', 'Discovery', 'workflow', 'compass', 'cyan', 'User interviews, problem framing & evidence', ['discovery', 'research', 'ux', 'interview', 'problem']],
+  ['wf-problem', 'Problem Brief', 'Pain · Scope · Impact', 'Problem Brief', 'workflow', 'alert', 'orange', 'Clearly scoped problem statement and stakes', ['problem', 'brief', 'pain', 'scope', 'context']],
+  ['wf-prd', 'PRD / Spec', 'Goals · Non-Goals', 'PRD / Spec', 'workflow', 'book', 'blue', 'Product requirements document and user flows', ['prd', 'spec', 'requirements', 'product', 'doc']],
+  ['wf-rfc', 'RFC / ADR', 'Design Decision Doc', 'RFC / ADR', 'workflow', 'pen', 'indigo', 'Technical proposal and architecture record', ['rfc', 'adr', 'design doc', 'proposal', 'architecture']],
+  ['wf-wireframe', 'Wireframe', 'Low-Fi Layout', 'Wireframe', 'workflow', 'table', 'slate', 'Quick skeletal UI flow before visual polish', ['wireframe', 'sketch', 'ux', 'layout', 'figma']],
+  ['wf-prototype', 'Prototype', 'Clickable Demo', 'Prototype', 'workflow', 'play', 'violet', 'Interactive mockup for testing user flows', ['prototype', 'figma', 'demo', 'mvp', 'poc']],
+  ['wf-epic', 'Epic', 'Large Initiative', 'Epic', 'workflow', 'layers3', 'indigo', 'Multi-sprint theme grouping related stories', ['epic', 'initiative', 'project', 'roadmap', 'agile']],
+  ['wf-story', 'User Story', 'As a user…', 'User Story', 'workflow', 'bookmark', 'blue', 'Deliverable slice written from user perspective', ['story', 'agile', 'jira', 'acceptance', 'criteria']],
+  ['wf-task', 'Task', 'Actionable Item', 'Task', 'workflow', 'checklist', 'emerald', 'Concrete unit of work assigned to an owner', ['task', 'todo', 'action', 'ticket', 'work']],
+  ['wf-subtask', 'Subtask', 'Small Step · Owner', 'Subtask', 'workflow', 'checklist', 'teal', 'Breakdown step inside a parent task', ['subtask', 'step', 'breakdown', 'todo']],
+  ['wf-checklist', 'Checklist', 'Pre-Flight · DoD', 'Checklist', 'workflow', 'checkcircle', 'emerald', 'Definition of done or launch verification list', ['checklist', 'dod', 'verify', 'qa', 'launch']],
+  ['wf-backlog', 'Backlog', 'Prioritized Queue', 'Backlog', 'workflow', 'inbox', 'slate', 'Ranked list of upcoming tasks and ideas', ['backlog', 'grooming', 'triage', 'queue', 'agile']],
+  ['wf-sprint', 'Sprint', '1–2 Week Cycle', 'Sprint', 'workflow', 'repeat', 'blue', 'Time-boxed delivery iteration with sprint goal', ['sprint', 'scrum', 'iteration', 'agile', 'cycle']],
+  ['wf-kanban', 'Kanban Board', 'To Do · Doing · Done', 'Kanban', 'workflow', 'kanban', 'indigo', 'Visual workflow columns with WIP limits', ['kanban', 'board', 'wip', 'columns', 'trello', 'linear']],
+  ['wf-roadmap', 'Roadmap', 'Now · Next · Later', 'Roadmap', 'workflow', 'map', 'violet', 'High-level strategic timeline across quarters', ['roadmap', 'timeline', 'quarters', 'strategy', 'plan']],
+  ['wf-milestone', 'Milestone', 'Key Checkpoint', 'Milestone', 'workflow', 'trophy', 'amber', 'Major delivery date or phase completion gate', ['milestone', 'checkpoint', 'target', 'launch', 'phase']],
+  ['wf-goal', 'Goal / OKR', 'Objective · Key Result', 'Goal / OKR', 'workflow', 'target', 'emerald', 'Measurable outcome aligned across team', ['goal', 'okr', 'kpi', 'objective', 'outcome']],
+  ['wf-calendar', 'Calendar', 'Events · Bookings', 'Calendar', 'workflow', 'calendar', 'blue', 'Scheduled dates, milestones, and time blocks', ['calendar', 'date', 'event', 'schedule', 'booking']],
+  ['wf-deadline', 'Deadline', 'Due Date · Cut-Off', 'Deadline', 'workflow', 'hourglass', 'rose', 'Hard completion target or submission cutoff', ['deadline', 'due', 'cutoff', 'urgent', 'target']],
+  ['wf-timer', 'Timer / Focus', 'Pomodoro · SLA', 'Timer', 'workflow', 'timer', 'orange', 'Time-boxed focus session or wait interval', ['timer', 'pomodoro', 'duration', 'wait', 'sla']],
+  ['wf-recurring', 'Recurring', 'Daily · Weekly · Mo', 'Recurring', 'workflow', 'repeat', 'teal', 'Repeatable cadence task or ceremony', ['recurring', 'weekly', 'daily', 'monthly', 'routine']],
+  ['wf-standup', 'Daily Standup', 'Yesterday · Today', 'Standup', 'workflow', 'users', 'cyan', 'Short sync covering progress and blockers', ['standup', 'scrum', 'sync', 'daily', 'huddle']],
+  ['wf-planning', 'Planning', 'Estimate · Scope', 'Planning', 'workflow', 'calendar', 'indigo', 'Breaks down work, capacity, and owners', ['planning', 'estimation', 'poker', 'sprint', 'scope']],
+  ['wf-review', 'Design Review', 'Critique · Iterate', 'Review', 'workflow', 'info', 'blue', 'Structured walkthrough for feedback and alignment', ['review', 'critique', 'design', 'sync', 'feedback']],
+  ['wf-approval', 'Approval', 'Gate · Authorized', 'Approval', 'workflow', 'stamp', 'emerald', 'Formal yes/no approval step in a workflow', ['approval', 'approve', 'signoff', 'gate', 'manager']],
+  ['wf-signoff', 'Sign-Off', 'Final Acceptance', 'Sign-Off', 'workflow', 'thumbsup', 'emerald', 'Recorded final acceptance before moving forward', ['signoff', 'accept', 'complete', 'approved', 'done']],
+  ['wf-handoff', 'Handoff', 'Owner Transition', 'Handoff', 'workflow', 'handshake', 'amber', 'Clean transfer from one team or phase to next', ['handoff', 'transfer', 'design', 'dev', 'qa']],
+  ['wf-blocker', 'Blocker', 'Stopped · Needs Fix', 'Blocker', 'workflow', 'xcircle', 'rose', 'Impediment preventing downstream progress', ['blocker', 'blocked', 'impediment', 'risk', 'stop']],
+  ['wf-risk', 'Risk Item', 'Impact · Likelihood', 'Risk', 'workflow', 'alert', 'orange', 'Tracked uncertainty with mitigation plan', ['risk', 'mitigation', 'raid', 'issue', 'plan']],
+  ['wf-dependency', 'Dependency', 'Waits On Upstream', 'Dependency', 'workflow', 'pin', 'violet', 'Cross-team or external prerequisite link', ['dependency', 'blocked', 'upstream', 'link', 'plan'], 'dashed'],
+  ['wf-question', 'Open Question', 'Needs Clarification', 'Open Question', 'workflow', 'help', 'amber', 'Unresolved item requiring a decision or answer', ['question', 'tbd', 'unknown', 'clarify', 'faq'], 'dashed'],
+  ['wf-retro', 'Retrospective', 'Keep · Stop · Try', 'Retro', 'workflow', 'repeat', 'fuchsia', 'Post-cycle reflection to improve team process', ['retro', 'retrospective', 'lessons', 'improve', 'agile']],
+  ['wf-launch', 'Launch / Go-Live', 'Ship · Announce', 'Go-Live', 'workflow', 'rocket', 'emerald', 'Coordinated release to end users', ['launch', 'golive', 'ship', 'gtm', 'release']],
+  ['wf-wiki', 'Wiki / Docs', 'Notion · Confluence', 'Wiki / Docs', 'workflow', 'book', 'blue', 'Living team knowledge base and handbooks', ['wiki', 'docs', 'notion', 'confluence', 'handbook']],
+  ['wf-template', 'Template', 'Reusable Blueprint', 'Template', 'workflow', 'table', 'teal', 'Standardized starting structure for repeated work', ['template', 'blueprint', 'sop', 'boilerplate', 'reuse']],
+  ['wf-folder', 'Folder / Space', 'Project Container', 'Folder', 'workflow', 'folder', 'amber', 'Organizes related documents and assets', ['folder', 'directory', 'space', 'drive', 'project']],
+  ['wf-attachment', 'Attachment', 'PDF · Assets · Files', 'Attachment', 'workflow', 'paperclip', 'slate', 'Supporting file attached to a card or message', ['attachment', 'file', 'upload', 'pdf', 'asset']],
+  ['wf-archive', 'Archive', 'Closed · Read-Only', 'Archive', 'workflow', 'archive', 'slate', 'Retained historical record no longer active', ['archive', 'closed', 'deprecated', 'history', 'cold'], 'dashed'],
+  ['wf-favorite', 'Priority / Star', 'Key Focus Item', 'Starred', 'workflow', 'star', 'amber', 'Highlighted high-value or pinned work item', ['star', 'favorite', 'priority', 'important', 'p1']],
+  ['wf-pause', 'On Hold', 'Paused · Deferred', 'On Hold', 'workflow', 'pause', 'slate', 'Work temporarily paused pending resources', ['hold', 'pause', 'defer', 'icebox', 'parked'], 'dashed'],
+  ['wf-complete', 'Done / Shipped', 'Outcome Achieved', 'Done', 'workflow', 'checkcircle', 'emerald', 'Completed workflow item or milestone', ['done', 'complete', 'closed', 'shipped', 'finished']],
+  ['wf-bookmark', 'Reference', 'Saved Link · Source', 'Reference', 'workflow', 'bookmark', 'cyan', 'Helpful reference doc, spec, or external link', ['bookmark', 'reference', 'source', 'link', 'citation']],
+
+  // Business, People & Operations (40)
+  ['biz-team', 'Team / Squad', 'Cross-Functional', 'Team / Squad', 'business', 'users', 'blue', 'Group of collaborators owning a product area', ['team', 'squad', 'pod', 'people', 'group']],
+  ['biz-stakeholder', 'Stakeholder', 'Sponsor · Exec', 'Stakeholder', 'business', 'briefcase', 'indigo', 'Decision maker or sponsor invested in outcome', ['stakeholder', 'exec', 'sponsor', 'leadership', 'vp']],
+  ['biz-customer', 'Customer', 'Buyer · End User', 'Customer', 'business', 'star', 'emerald', 'Paying account or organization using product', ['customer', 'buyer', 'client', 'account', 'user']],
+  ['biz-partner', 'Partner', 'Integration · Channel', 'Partner', 'business', 'handshake', 'teal', 'External alliance or co-delivery organization', ['partner', 'alliance', 'channel', 'reseller', 'vendor']],
+  ['biz-vendor', 'Vendor / 3rd Pty', 'SaaS · Supplier', 'Vendor', 'business', 'building', 'slate', 'External software or service supplier', ['vendor', 'supplier', 'saas', 'third party', 'procure']],
+  ['biz-org', 'Organization', 'Company · Dept', 'Organization', 'business', 'building', 'indigo', 'Top-level company, business unit, or department', ['company', 'org', 'department', 'enterprise', 'hq']],
+  ['biz-hiring', 'Hiring / Role', 'Open Req · Sourcing', 'Hiring', 'business', 'userplus', 'blue', 'Recruiting pipeline and candidate sourcing', ['hiring', 'recruiting', 'hr', 'talent', 'candidate']],
+  ['biz-interview', 'Interview', 'Screen · Panel · Offer', 'Interview', 'business', 'chat', 'cyan', 'Structured candidate evaluation step', ['interview', 'hr', 'screen', 'offer', 'hiring']],
+  ['biz-onboarding', 'Onboarding', 'Day 1 · Setup · Guide', 'Onboarding', 'business', 'graduation', 'emerald', 'New employee or customer activation flow', ['onboarding', 'activation', 'welcome', 'setup', 'day1']],
+  ['biz-training', 'Training / LMS', 'Workshop · Course', 'Training', 'business', 'graduation', 'violet', 'Skill enablement, courses & certifications', ['training', 'workshop', 'course', 'lms', 'learn']],
+  ['biz-presentation', 'Presentation', 'Slide Deck · Demo', 'Presentation', 'business', 'presentation', 'fuchsia', 'Executive readout, pitch deck, or town hall', ['slides', 'deck', 'presentation', 'demo', 'pitch']],
+  ['biz-meeting', 'Meeting', 'Agenda · Notes', 'Meeting', 'business', 'calendar', 'blue', 'Scheduled sync with agenda and action items', ['meeting', 'agenda', 'notes', 'sync', 'call']],
+  ['biz-video-call', 'Video Call', 'Zoom · Meet · Teams', 'Video Call', 'business', 'video', 'cyan', 'Remote video conferencing or screen share', ['zoom', 'meet', 'teams', 'video', 'call', 'remote']],
+  ['biz-phone-call', 'Phone Call', 'Voice · Hotline', 'Phone Call', 'business', 'phone', 'teal', 'Direct voice call or escalation line', ['phone', 'voice', 'call', 'sales', 'support']],
+  ['biz-email', 'Email', 'Notice · Thread', 'Email', 'business', 'mail', 'blue', 'Written email communication or campaign', ['email', 'mail', 'thread', 'newsletter', 'outreach']],
+  ['biz-inbox', 'Shared Inbox', 'Triage · Queue', 'Shared Inbox', 'business', 'inbox', 'slate', 'Centralized incoming mail or request queue', ['inbox', 'triage', 'requests', 'intake', 'mail']],
+  ['biz-send', 'Campaign Send', 'Broadcast · Drip', 'Broadcast', 'business', 'send', 'orange', 'Scheduled outreach, newsletter, or drip flow', ['campaign', 'drip', 'send', 'marketing', 'email']],
+  ['biz-chat', 'Team Chat', 'Slack · Discord · DM', 'Team Chat', 'business', 'chat', 'violet', 'Real-time workspace messaging channels', ['slack', 'discord', 'teams', 'chat', 'dm']],
+  ['biz-announce', 'Announcement', 'Launch · All-Hands', 'Announce', 'business', 'megaphone', 'amber', 'Wide broadcast to customers or internal org', ['announcement', 'megaphone', 'changelog', 'comms', 'pr']],
+  ['biz-feedback', 'Feedback', 'Input · Sentiment', 'Feedback', 'business', 'thumbsup', 'teal', 'Customer or peer feedback collected for review', ['feedback', 'comment', 'review', 'voice', 'ux']],
+  ['biz-survey', 'Survey / NPS', 'Score · Responses', 'Survey / NPS', 'business', 'checklist', 'indigo', 'Structured questionnaire for quantitative insight', ['survey', 'nps', 'csat', 'form', 'typeform']],
+  ['biz-support', 'Support Agent', 'Helpdesk · Tier 1/2', 'Support', 'business', 'lifebuoy', 'emerald', 'Customer support desk and issue resolution', ['support', 'helpdesk', 'zendesk', 'intercom', 'cs']],
+  ['biz-ticket', 'Support Ticket', 'Case · Priority', 'Ticket', 'business', 'ticket', 'orange', 'Tracked customer request or incident case', ['ticket', 'case', 'zendesk', 'freshdesk', 'support']],
+  ['biz-escalation', 'Escalation', 'Tier 3 · Exec Path', 'Escalation', 'business', 'alert', 'rose', 'Elevates unresolved issues to senior owners', ['escalation', 'urgent', 'tier3', 'sla', 'support']],
+  ['biz-crm', 'CRM / Accounts', 'HubSpot · Salesforce', 'CRM', 'business', 'briefcase', 'blue', 'System of record for leads and customer accounts', ['crm', 'salesforce', 'hubspot', 'leads', 'pipeline']],
+  ['biz-funnel', 'Sales Funnel', 'Lead → SQL → Closed', 'Sales Funnel', 'business', 'filter', 'violet', 'Conversion stages from visitor to paying buyer', ['funnel', 'conversion', 'leads', 'mql', 'sql', 'growth']],
+  ['biz-pricing', 'Pricing / Plan', 'Tier · Seat · Usage', 'Pricing', 'business', 'tag', 'amber', 'Subscription plans, tiers, and metering rules', ['pricing', 'tier', 'subscription', 'saas', 'usage']],
+  ['biz-checkout', 'Checkout / Pay', 'Stripe · Card · ACH', 'Payment', 'business', 'card', 'emerald', 'Card, bank, or wallet payment capture flow', ['payment', 'stripe', 'checkout', 'card', 'billing']],
+  ['biz-wallet', 'Wallet / Balance', 'Credits · Ledger', 'Wallet', 'business', 'wallet', 'teal', 'Customer credits, payouts, or account balance', ['wallet', 'credits', 'payout', 'ledger', 'balance']],
+  ['biz-invoice', 'Invoice', 'Bill · Net-30 · Tax', 'Invoice', 'business', 'receipt', 'blue', 'Generated invoice with tax and payment terms', ['invoice', 'billing', 'ar', 'tax', 'pdf']],
+  ['biz-receipt', 'Receipt', 'Paid · Proof', 'Receipt', 'business', 'receipt', 'emerald', 'Confirmation of completed financial transaction', ['receipt', 'paid', 'confirmation', 'expense']],
+  ['biz-budget', 'Budget / Plan', 'CapEx · OpEx · Q4', 'Budget', 'business', 'calculator', 'slate', 'Department spend allocation and forecasting', ['budget', 'finance', 'forecast', 'opex', 'capex']],
+  ['biz-revenue', 'Revenue / ARR', 'MRR · Churn · LTV', 'Revenue / ARR', 'business', 'linechart', 'emerald', 'Recurring revenue, growth, and retention KPIs', ['revenue', 'arr', 'mrr', 'churn', 'ltv', 'cac']],
+  ['biz-kpi', 'KPI Report', 'Scorecard · Metrics', 'KPI Report', 'business', 'piechart', 'indigo', 'Executive business performance summary', ['kpi', 'metrics', 'scorecard', 'bi', 'report']],
+  ['biz-contract', 'Contract / MSA', 'Redline · eSign', 'Contract', 'business', 'stamp', 'slate', 'Customer or vendor agreement awaiting signature', ['contract', 'msa', 'docusign', 'nda', 'sow']],
+  ['biz-legal', 'Legal Review', 'Terms · IP · Liability', 'Legal Review', 'business', 'scale', 'violet', 'Counsel review for terms, IP, and exposure', ['legal', 'counsel', 'tos', 'ip', 'privacy']],
+  ['biz-compliance', 'Compliance', 'SOC2 · ISO · GDPR', 'Compliance', 'business', 'shieldcheck', 'emerald', 'Regulatory readiness and control attestation', ['compliance', 'soc2', 'iso27001', 'gdpr', 'hipaa']],
+  ['biz-qr-check', 'QR / Check-In', 'Scan · Pass · ID', 'QR / Scan', 'business', 'qrcode', 'cyan', 'Physical-to-digital scan, badge, or check-in', ['qr', 'barcode', 'checkin', 'badge', 'ticket']],
+  ['biz-expense', 'Expense / Cost', 'Approve · Reimburse', 'Expense', 'business', 'dollar', 'orange', 'Team spend submission and reimbursement flow', ['expense', 'cost', 'reimburse', 'finance', 'receipt']],
+  ['biz-archive-rec', 'Record Retention', 'Tax · Legal Hold', 'Records', 'business', 'folder', 'slate', 'Long-term business record retention policy', ['retention', 'records', 'tax', 'legal hold', 'archive'], 'dashed']
+]
+
+SYSTEM_DESIGN_BLOCKS.push(...expandBlocks(EXTRA_SYSTEM_DESIGN_BLOCKS))
+
 /**
  * Draws a crisp, compact Eraser-style vector glyph inside a 34×34 icon tile.
  */
@@ -3683,6 +4129,471 @@ function buildIconPrimitives(
         ln('p', [[0, 0], [0, 18]], 1.6, 11, 8),
         ln('f', [[0, 0], [13, 2], [10, 6], [13, 10], [0, 10]], 1.5, 11, 8)
       ]
+    case 'code':
+    case 'brackets':
+      return [
+        ln('l', [[5, 0], [0, 6], [5, 12]], 1.6, 8, 11),
+        ln('r', [[0, 0], [5, 6], [0, 12]], 1.6, 21, 11),
+        ln('s', [[3, 0], [0, 12]], 1.4, 15.5, 11)
+      ]
+    case 'terminal':
+    case 'ssh':
+      return [
+        rc('f', 8, 9, 18, 16, 'transparent', 1.4, true),
+        ln('p', [[0, 0], [4, 3.5], [0, 7]], 1.6, 12, 13.5),
+        ln('u', [[0, 0], [5, 0]], 1.6, 18, 20.5)
+      ]
+    case 'filecode':
+    case 'book':
+      return [
+        rc('p', 9, 8, 16, 18, 'transparent', 1.4, true),
+        ln('l1', [[0, 0], [9, 0]], 1.4, 12.5, 13),
+        ln('l2', [[0, 0], [9, 0]], 1.4, 12.5, 17),
+        ln('l3', [[0, 0], [6, 0]], 1.4, 12.5, 21)
+      ]
+    case 'binary':
+      return [
+        el('a', 9, 9, 6, 8),
+        ln('b', [[0, 0], [0, 8]], 1.6, 21, 9),
+        ln('c', [[0, 0], [0, 8]], 1.6, 12, 18),
+        el('d', 18, 18, 6, 8)
+      ]
+    case 'regex':
+      return [
+        el('d', 9, 19, 4, 4, color, 1),
+        ln('a1', [[0, 5], [10, 5]], 1.5, 15, 10),
+        ln('a2', [[5, 0], [5, 10]], 1.5, 15, 10),
+        ln('a3', [[1.5, 1.5], [8.5, 8.5]], 1.4, 15, 10)
+      ]
+    case 'bug':
+      return [
+        el('b', 11, 11, 12, 14),
+        ln('h', [[0, 0], [8, 0]], 1.5, 13, 11),
+        ln('l1', [[0, 0], [3, 0]], 1.4, 8, 16),
+        ln('l2', [[0, 0], [3, 0]], 1.4, 23, 16),
+        ln('l3', [[0, 0], [3, 0]], 1.4, 8, 21),
+        ln('l4', [[0, 0], [3, 0]], 1.4, 23, 21)
+      ]
+    case 'func':
+      return [
+        ln('f', [[6, 0], [3, 0], [2, 16], [0, 16]], 1.7, 13, 9),
+        ln('b', [[0, 0], [8, 0]], 1.6, 12, 16)
+      ]
+    case 'pkg':
+    case 'archive':
+      return [
+        rc('b', 9, 12, 16, 13, 'transparent', 1.4, true),
+        rc('t', 8, 8, 18, 5, 'transparent', 1.4, true),
+        ln('h', [[0, 0], [6, 0]], 1.5, 14, 17.5)
+      ]
+    case 'hammer':
+      return [
+        rc('hd', 10, 8, 13, 6, 'transparent', 1.4, true),
+        ln('st', [[0, 0], [0, 13]], 1.9, 16.5, 14)
+      ]
+    case 'settings':
+      return [
+        el('o', 9, 9, 16, 16),
+        el('i', 14, 14, 6, 6)
+      ]
+    case 'sliders':
+      return [
+        ln('l1', [[0, 0], [16, 0]], 1.4, 9, 11),
+        ln('l2', [[0, 0], [16, 0]], 1.4, 9, 17),
+        ln('l3', [[0, 0], [16, 0]], 1.4, 9, 23),
+        el('k1', 12, 9, 4, 4, color, 1),
+        el('k2', 19, 15, 4, 4, color, 1),
+        el('k3', 14, 21, 4, 4, color, 1)
+      ]
+    case 'layers3':
+      return [
+        ln('t', [[8, 0], [16, 4], [8, 8], [0, 4], [8, 0]], 1.4, 9, 8),
+        ln('m', [[0, 0], [8, 4], [16, 0]], 1.4, 9, 16),
+        ln('b', [[0, 0], [8, 4], [16, 0]], 1.4, 9, 21)
+      ]
+    case 'puzzle':
+      return [
+        rc('a', 9, 9, 9, 9, 'transparent', 1.4),
+        rc('b', 16, 16, 9, 9, 'transparent', 1.4)
+      ]
+    case 'keyboard':
+      return [
+        rc('f', 7, 11, 20, 12, 'transparent', 1.4, true),
+        ln('r1', [[0, 0], [12, 0]], 1.6, 11, 15),
+        ln('r2', [[0, 0], [8, 0]], 1.6, 13, 19.5)
+      ]
+    case 'monitor':
+    case 'presentation':
+      return [
+        rc('s', 8, 9, 18, 13, 'transparent', 1.4, true),
+        ln('st', [[0, 0], [0, 3]], 1.5, 17, 22),
+        ln('ba', [[0, 0], [10, 0]], 1.5, 12, 25)
+      ]
+    case 'laptop':
+      return [
+        rc('s', 9, 9, 16, 11, 'transparent', 1.4, true),
+        ln('b', [[0, 0], [20, 0]], 1.8, 7, 23)
+      ]
+    case 'usb':
+    case 'cable':
+      return [
+        rc('p', 12, 13, 10, 12, 'transparent', 1.4, true),
+        ln('l', [[0, 0], [0, 5]], 1.6, 15, 8),
+        ln('r', [[0, 0], [0, 5]], 1.6, 19, 8)
+      ]
+    case 'circuit':
+    case 'ram':
+      return [
+        rc('c', 10, 10, 14, 14, 'transparent', 1.4, true),
+        rc('i', 14, 14, 6, 6, 'transparent', 1.2),
+        ln('p1', [[0, 0], [0, 3]], 1.4, 14, 7),
+        ln('p2', [[0, 0], [0, 3]], 1.4, 20, 7),
+        ln('p3', [[0, 0], [0, 3]], 1.4, 14, 24),
+        ln('p4', [[0, 0], [0, 3]], 1.4, 20, 24)
+      ]
+    case 'gitcommit':
+      return [
+        ln('l', [[0, 0], [18, 0]], 1.6, 8, 17),
+        el('c', 13, 13, 8, 8, '#ffffff', 1.6)
+      ]
+    case 'gitpr':
+      return [
+        el('a', 9, 9, 5, 5),
+        el('b', 9, 20, 5, 5),
+        el('c', 20, 20, 5, 5),
+        ln('v', [[0, 0], [0, 6]], 1.4, 11.5, 14),
+        ln('r', [[0, 0], [6, 0], [6, 8]], 1.4, 16, 12)
+      ]
+    case 'gitmerge':
+      return [
+        el('a', 9, 9, 5, 5),
+        el('b', 9, 20, 5, 5),
+        el('c', 20, 15, 5, 5),
+        ln('v', [[0, 0], [0, 6]], 1.4, 11.5, 14),
+        ln('m', [[0, 0], [6, 4]], 1.4, 14, 12)
+      ]
+    case 'gitcompare':
+      return [
+        ln('t', [[0, 0], [14, 0]], 1.6, 10, 13),
+        ln('b', [[14, 0], [0, 0]], 1.6, 10, 21),
+        el('d1', 9, 11, 4, 4, color, 1),
+        el('d2', 21, 19, 4, 4, color, 1)
+      ]
+    case 'tag':
+      return [
+        ln('t', [[0, 7], [7, 0], [16, 0], [16, 9], [9, 16], [0, 7]], 1.5, 9, 9),
+        el('h', 19, 12, 3, 3, color, 1)
+      ]
+    case 'history':
+    case 'rollback':
+    case 'repeat':
+      return [
+        el('c', 9, 9, 16, 16),
+        ln('h', [[0, 0], [0, 5], [4, 7]], 1.5, 17, 13),
+        ln('a', [[0, 0], [4, 0], [4, 4]], 1.4, 9, 9)
+      ]
+    case 'rocket':
+      return [
+        ln('b', [[7, 0], [13, 8], [13, 16], [1, 16], [1, 8], [7, 0]], 1.5, 10, 8),
+        el('w', 15, 14, 4, 4)
+      ]
+    case 'filter':
+      return [
+        ln('f', [[0, 0], [18, 0], [11, 9], [11, 16], [7, 14], [7, 9], [0, 0]], 1.5, 8, 9)
+      ]
+    case 'testtube':
+    case 'flask':
+    case 'microscope':
+      return [
+        ln('t', [[0, 0], [8, 0]], 1.6, 13, 9),
+        ln('b', [[2, 0], [2, 6], [0, 15], [12, 15], [10, 6], [10, 0]], 1.5, 11, 9),
+        ln('l', [[0, 0], [9, 0]], 1.5, 12.5, 19)
+      ]
+    case 'gauge':
+      return [
+        ln('a', [[0, 10], [3, 3], [9, 0], [15, 3], [18, 10]], 1.6, 8, 11),
+        ln('n', [[0, 7], [6, 0]], 1.7, 17, 14),
+        el('c', 15, 19, 4, 4, color, 1)
+      ]
+    case 'shieldcheck':
+    case 'shieldalert':
+    case 'shieldban':
+      return [
+        ln('sh', [[8, 0], [16, 3], [15, 11], [8, 16], [1, 11], [0, 3], [8, 0]], 1.5, 9, 9),
+        ln('in', icon === 'shieldcheck' ? [[0, 3], [2.5, 6], [7, 0]] : [[0, 0], [0, 6]], 1.6, icon === 'shieldcheck' ? 13.5 : 17, 13.5)
+      ]
+    case 'fingerprint':
+    case 'scan':
+      return [
+        el('o', 9, 9, 16, 16),
+        el('m', 12.5, 12.5, 9, 9),
+        el('i', 15.5, 15.5, 3, 3, color, 1)
+      ]
+    case 'key':
+      return [
+        el('h', 8, 12, 9, 9),
+        ln('s', [[0, 0], [9, 0], [9, 4]], 1.6, 17, 16.5),
+        ln('t', [[0, 0], [0, 3]], 1.5, 22.5, 16.5)
+      ]
+    case 'router':
+    case 'wifi':
+      return [
+        rc('b', 8, 17, 18, 7, 'transparent', 1.5, true),
+        ln('w1', [[0, 4], [6, 0], [12, 4]], 1.4, 11, 9),
+        ln('w2', [[0, 2], [3, 0], [6, 2]], 1.4, 14, 12.5),
+        el('d', 11, 19.5, 2, 2, color, 1)
+      ]
+    case 'lockopen':
+      return [
+        rc('b', 10, 16, 14, 10, 'transparent', 1.5, true),
+        ln('sh', [[0, 6], [0, 2], [2, 0], [6, 0], [8, 2]], 1.5, 13, 10)
+      ]
+    case 'siren':
+      return [
+        ln('d', [[0, 10], [2, 2], [10, 2], [12, 10], [0, 10]], 1.5, 11, 12),
+        ln('r1', [[0, 3], [0, 0]], 1.5, 17, 8),
+        ln('r2', [[0, 2], [3, 0]], 1.4, 22, 9),
+        ln('r3', [[3, 2], [0, 0]], 1.4, 9, 9)
+      ]
+    case 'heartpulse':
+      return [
+        ln('w', [[0, 6], [4, 6], [7, 0], [10, 12], [13, 6], [18, 6]], 1.7, 8, 11)
+      ]
+    case 'target':
+    case 'crosshair':
+    case 'radar':
+      return [
+        el('o', 8, 8, 18, 18),
+        el('m', 12, 12, 10, 10),
+        el('i', 15.5, 15.5, 3, 3, color, 1)
+      ]
+    case 'lightbulb':
+    case 'brain':
+      return [
+        el('b', 10, 8, 14, 13),
+        ln('n', [[0, 0], [6, 0]], 1.6, 14, 24),
+        ln('f', [[0, 0], [8, 0]], 1.4, 13, 21.5)
+      ]
+    case 'kanban':
+      return [
+        rc('c1', 8, 9, 5, 16, 'transparent', 1.4),
+        rc('c2', 14.5, 9, 5, 11, 'transparent', 1.4),
+        rc('c3', 21, 9, 5, 14, 'transparent', 1.4)
+      ]
+    case 'checklist':
+    case 'checkcircle':
+      return [
+        el('c', 8, 8, 18, 18),
+        ln('ck', [[0, 3.5], [3, 7], [8, 0]], 1.7, 13, 13.5)
+      ]
+    case 'calendar':
+      return [
+        rc('f', 8, 10, 18, 15, 'transparent', 1.4, true),
+        ln('h', [[0, 0], [18, 0]], 1.4, 8, 15),
+        ln('p1', [[0, 0], [0, 3]], 1.5, 13, 8),
+        ln('p2', [[0, 0], [0, 3]], 1.5, 21, 8)
+      ]
+    case 'timer':
+    case 'hourglass':
+      return [
+        el('c', 9, 10, 16, 16),
+        ln('t', [[0, 0], [6, 0]], 1.6, 14, 8),
+        ln('n', [[0, 0], [0, 5], [3.5, 7]], 1.5, 17, 14)
+      ]
+    case 'bookmark':
+      return [
+        ln('b', [[0, 0], [12, 0], [12, 17], [6, 12], [0, 17], [0, 0]], 1.5, 11, 8.5)
+      ]
+    case 'trophy':
+      return [
+        rc('c', 10, 9, 14, 9, 'transparent', 1.5, true),
+        ln('s', [[0, 0], [0, 6]], 1.6, 17, 18),
+        ln('b', [[0, 0], [10, 0]], 1.6, 12, 24)
+      ]
+    case 'pen':
+      return [
+        ln('p', [[0, 15], [3, 12], [13, 2], [16, 5], [6, 15], [0, 15]], 1.5, 9, 9)
+      ]
+    case 'mail':
+    case 'inbox':
+    case 'send':
+      return [
+        rc('e', 8, 11, 18, 13, 'transparent', 1.4, true),
+        ln('v', [[0, 0], [9, 6.5], [18, 0]], 1.4, 8, 12)
+      ]
+    case 'chat':
+      return [
+        rc('b', 8, 9, 18, 13, 'transparent', 1.4, true),
+        ln('t', [[0, 0], [3, 4], [7, 0]], 1.4, 11, 22)
+      ]
+    case 'phone':
+      return [
+        rc('p', 12, 8, 10, 18, 'transparent', 1.4, true),
+        el('d', 16, 22.5, 2, 2, color, 1)
+      ]
+    case 'video':
+      return [
+        rc('c', 8, 11, 13, 12, 'transparent', 1.4, true),
+        ln('l', [[0, 4], [5, 0], [5, 9], [0, 5]], 1.4, 21, 12.5)
+      ]
+    case 'users':
+    case 'userplus':
+      return [
+        el('h1', 9, 9, 7, 7),
+        el('h2', 18, 10, 6, 6),
+        ln('b1', [[0, 5], [2, 0], [10, 0], [12, 5]], 1.5, 7, 19),
+        ln('b2', [[0, 0], [7, 0], [8, 4]], 1.4, 18, 20)
+      ]
+    case 'briefcase':
+    case 'wallet':
+    case 'card':
+      return [
+        rc('b', 8, 12, 18, 13, 'transparent', 1.4, true),
+        ln('h', [[0, 3], [0, 0], [8, 0], [8, 3]], 1.4, 13, 9),
+        ln('s', [[0, 0], [18, 0]], 1.3, 8, 17.5)
+      ]
+    case 'building':
+      return [
+        rc('b', 10, 8, 14, 18, 'transparent', 1.4),
+        ln('w1', [[0, 0], [2, 0]], 1.6, 13.5, 13),
+        ln('w2', [[0, 0], [2, 0]], 1.6, 18.5, 13),
+        ln('w3', [[0, 0], [2, 0]], 1.6, 13.5, 17.5),
+        ln('w4', [[0, 0], [2, 0]], 1.6, 18.5, 17.5)
+      ]
+    case 'handshake':
+    case 'lifebuoy':
+      return [
+        el('o', 8, 8, 18, 18),
+        el('i', 13, 13, 8, 8),
+        ln('l1', [[0, 0], [4, 4]], 1.3, 10, 10),
+        ln('l2', [[0, 0], [4, 4]], 1.3, 20, 20)
+      ]
+    case 'receipt':
+      return [
+        rc('p', 10, 8, 14, 18, 'transparent', 1.4),
+        ln('l1', [[0, 0], [8, 0]], 1.4, 13, 13),
+        ln('l2', [[0, 0], [8, 0]], 1.4, 13, 17),
+        ln('l3', [[0, 0], [5, 0]], 1.4, 13, 21)
+      ]
+    case 'dollar':
+      return [
+        ln('v', [[0, 0], [0, 18]], 1.5, 17, 8),
+        ln('s', [[8, 2], [2, 0], [0, 4], [8, 8], [6, 12], [0, 10]], 1.5, 13, 11)
+      ]
+    case 'scale':
+      return [
+        ln('p', [[0, 0], [0, 16]], 1.5, 17, 9),
+        ln('b', [[0, 0], [16, 0]], 1.5, 9, 12),
+        ln('l', [[0, 0], [3, 6], [-3, 6], [0, 0]], 1.3, 10, 12),
+        ln('r', [[0, 0], [3, 6], [-3, 6], [0, 0]], 1.3, 24, 12)
+      ]
+    case 'ticket':
+      return [
+        rc('t', 8, 12, 18, 10, 'transparent', 1.4, true),
+        ln('p', [[0, 0], [0, 10]], 1.4, 19, 12)
+      ]
+    case 'megaphone':
+      return [
+        ln('m', [[0, 6], [12, 0], [12, 14], [0, 8], [0, 6]], 1.5, 10, 10),
+        ln('h', [[0, 0], [0, 6]], 1.5, 13, 18)
+      ]
+    case 'thumbsup':
+    case 'stamp':
+      return [
+        rc('t', 13, 14, 11, 10, 'transparent', 1.4, true),
+        rc('s', 9, 14, 4, 10, 'transparent', 1.4),
+        ln('th', [[0, 6], [3, 0], [5, 0], [5, 6]], 1.4, 14, 8)
+      ]
+    case 'star':
+      return [
+        ln('s', [[8, 0], [10.5, 5.5], [16, 6], [12, 10], [13, 16], [8, 13], [3, 16], [4, 10], [0, 6], [5.5, 5.5], [8, 0]], 1.4, 9, 9)
+      ]
+    case 'folder':
+      return [
+        ln('f', [[0, 3], [6, 3], [8, 0], [18, 0], [18, 14], [0, 14], [0, 3]], 1.5, 8, 10)
+      ]
+    case 'paperclip':
+      return [
+        rc('o', 12, 8, 10, 18, 'transparent', 1.4, true),
+        rc('i', 14.5, 11, 5, 11, 'transparent', 1.3, true)
+      ]
+    case 'alert':
+      return [
+        ln('t', [[9, 0], [18, 16], [0, 16], [9, 0]], 1.5, 8, 9),
+        ln('e', [[0, 0], [0, 6]], 1.7, 17, 14),
+        el('d', 16, 21.5, 2, 2, color, 1)
+      ]
+    case 'info':
+    case 'help':
+      return [
+        el('c', 8, 8, 18, 18),
+        ln('i', [[0, 0], [0, 6]], 1.7, 17, 15.5),
+        el('d', 16, 11.5, 2, 2, color, 1)
+      ]
+    case 'xcircle':
+      return [
+        el('c', 8, 8, 18, 18),
+        ln('x1', [[0, 0], [7, 7]], 1.6, 13.5, 13.5),
+        ln('x2', [[7, 0], [0, 7]], 1.6, 13.5, 13.5)
+      ]
+    case 'play':
+      return [
+        ln('p', [[0, 0], [12, 7.5], [0, 15], [0, 0]], 1.6, 12, 9.5)
+      ]
+    case 'pause':
+      return [
+        rc('l', 11, 9, 4, 16, 'transparent', 1.5),
+        rc('r', 19, 9, 4, 16, 'transparent', 1.5)
+      ]
+    case 'compass':
+    case 'map':
+      return [
+        el('c', 8, 8, 18, 18),
+        ln('n', [[0, 8], [3, 3], [8, 0], [5, 5], [0, 8]], 1.4, 13, 13)
+      ]
+    case 'piechart':
+      return [
+        el('c', 8, 8, 18, 18),
+        ln('r1', [[0, 0], [0, 9]], 1.4, 17, 8),
+        ln('r2', [[0, 0], [8.5, 3]], 1.4, 17, 17)
+      ]
+    case 'linechart':
+      return [
+        ln('ax', [[0, 0], [0, 16], [17, 16]], 1.4, 9, 9),
+        ln('l', [[0, 12], [5, 7], [10, 9], [16, 2]], 1.6, 10, 10)
+      ]
+    case 'table':
+      return [
+        rc('f', 8, 9, 18, 16, 'transparent', 1.4, true),
+        ln('h', [[0, 0], [18, 0]], 1.4, 8, 14.5),
+        ln('v', [[0, 0], [0, 10.5]], 1.4, 17, 14.5)
+      ]
+    case 'calculator':
+      return [
+        rc('f', 10, 8, 14, 18, 'transparent', 1.4, true),
+        rc('s', 12.5, 10.5, 9, 4, 'transparent', 1.2),
+        ln('d1', [[0, 0], [2, 0]], 1.6, 13, 18),
+        ln('d2', [[0, 0], [2, 0]], 1.6, 19, 18),
+        ln('d3', [[0, 0], [2, 0]], 1.6, 13, 22),
+        ln('d4', [[0, 0], [2, 0]], 1.6, 19, 22)
+      ]
+    case 'qrcode':
+      return [
+        rc('a', 9, 9, 6, 6, 'transparent', 1.4),
+        rc('b', 19, 9, 6, 6, 'transparent', 1.4),
+        rc('c', 9, 19, 6, 6, 'transparent', 1.4),
+        rc('d', 19, 19, 6, 6, color, 1)
+      ]
+    case 'graduation':
+      return [
+        ln('c', [[9, 0], [18, 4.5], [9, 9], [0, 4.5], [9, 0]], 1.5, 8, 10),
+        ln('b', [[0, 0], [0, 5], [10, 5], [10, 0]], 1.4, 12, 17)
+      ]
+    case 'pin':
+      return [
+        el('h', 12, 8, 10, 10),
+        ln('s', [[0, 0], [0, 8]], 1.7, 17, 18)
+      ]
     default:
       return []
   }
@@ -3913,6 +4824,76 @@ function makeNoteCard(
   ]
 }
 
+const ICON_ONLY_SIZE = 52
+
+function scaleGlyphs(
+  items: SystemDesignSkeleton[],
+  tileX: number,
+  tileY: number,
+  scale: number
+): SystemDesignSkeleton[] {
+  return items.map((item) => {
+    const x = tileX + (item.x - tileX) * scale
+    const y = tileY + (item.y - tileY) * scale
+    if (item.type === 'line') {
+      const points = item.points.map(([px, py]): [number, number] => [px * scale, py * scale])
+      return {
+        ...item,
+        x,
+        y,
+        width: item.width * scale,
+        height: item.height * scale,
+        points,
+        strokeWidth: item.strokeWidth ? Number((item.strokeWidth * 1.15).toFixed(2)) : 1.8
+      }
+    }
+    if (item.type === 'text') return { ...item, x, y }
+    return {
+      ...item,
+      x,
+      y,
+      width: item.width * scale,
+      height: item.height * scale,
+      strokeWidth: item.strokeWidth ? Number((item.strokeWidth * 1.15).toFixed(2)) : 1.8
+    }
+  })
+}
+
+function makeIconOnly(
+  id: string,
+  center: { x: number; y: number },
+  icon: SystemDesignIconKey,
+  tone: ToneKey
+): SystemDesignSkeleton[] {
+  const palette = SYSTEM_DESIGN_TONES[tone]
+  const groupIds = [`grp-${id}`]
+  const size = ICON_ONLY_SIZE
+  const x = Math.round(center.x - size / 2)
+  const y = Math.round(center.y - size / 2)
+  const tile: SkeletonShape = {
+    id,
+    type: 'rectangle',
+    x,
+    y,
+    width: size,
+    height: size,
+    strokeColor: palette.border,
+    backgroundColor: palette.softBg,
+    fillStyle: 'solid',
+    strokeWidth: 1.25,
+    roughness: 0,
+    roundness: { type: 3 },
+    groupIds
+  }
+  const glyphs = scaleGlyphs(
+    buildIconPrimitives(icon, id, x, y, palette.accent, groupIds),
+    x,
+    y,
+    size / 34
+  )
+  return [tile, ...glyphs]
+}
+
 export function buildBlockSkeletons(
   blockId: string,
   center: { x: number; y: number },
@@ -3995,6 +4976,10 @@ export function buildBlockSkeletons(
         }
       }
     ]
+  }
+
+  if (block.category === 'icons') {
+    return makeIconOnly(id, center, block.icon, block.tone)
   }
 
   return makeCard(

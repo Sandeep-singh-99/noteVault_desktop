@@ -277,12 +277,34 @@ export const SYSTEM_DESIGN_TONES = {
 
 export type ToneKey = keyof typeof SYSTEM_DESIGN_TONES
 
+export type IconGroup =
+  | 'coding'
+  | 'gitci'
+  | 'testing'
+  | 'security'
+  | 'network'
+  | 'observe'
+  | 'workflow'
+  | 'business'
+
+export const ICON_GROUPS: Array<{ id: IconGroup; label: string }> = [
+  { id: 'coding', label: 'Coding' },
+  { id: 'gitci', label: 'Git / CI' },
+  { id: 'testing', label: 'Testing' },
+  { id: 'security', label: 'Security' },
+  { id: 'network', label: 'Network' },
+  { id: 'observe', label: 'Observe' },
+  { id: 'workflow', label: 'Workflow' },
+  { id: 'business', label: 'Business' }
+]
+
 export interface SystemDesignBlock {
   id: string
   title: string
   subtitle: string
   shortLabel: string
   category: SystemDesignCategory
+  group?: IconGroup
   icon: SystemDesignIconKey
   tone: ToneKey
   description: string
@@ -3374,22 +3396,12 @@ export const SYSTEM_DESIGN_BLOCKS: SystemDesignBlock[] = [
   }
 ]
 
-type ExtraBlockGroup =
-  | 'coding'
-  | 'gitci'
-  | 'testing'
-  | 'security'
-  | 'network'
-  | 'observe'
-  | 'workflow'
-  | 'business'
-
 type ExtraBlockTuple = [
   id: string,
   title: string,
   subtitle: string,
   shortLabel: string,
-  group: ExtraBlockGroup,
+  group: IconGroup,
   icon: SystemDesignIconKey,
   tone: ToneKey,
   description: string,
@@ -3405,6 +3417,7 @@ function expandBlocks(rows: ExtraBlockTuple[]): SystemDesignBlock[] {
       subtitle,
       shortLabel,
       category: 'icons',
+      group,
       icon,
       tone,
       description,

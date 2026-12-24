@@ -223,14 +223,28 @@ import {
 import { Input } from '@/components/ui/input'
 import { HintTooltip } from '@/components/ui/tooltip'
 import {
+  ICON_GROUPS,
   SYSTEM_DESIGN_BLOCKS,
   SYSTEM_DESIGN_CATEGORIES,
   SYSTEM_DESIGN_TONES,
   buildBlockSkeletons,
+  type IconGroup,
   type SystemDesignCategory,
   type SystemDesignIconKey,
   type SystemDesignSkeleton
 } from './system-design-kits'
+
+const CORE_NODE_CATEGORY_IDS = new Set<SystemDesignCategory>([
+  'frontend',
+  'mobile',
+  'backend',
+  'ai',
+  'data',
+  'messaging',
+  'ops',
+  'layout'
+])
+const CLOUD_NODE_CATEGORY_IDS = new Set<SystemDesignCategory>(['aws', 'gcp', 'azure', 'platforms'])
 
 const BLOCK_ICONS: Record<SystemDesignIconKey, LucideIcon> = {
   user: User,
@@ -531,6 +545,8 @@ export function ExcalidrawDocument({
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved')
   const [trayOpen, setTrayOpen] = useState(false)
   const [activeCategory, setActiveCategory] = useState<SystemDesignCategory>('frontend')
+  const [lastNodeCategory, setLastNodeCategory] = useState<SystemDesignCategory>('frontend')
+  const [activeIconGroup, setActiveIconGroup] = useState<IconGroup | 'all'>('all')
   const [blockQuery, setBlockQuery] = useState('')
   const [recentBlockIds, setRecentBlockIds] = useState<string[]>([])
 
@@ -711,6 +727,26 @@ export function ExcalidrawDocument({
     return counts
   }, [])
 
+  const totalNodeCount = useMemo(
+    () => SYSTEM_DESIGN_BLOCKS.length - (categoryCounts.get('icons') ?? 0),
+    [categoryCounts]
+  )
+  const totalIconCount = categoryCounts.get('icons') ?? 0
+  const coreCategories = useMemo(
+    () => SYSTEM_DESIGN_CATEGORIES.filter((c) => CORE_NODE_CATEGORY_IDS.has(c.id)),
+    []
+  )
+  const cloudCategories = useMemo(
+    () => SYSTEM_DESIGN_CATEGORIES.filter((c) => CLOUD_NODE_CATEGORY_IDS.has(c.id)),
+    []
+  )
+  const iconGroupLabelMap = useMemo(() => new Map(ICON_GROUPS.map((g) => [g.id, g.label])), [])
+
+  const selectNodeCategory = useCallback((cat: SystemDesignCategory) => {
+    setActiveCategory(cat)
+    if (cat !== 'icons') setLastNodeCategory(cat)
+  }, [])
+
   const categoryLabelMap = useMemo(() => {
     return new Map(SYSTEM_DESIGN_CATEGORIES.map((c) => [c.id, c.label]))
   }, [])
@@ -724,7 +760,14 @@ export function ExcalidrawDocument({
 
   const filteredBlocks = useMemo(() => {
     const q = blockQuery.trim().toLowerCase()
-    if (!q) return SYSTEM_DESIGN_BLOCKS.filter((b) => b.category === activeCategory)
+    if (!q) {
+      if (activeCategory === 'icons' && activeIconGroup !== 'all') {
+        return SYSTEM_DESIGN_BLOCKS.filter(
+          (b) => b.category === 'icons' && b.group === activeIconGroup
+        )
+      }
+      return SYSTEM_DESIGN_BLOCKS.filter((b) => b.category === activeCategory)
+    }
     return SYSTEM_DESIGN_BLOCKS.filter(
       (b) =>
         b.title.toLowerCase().includes(q) ||
@@ -733,7 +776,7 @@ export function ExcalidrawDocument({
         b.description.toLowerCase().includes(q) ||
         b.keywords.some((k) => k.includes(q))
     )
-  }, [activeCategory, blockQuery])
+  }, [activeCategory, activeIconGroup, blockQuery])
 
   const isSearching = blockQuery.trim().length > 0
   const { matchedNodes, matchedIcons } = useMemo(() => {
@@ -1159,21 +1202,129 @@ export function ExcalidrawDocument({
             </div>
 
             {!blockQuery.trim() && (
-              <div className="vault-excalidraw-tray-tabs" role="tablist" aria-label="Block categories">
-                {SYSTEM_DESIGN_CATEGORIES.map((cat) => (
+              <div className="vault-excalidraw-nav">
+                <div
+                  className="vault-excalidraw-mode-switch"
+                  role="tablist"
+                  aria-label="Kit library mode"
+                >
                   <button
-                    key={cat.id}
                     type="button"
                     role="tab"
-                    aria-selected={activeCategory === cat.id}
-                    className="vault-excalidraw-tray-tab"
-                    data-category={cat.id}
-                    data-active={activeCategory === cat.id || undefined}
-                    onClick={() => setActiveCategory(cat.id)}
+                    aria-selected={activeCategory !== 'icons'}
+                    className="vault-excalidraw-mode-btn"
+                    data-active={activeCategory !== 'icons' || undefined}
+                    onClick={() => setActiveCategory(lastNodeCategory)}
                   >
-                    {cat.label}
+                    <Boxes size={12} aria-hidden="true" />
+                    <span>Nodes</span>
+                    <span className="vault-excalidraw-mode-count">{totalNodeCount}</span>
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeCategory === 'icons'}
+                    className="vault-excalidraw-mode-btn"
+                    data-active={activeCategory === 'icons' || undefined}
+                    onClick={() => setActiveCategory('icons')}
+                  >
+                    <Sparkles size={12} aria-hidden="true" />
+                    <span>Icons</span>
+                    <span className="vault-excalidraw-mode-count">{totalIconCount}</span>
+                  </button>
+                </div>
+
+                {activeCategory !== 'icons' ? (
+                  <div className="vault-excalidraw-tab-groups">
+                    <div className="vault-excalidraw-tab-group">
+                      <span className="vault-excalidraw-tab-group-label">Core</span>
+                      <div
+                        className="vault-excalidraw-tray-tabs"
+                        role="tablist"
+                        aria-label="Core architecture categories"
+                      >
+                        {coreCategories.map((cat) => {
+                          const count = categoryCounts.get(cat.id) ?? 0
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={activeCategory === cat.id}
+                              className="vault-excalidraw-tray-tab"
+                              data-active={activeCategory === cat.id || undefined}
+                              title={`${cat.label} (${count})`}
+                              onClick={() => selectNodeCategory(cat.id)}
+                            >
+                              {cat.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="vault-excalidraw-tab-group">
+                      <span className="vault-excalidraw-tab-group-label">Cloud</span>
+                      <div
+                        className="vault-excalidraw-tray-tabs"
+                        role="tablist"
+                        aria-label="Cloud provider categories"
+                      >
+                        {cloudCategories.map((cat) => {
+                          const count = categoryCounts.get(cat.id) ?? 0
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={activeCategory === cat.id}
+                              className="vault-excalidraw-tray-tab"
+                              data-active={activeCategory === cat.id || undefined}
+                              title={`${cat.label} (${count})`}
+                              onClick={() => selectNodeCategory(cat.id)}
+                            >
+                              {cat.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="vault-excalidraw-tab-group">
+                    <span className="vault-excalidraw-tab-group-label">Filter icons</span>
+                    <div
+                      className="vault-excalidraw-tray-tabs"
+                      data-cols="3"
+                      role="tablist"
+                      aria-label="Icon groups"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeIconGroup === 'all'}
+                        className="vault-excalidraw-tray-tab"
+                        data-active={activeIconGroup === 'all' || undefined}
+                        onClick={() => setActiveIconGroup('all')}
+                      >
+                        All
+                      </button>
+                      {ICON_GROUPS.map((grp) => (
+                        <button
+                          key={grp.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={activeIconGroup === grp.id}
+                          className="vault-excalidraw-tray-tab"
+                          data-active={activeIconGroup === grp.id || undefined}
+                          onClick={() => setActiveIconGroup(grp.id)}
+                        >
+                          {grp.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1281,16 +1432,18 @@ export function ExcalidrawDocument({
                 <section className="vault-excalidraw-section">
                   <div className="vault-excalidraw-section-head">
                     <span className="vault-excalidraw-match-label">
-                      <span>{categoryLabelMap.get(activeCategory) ?? activeCategory}</span>
+                      <span>
+                        {activeCategory === 'icons' && activeIconGroup !== 'all'
+                          ? (iconGroupLabelMap.get(activeIconGroup) ?? 'Icons')
+                          : (categoryLabelMap.get(activeCategory) ?? activeCategory)}
+                      </span>
                       {activeCategory === 'icons' && (
                         <span className="vault-excalidraw-kind-pill" data-kind="icon">
                           Icon only
                         </span>
                       )}
                     </span>
-                    <span className="tabular-nums">
-                      {categoryCounts.get(activeCategory) ?? filteredBlocks.length}
-                    </span>
+                    <span className="tabular-nums">{filteredBlocks.length}</span>
                   </div>
                   <div className="vault-excalidraw-tray-list">
                     {filteredBlocks.map((block) =>

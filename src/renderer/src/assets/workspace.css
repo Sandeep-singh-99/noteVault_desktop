@@ -4192,9 +4192,279 @@ input:focus-visible + .vault-folder-swatch {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+.vault-excalidraw-shell {
+  display: flex;
+  flex: 1;
+  min-height: 28rem;
+  gap: 8px;
+  overflow: hidden;
+}
+.vault-excalidraw-tray {
+  display: flex;
+  width: 276px;
+  flex-shrink: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
+}
+.vault-excalidraw-tray-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 8px 8px 10px;
+}
+.vault-excalidraw-tray-badge {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--muted) 80%, transparent);
+  color: var(--foreground);
+}
+.vault-excalidraw-count-pill {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--muted);
+  padding: 0 6px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.vault-excalidraw-search-wrap {
+  position: relative;
+  padding: 0 10px 8px;
+}
+.vault-excalidraw-search-icon {
+  pointer-events: none;
+  position: absolute;
+  top: 9px;
+  left: 19px;
+  color: var(--muted-foreground);
+}
+.vault-excalidraw-search-clear {
+  position: absolute;
+  top: 6px;
+  right: 16px;
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-foreground);
+  transition: background 120ms ease, color 120ms ease;
+}
+.vault-excalidraw-search-clear:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.vault-excalidraw-tray-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding: 0 10px 9px;
+  border-bottom: 1px solid var(--rule);
+}
+.vault-excalidraw-tray-tab {
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  padding: 4px 2px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+.vault-excalidraw-tray-tab:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.vault-excalidraw-tray-tab[data-active='true'] {
+  border-color: var(--border);
+  background: var(--paper);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+}
+.vault-excalidraw-tray-tab:focus-visible,
+.vault-excalidraw-node-tile:focus-visible,
+.vault-excalidraw-recent-btn:focus-visible {
+  outline: 2px solid var(--ring, var(--foreground));
+  outline-offset: 1px;
+}
+.vault-excalidraw-tray-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding: 10px;
+  scrollbar-width: thin;
+}
+.vault-excalidraw-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vault-excalidraw-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.vault-excalidraw-link-btn {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted-foreground);
+  transition: color 120ms ease;
+}
+.vault-excalidraw-link-btn:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.vault-excalidraw-recent-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.vault-excalidraw-recent-btn {
+  --node-accent: var(--foreground);
+  display: inline-flex;
+  height: 32px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--node-accent) 28%, var(--border));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--node-accent) 10%, var(--paper));
+  color: var(--node-accent);
+  transition: transform 110ms ease, border-color 120ms ease, background 120ms ease;
+}
+.vault-excalidraw-recent-btn:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--node-accent) 60%, var(--border));
+  background: color-mix(in srgb, var(--node-accent) 16%, var(--paper));
+}
+.vault-excalidraw-tray-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px;
+}
+.vault-excalidraw-node-tile {
+  --node-accent: var(--foreground);
+  display: flex;
+  min-width: 0;
+  cursor: pointer;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--paper);
+  padding: 9px 6px 8px;
+  color: var(--foreground);
+  transition: transform 110ms ease, border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+.vault-excalidraw-node-tile:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--node-accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--node-accent) 4%, var(--paper));
+  box-shadow: 0 3px 10px rgb(0 0 0 / 6%);
+}
+.vault-excalidraw-node-tile:active {
+  transform: scale(0.98);
+}
+.vault-excalidraw-node-icon {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--node-accent) 30%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--node-accent) 12%, transparent);
+  color: var(--node-accent);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.vault-excalidraw-node-tile:hover .vault-excalidraw-node-icon {
+  border-color: color-mix(in srgb, var(--node-accent) 48%, var(--border));
+  background: color-mix(in srgb, var(--node-accent) 18%, transparent);
+}
+.vault-excalidraw-node-meta {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+.vault-excalidraw-node-name {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.vault-excalidraw-node-sub {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: var(--muted-foreground);
+}
+.vault-excalidraw-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 24px 10px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
 .vault-excalidraw-canvas {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 28rem;
   overflow: hidden;
   border: 1px solid var(--rule);

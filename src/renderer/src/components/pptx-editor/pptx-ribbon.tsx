@@ -1,4 +1,4 @@
-import { useState, type JSX, type ReactNode } from 'react'
+import { useRef, useState, type JSX, type ReactNode } from 'react'
 import {
   AlignCenter,
   AlignLeft,
@@ -6,7 +6,9 @@ import {
   BarChart3,
   Bold,
   ChevronDown,
+  Download,
   EyeOff,
+  FileText,
   Film,
   FlipHorizontal2,
   FlipVertical2,
@@ -19,6 +21,7 @@ import {
   ListOrdered,
   Play,
   Plus,
+  Printer,
   Redo2,
   Palette,
   Shapes,
@@ -28,8 +31,12 @@ import {
   Trash2,
   Type,
   Underline,
-  Undo2
+  Undo2,
+  Upload
 } from 'lucide-react'
+import { toast } from 'sonner'
+import { exportSlides } from './slide-export'
+import { slideTemplates, template } from './studio-model'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -57,6 +64,7 @@ import {
 type RibbonTab = 'home' | 'insert' | 'design' | 'view'
 
 interface PptxRibbonProps {
+  fileName: string
   deck: PptxDeck
   activeSlide: PptxSlide | undefined
   activeIndex: number
@@ -72,6 +80,8 @@ interface PptxRibbonProps {
   onToggleGrid: () => void
   onToggleNotes: () => void
   onAddSlide: (layout: SlideLayout) => void
+  onImportSlides?: (file: File) => void
+  onApplyPreset?: (kind: 'cards3' | 'layers' | 'steps5' | 'thankyou') => void
   tools?: ReactNode
   inspector?: string
   objectPropertiesOpen: boolean
@@ -96,6 +106,7 @@ const ribbonTabs: { id: RibbonTab; label: string }[] = [
 ]
 
 export function PptxRibbon({
+  fileName,
   deck,
   activeSlide,
   activeIndex,
@@ -111,6 +122,8 @@ export function PptxRibbon({
   onToggleGrid,
   onToggleNotes,
   onAddSlide,
+  onImportSlides,
+  onApplyPreset,
   tools,
   inspector,
   objectPropertiesOpen,
@@ -127,11 +140,106 @@ export function PptxRibbon({
   onStartPresent
 }: PptxRibbonProps): JSX.Element {
   const [tab, setTab] = useState<RibbonTab>('home')
+  const importInputRef = useRef<HTMLInputElement>(null)
   const showNumbers = deck.showSlideNumbers ?? true
+  const allSlideIds = deck.slides.map((_, i) => i)
+
+  function handleExport(format: 'pptx' | 'pdf' | 'png' | 'jpeg'): void {
+    void exportSlides(deck, allSlideIds, format, fileName)
+      .then(() => toast.success(`Exported ${format.toUpperCase()}`))
+      .catch((err) => toast.error(err instanceof Error ? err.message : 'Export failed'))
+  }
 
   return (
     <div className="vault-pptx-ribbon-shell">
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".pptx"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f && onImportSlides) onImportSlides(f)
+          e.target.value = ''
+        }}
+      />
       <div className="vault-pptx-ribbon-tabs">
+        <div className="vault-pptx-ribbon-group pb-1">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button type="button" variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs font-medium" />
+              }
+            >
+              <FileText size={13} />
+              <span>File</span>
+              <ChevronDown size={11} className="opacity-65" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-60 p-1">
+              {!readOnly && onImportSlides && (
+                <DropdownMenuItem className="cursor-pointer" onClick={() => importInputRef.current?.click()}>
+                  <Upload size={14} className="text-muted-foreground" />
+                  <span>Import .pptx slides…</span>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem className="cursor-pointer" onClick={() => handleExport('pptx')}>
+                <Download size={14} className="text-muted-foreground" />
+                <span>Export .pptx…</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer" onClick={() => handleExport('pdf')}>
+                <Printer size={14} className="text-muted-foreground" />
+                <span>Export PDF…</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer" onClick={() => handleExport('png')}>
+                <Download size={14} className="text-muted-foreground" />
+                <span>Export PNG slides…</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer" onClick={() => handleExport('jpeg')}>
+                <Download size={14} className="text-muted-foreground" />
+                <span>Export JPEG slides…</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer" onClick={() => window.print()}>
+                <Printer size={14} className="text-muted-foreground" />
+                <span>Print / Save PDF…</span>
+              </DropdownMenuItem>
+              {!readOnly && (
+                <>
+                  {slideTemplates.findIndex((t) => t.id === 'executive-navy') >= 0 && (
+                    <DropdownMenuItem
+                      className="cursor-pointer"
+                      onClick={() => {
+                        const idx = slideTemplates.findIndex((t) => t.id === 'executive-navy')
+                        if (idx >= 0) onUpdateSlide(template(idx, activeSlide?.title || 'Presentation'))
+                      }}
+                    >
+                      <FileText size={14} className="text-muted-foreground" />
+                      <span>Template: Executive Navy</span>
+                    </DropdownMenuItem>
+                  )}
+                  {onApplyPreset &&
+                    (
+                      [
+                        ['cards3', 'Template: 3-Card Icon Grid'],
+                        ['layers', 'Template: Architecture Stack'],
+                        ['steps5', 'Template: 5-Step Process Flow'],
+                        ['thankyou', 'Template: Thank You Slide']
+                      ] as const
+                    ).map(([kind, label]) => (
+                      <DropdownMenuItem
+                        key={kind}
+                        className="cursor-pointer"
+                        onClick={() => onApplyPreset(kind)}
+                      >
+                        <FileText size={14} className="text-muted-foreground" />
+                        <span>{label}</span>
+                      </DropdownMenuItem>
+                    ))}
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
         <div className="nv-tabs" role="tablist" aria-label="Presentation ribbon">
           {ribbonTabs.map((item) => (
             <button

@@ -7,7 +7,7 @@ import {
   type PointerEvent,
   type JSX
 } from 'react'
-import { SlidersHorizontal, Play, Files, Search, ChevronUp, Plus, X } from 'lucide-react'
+import { SlidersHorizontal, Play, Files, Search, MessageSquare, ChevronUp, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   createSlide,
@@ -16,10 +16,12 @@ import {
   type CanvasItem as Item,
   type PptxDeck,
   type PptxSlide,
+  type SlideComment,
   type SlideShapeKind,
   type Motion,
   type SlideMaster
 } from './pptx-deck'
+import { docxCodeLanguages } from '../docx-editor/docx-code-highlight'
 import { FileField } from './studio-file-field'
 import { effects, icons } from './slide-style'
 import type { EditLayer } from './slide-layer'
@@ -27,6 +29,7 @@ import {
   item,
   detach,
   diagram,
+  cardPreset,
   slideTemplates,
   applyTemplate,
   template,
@@ -36,10 +39,11 @@ import {
 } from './studio-model'
 import { exportSlides, selectedSlides } from './slide-export'
 
-type Panel = 'Objects' | 'Properties' | 'Design' | 'Motion' | 'Files' | 'Find'
+type Panel = 'Objects' | 'Properties' | 'Design' | 'Motion' | 'Comments' | 'Files' | 'Find'
 const buttons = [
   ['Properties', SlidersHorizontal],
   ['Motion', Play],
+  ['Comments', MessageSquare],
   ['Files', Files],
   ['Find', Search]
 ] as const
@@ -82,11 +86,21 @@ export function useStudio(
   const [ids, setIds] = useState<string[]>([])
   const [draft, setDraft] = useState<Item[]>()
   const [guides, setGuides] = useState<number[]>([])
+  const [spacingLabel, setSpacingLabel] = useState<string>()
+  const [showGrid, setShowGrid] = useState(false)
+  const [showRuler, setShowRuler] = useState(false)
+  const [snapToGrid, setSnapToGrid] = useState(false)
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number }>()
   const [brush, setBrush] = useState<Partial<Item>>()
   const [query, setQuery] = useState('')
   const [replacement, setReplacement] = useState('')
   const [range, setRange] = useState('all')
   const [format, setFormat] = useState('pdf')
+  const [handoutPerPage, setHandoutPerPage] = useState<1 | 2 | 4 | 6>(1)
+  const [includeNotes, setIncludeNotes] = useState(false)
+  const [versionLabel, setVersionLabel] = useState('')
+  const [commentDraft, setCommentDraft] = useState('')
+  const [commentFilter, setCommentFilter] = useState<'all' | 'open' | 'resolved'>('all')
   const [preview, setPreview] = useState(0)
   const [busy, setBusy] = useState(false)
   const clipboard = useRef<Item[]>([])
@@ -152,6 +166,95 @@ export function useStudio(
       rest = items.filter((o) => !moving.includes(o))
     write(front ? [...rest, ...moving] : [...moving, ...rest])
   }
+  function alignSelected(mode: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'): void {
+    const moving = chosen.filter((o) => !o.locked)
+    if (!moving.length) return
+    const minX = moving.length > 1 ? Math.min(...moving.map((o) => o.x)) : 0
+    const maxX = moving.length > 1 ? Math.max(...moving.map((o) => o.x + o.w)) : 100
+    const minY = moving.length > 1 ? Math.min(...moving.map((o) => o.y)) : 0
+    const maxY = moving.length > 1 ? Math.max(...moving.map((o) => o.y + o.h)) : 100
+    write(
+      items.map((o) => {
+        if (!moving.includes(o)) return o
+        if (mode === 'left') return { ...o, x: minX }
+        if (mode === 'right') return { ...o, x: maxX - o.w }
+        if (mode === 'center') return { ...o, x: (minX + maxX - o.w) / 2 }
+        if (mode === 'top') return { ...o, y: minY }
+        if (mode === 'bottom') return { ...o, y: maxY - o.h }
+        return { ...o, y: (minY + maxY - o.h) / 2 }
+      })
+    )
+  }
+  function distributeSelected(axis: 'h' | 'v'): void {
+    const moving = chosen.filter((o) => !o.locked)
+    if (moving.length < 3) return
+    const sorted = [...moving].sort((a, b) => (axis === 'h' ? a.x - b.x : a.y - b.y))
+    const first = sorted[0]
+    const last = sorted[sorted.length - 1]
+    const span =
+      axis === 'h'
+        ? last.x + last.w - first.x
+        : last.y + last.h - first.y
+    const used = sorted.reduce((sum, o) => sum + (axis === 'h' ? o.w : o.h), 0)
+    const gap = (span - used) / (sorted.length - 1)
+    let cursor = axis === 'h' ? first.x : first.y
+    const nextPos = new Map<string, number>()
+    for (const o of sorted) {
+      nextPos.set(o.id, cursor)
+      cursor += (axis === 'h' ? o.w : o.h) + gap
+    }
+    write(
+      items.map((o) =>
+        nextPos.has(o.id)
+          ? axis === 'h'
+            ? { ...o, x: nextPos.get(o.id)! }
+            : { ...o, y: nextPos.get(o.id)! }
+          : o
+      )
+    )
+  }
+  function startMarquee(e: PointerEvent): void {
+    if (disabled || e.button !== 0) return
+    const stageEl = (e.currentTarget as HTMLElement).querySelector('.nv-layer') as HTMLElement | null
+    if (!stageEl || (e.target as Element).closest('.nv-object,input,textarea,button,select')) return
+    const rect = stageEl.getBoundingClientRect()
+    const startX = ((e.clientX - rect.left) * 100) / rect.width
+    const startY = ((e.clientY - rect.top) * 100) / rect.height
+    let box = { x: startX, y: startY, w: 0, h: 0 }
+    function move(ev: globalThis.PointerEvent): void {
+      const cx = limit(((ev.clientX - rect.left) * 100) / rect.width, 0, 100)
+      const cy = limit(((ev.clientY - rect.top) * 100) / rect.height, 0, 100)
+      box = {
+        x: Math.min(startX, cx),
+        y: Math.min(startY, cy),
+        w: Math.abs(cx - startX),
+        h: Math.abs(cy - startY)
+      }
+      if (box.w > 0.5 || box.h > 0.5) setMarquee(box)
+    }
+    function end(): void {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      setMarquee(undefined)
+      if (box.w > 0.5 || box.h > 0.5) {
+        const hit = items
+          .filter(
+            (o) =>
+              o.x < box.x + box.w &&
+              o.x + o.w > box.x &&
+              o.y < box.y + box.h &&
+              o.y + o.h > box.y
+          )
+          .map((o) => o.id)
+        setIds(hit)
+      } else {
+        setIds([])
+        setPreview(0)
+      }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+  }
   function selectItem(o: Item, multi = false): string[] {
     const group = items
       .filter((v) => v.id === o.id || (o.group && v.group === o.group))
@@ -196,6 +299,23 @@ export function useStudio(
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
         e.preventDefault()
         copy()
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault()
+        add(fresh(chosen, 2.5))
+      }
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault()
+        const step = e.shiftKey ? 2 : 0.25
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+        write(
+          items.map((o) =>
+            ids.includes(o.id) && !o.locked
+              ? { ...o, x: limit(o.x + dx, 0, 100 - o.w), y: limit(o.y + dy, 0, 100 - o.h) }
+              : o
+          )
+        )
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
@@ -249,7 +369,23 @@ export function useStudio(
         ])
         dx = x - left
         dy = y - top
+        if (snapToGrid) {
+          dx = Math.round((left + dx) / 2.5) * 2.5 - left
+          dy = Math.round((top + dy) / 2.5) * 2.5 - top
+        }
         setGuides([gx, gy])
+        const nx = left + dx
+        const ny = top + dy
+        let nearest = Infinity
+        for (const v of rest) {
+          if (ny < v.y + v.h && ny + (bottom - top) > v.y) {
+            const gapL = nx - (v.x + v.w)
+            const gapR = v.x - (nx + (right - left))
+            if (gapL >= 0 && gapL < nearest) nearest = gapL
+            if (gapR >= 0 && gapR < nearest) nearest = gapR
+          }
+        }
+        setSpacingLabel(nearest < 25 ? `Gap ${nearest.toFixed(1)}%` : undefined)
       }
       const sx = Math.max(0.1, 1 + dx / (right - left)),
         sy = Math.max(0.1, 1 + dy / (bottom - top))
@@ -289,6 +425,7 @@ export function useStudio(
       if (result && ev.type === 'pointerup' && latest.current === deck) write(result)
       setDraft(undefined)
       setGuides([])
+      setSpacingLabel(undefined)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
@@ -298,6 +435,9 @@ export function useStudio(
     selected: ids,
     start,
     guides,
+    spacingLabel,
+    showGrid,
+    marquee,
     edit: (o) => {
       setIds([o.id])
       setPanel('Properties')
@@ -305,9 +445,12 @@ export function useStudio(
   }
   function saveVersion(): void {
     const body = JSON.stringify({ ...deck, versions: undefined })
+    const label = versionLabel.trim() || undefined
     save({
-      versions: [{ date: new Date().toISOString(), body }, ...(deck.versions || [])].slice(0, 5)
+      versions: [{ date: new Date().toISOString(), label, body }, ...(deck.versions || [])].slice(0, 10)
     })
+    setVersionLabel('')
+    toast.success('Saved deck snapshot')
   }
   async function run(action: () => Promise<void>): Promise<void> {
     if (busy) return
@@ -379,9 +522,24 @@ export function useStudio(
         buttons.map(([title, Icon]) => (
           <button key={title} aria-pressed={panel === title} onClick={() => togglePanel(title)}>
             <Icon />
-            {title}
+            {title === 'Comments' && (slide.comments?.length ?? 0) > 0
+              ? `Comments (${slide.comments!.length})`
+              : title}
           </button>
         ))}
+      {!gridView && (
+        <>
+          <button type="button" aria-pressed={showGrid} onClick={() => setShowGrid((v) => !v)}>
+            Grid
+          </button>
+          <button type="button" aria-pressed={showRuler} onClick={() => setShowRuler((v) => !v)}>
+            Ruler
+          </button>
+          <button type="button" aria-pressed={snapToGrid} onClick={() => setSnapToGrid((v) => !v)}>
+            Snap
+          </button>
+        </>
+      )}
       {brush && <button onClick={() => setBrush(undefined)}>Cancel painter</button>}
     </div>
   )
@@ -470,9 +628,13 @@ export function useStudio(
                 </button>
               ))}
             </div>
-            <h4>Diagrams & technical</h4>
+            <h4>Diagrams & modern cards</h4>
             <button onClick={() => add(diagram(false))}>Flowchart</button>
             <button onClick={() => add(diagram(true))}>Organization chart</button>
+            <button onClick={() => add(cardPreset('cards3'))}>3-Card icon grid</button>
+            <button onClick={() => add(cardPreset('layers'))}>Architecture stack</button>
+            <button onClick={() => add(cardPreset('steps5'))}>5-Step process flow</button>
+            <button onClick={() => add(cardPreset('thankyou'))}>Thank you contact cards</button>
             <button
               onClick={() =>
                 insert({
@@ -520,7 +682,11 @@ export function useStudio(
                     aria-label="Object text"
                     value={one.text || ''}
                     onChange={(e) =>
-                      write(items.map((o) => (o === one ? { ...o, text: e.target.value } : o)))
+                      write(
+                        items.map((o) =>
+                          o === one ? { ...o, text: e.target.value, paragraphs: undefined } : o
+                        )
+                      )
                     }
                   />
                 )}
@@ -537,6 +703,9 @@ export function useStudio(
                   </button>
                   <button disabled={!one.group} onClick={() => patch({ group: undefined })}>
                     Ungroup
+                  </button>
+                  <button disabled={!one} onClick={() => add(fresh(chosen, 2.5))}>
+                    Duplicate
                   </button>
                   <button
                     onClick={() => {
@@ -574,6 +743,20 @@ export function useStudio(
                     Format painter
                   </button>
                 </div>
+                <h4>Align & Distribute</h4>
+                <div className="nv-wrap">
+                  {(['left', 'center', 'right', 'top', 'middle', 'bottom'] as const).map((m) => (
+                    <button key={m} onClick={() => alignSelected(m)}>
+                      {m[0].toUpperCase() + m.slice(1)}
+                    </button>
+                  ))}
+                  <button disabled={chosen.length < 3} onClick={() => distributeSelected('h')}>
+                    Dist H
+                  </button>
+                  <button disabled={chosen.length < 3} onClick={() => distributeSelected('v')}>
+                    Dist V
+                  </button>
+                </div>
                 {one.kind === 'code' && (
                   <label>
                     Language
@@ -581,22 +764,61 @@ export function useStudio(
                       value={one.language || 'javascript'}
                       onChange={(e) => patch({ language: e.target.value })}
                     >
-                      {[
-                        'javascript',
-                        'typescript',
-                        'python',
-                        'sql',
-                        'cpp',
-                        'java',
-                        'json',
-                        'bash',
-                        'xml',
-                        'css'
-                      ].map((l) => (
-                        <option key={l}>{l}</option>
+                      {docxCodeLanguages.map((l) => (
+                        <option key={l.id} value={l.id}>{l.name}</option>
                       ))}
                     </select>
                   </label>
+                )}
+                {one.kind === 'shape' && (
+                  <>
+                    <label>
+                      Stroke
+                      <select
+                        value={one.strokeStyle || 'solid'}
+                        onChange={(e) => patch({ strokeStyle: e.target.value as 'solid' | 'dashed' | 'dotted' })}
+                      >
+                        <option value="solid">Solid</option>
+                        <option value="dashed">Dashed</option>
+                        <option value="dotted">Dotted</option>
+                      </select>
+                    </label>
+                    {one.shape === 'line' && (
+                      <div className="nv-wrap">
+                        <button aria-pressed={!!one.arrowStart} onClick={() => patch({ arrowStart: !one.arrowStart })}>
+                          ← Start
+                        </button>
+                        <button aria-pressed={!!one.arrowEnd} onClick={() => patch({ arrowEnd: !one.arrowEnd })}>
+                          End →
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+                {one.kind === 'text' && (
+                  <>
+                    <label>
+                      Link URL / slide:N
+                      <input
+                        placeholder="https://… or slide:2"
+                        value={one.href || ''}
+                        onChange={(e) => patch({ href: e.target.value || undefined })}
+                      />
+                    </label>
+                    {field('Line height', one.lineHeight || 1.3, (lineHeight) => patch({ lineHeight }), 0.8, 3, 0.1)}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const lines = (one.text || '').split('\n')
+                        const toggled = lines.every((l) => l.startsWith('• '))
+                          ? lines.map((l) => l.slice(2)).join('\n')
+                          : lines.map((l) => (l.startsWith('• ') ? l : '• ' + l)).join('\n')
+                        patch({ text: toggled })
+                      }}
+                    >
+                      Toggle bullets
+                    </button>
+                  </>
                 )}
                 {one.kind === 'image' ? (
                   <>
@@ -812,6 +1034,10 @@ export function useStudio(
             {color('Gradient end', slide.gradient, (gradient) =>
               change({ gradient, backdrop: undefined })
             )}
+            {slide.gradient &&
+              field('Gradient angle °', slide.gradientAngle ?? 125, (gradientAngle) =>
+                change({ gradientAngle }), 0, 360, 5
+              )}
             <FileField
               label="Background image"
               accept="image/*"
@@ -823,6 +1049,12 @@ export function useStudio(
                 })
               }
             />
+            {slide.backdrop && (
+              <>
+                {field('Blur (px)', slide.backdropBlur || 0, (backdropBlur) => change({ backdropBlur }), 0, 20, 1)}
+                {field('Dim overlay %', slide.backdropDim || 0, (backdropDim) => change({ backdropDim }), 0, 80, 5)}
+              </>
+            )}
             <button
               onClick={() =>
                 change({ backdrop: undefined, gradient: undefined, bgColor: undefined })
@@ -852,6 +1084,24 @@ export function useStudio(
               value={deck.footerText || ''}
               onChange={(e) => save({ footerText: e.target.value })}
             />
+            <label>
+              Footer align
+              <select
+                value={master.footerAlign || 'left'}
+                onChange={(e) => updateMaster({ footerAlign: e.target.value as 'left' | 'center' | 'right' })}
+              >
+                <option value="left">Left</option>
+                <option value="center">Center</option>
+                <option value="right">Right</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              aria-pressed={!!master.showDate}
+              onClick={() => updateMaster({ showDate: !master.showDate })}
+            >
+              {master.showDate ? 'Hide date on slides' : 'Show date on slides'}
+            </button>
             <button onClick={() => save({ master: undefined, footerText: '' })}>
               Reset master
             </button>
@@ -975,6 +1225,67 @@ export function useStudio(
             ))}
           </>
         )}
+        {panel === 'Comments' && (
+          <>
+            <h4>Slide {index + 1} comments</h4>
+            <div className="nv-wrap">
+              {(['all', 'open', 'resolved'] as const).map((f) => (
+                <button key={f} aria-pressed={commentFilter === f} onClick={() => setCommentFilter(f)}>
+                  {f}
+                </button>
+              ))}
+            </div>
+            <textarea
+              rows={2}
+              placeholder="Add review comment…"
+              aria-label="Slide comment"
+              value={commentDraft}
+              onChange={(e) => setCommentDraft(e.target.value)}
+            />
+            <button
+              disabled={!commentDraft.trim()}
+              onClick={() => {
+                const next: SlideComment = {
+                  id: crypto.randomUUID(),
+                  text: commentDraft.trim(),
+                  author: 'You',
+                  createdAt: new Date().toISOString()
+                }
+                change({ comments: [...(slide.comments || []), next] })
+                setCommentDraft('')
+              }}
+            >
+              Add comment
+            </button>
+            {(slide.comments || [])
+              .filter((c) => (commentFilter === 'all' ? true : commentFilter === 'resolved' ? !!c.resolved : !c.resolved))
+              .map((c) => (
+                <div key={c.id} style={{ border: '1px solid var(--rule)', borderRadius: 6, padding: 6 }}>
+                  <p style={{ textDecoration: c.resolved ? 'line-through' : undefined }}>{c.text}</p>
+                  <div className="nv-wrap">
+                    <button
+                      onClick={() =>
+                        change({
+                          comments: (slide.comments || []).map((x) =>
+                            x.id === c.id ? { ...x, resolved: !x.resolved } : x
+                          )
+                        })
+                      }
+                    >
+                      {c.resolved ? 'Reopen' : 'Resolve'}
+                    </button>
+                    <button
+                      onClick={() =>
+                        change({ comments: (slide.comments || []).filter((x) => x.id !== c.id) })
+                      }
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </>
+        )}
         {panel === 'Find' && (
           <>
             <input
@@ -1056,11 +1367,37 @@ export function useStudio(
                 ))}
               </select>
             </label>
+            {format === 'pdf' && (
+              <>
+                <label>
+                  Slides / page
+                  <select
+                    value={handoutPerPage}
+                    onChange={(e) => setHandoutPerPage(Number(e.target.value) as 1 | 2 | 4 | 6)}
+                  >
+                    <option value={1}>1 (Full)</option>
+                    <option value={2}>2 (Handout)</option>
+                    <option value={4}>4 (Handout)</option>
+                    <option value={6}>6 (Handout)</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  aria-pressed={includeNotes}
+                  onClick={() => setIncludeNotes((v) => !v)}
+                >
+                  {includeNotes ? '✓ Include speaker notes' : 'Include speaker notes'}
+                </button>
+              </>
+            )}
             <button
               disabled={busy}
               onClick={() =>
                 void run(() =>
-                  exportSlides(deck, selectedSlides(range, deck.slides.length, index), format, name)
+                  exportSlides(deck, selectedSlides(range, deck.slides.length, index), format, name, {
+                    slidesPerPage: handoutPerPage,
+                    includeNotes
+                  })
                 )
               }
             >
@@ -1095,15 +1432,31 @@ export function useStudio(
               Compress images
             </button>
             <h4>Version history</h4>
-            <p>Keep up to five manual checkpoints in this vault.</p>
+            <p>Keep up to ten manual checkpoints in this vault.</p>
+            <input
+              placeholder="Snapshot label (optional)"
+              aria-label="Snapshot label"
+              value={versionLabel}
+              onChange={(e) => setVersionLabel(e.target.value)}
+            />
             <button onClick={saveVersion}>Save version</button>
             {deck.versions?.map((v) => (
-              <button
-                key={v.date}
-                onClick={() => save({ ...parsePptxDeck(v.body), versions: deck.versions })}
-              >
-                Restore {new Date(v.date).toLocaleString()}
-              </button>
+              <div className="nv-cue" key={v.date}>
+                <button
+                  className="nv-row"
+                  onClick={() => save({ ...parsePptxDeck(v.body), versions: deck.versions })}
+                >
+                  {v.label ? `${v.label} · ` : ''}{new Date(v.date).toLocaleString()}
+                </button>
+                <button
+                  aria-label="Delete version"
+                  onClick={() =>
+                    save({ versions: (deck.versions || []).filter((x) => x.date !== v.date) })
+                  }
+                >
+                  <X />
+                </button>
+              </div>
             ))}
           </>
         )}
@@ -1124,6 +1477,8 @@ export function useStudio(
     one,
     patch,
     display: draft ? { ...slide, objects: draft } : slide,
+    showRuler,
+    startMarquee,
     clear: () => {
       setIds([])
       setPreview(0)

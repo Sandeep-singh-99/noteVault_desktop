@@ -1,8 +1,8 @@
-import { useEffectEvent, useEffect, useState, type CSSProperties, type JSX } from 'react'
+import { useEffectEvent, useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { SlideLayer } from './slide-layer'
 import { surface, timeline } from './slide-style'
 import type { SlideMaster } from './pptx-deck'
-import { ArrowLeft, ArrowRight, StickyNote, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Crosshair, Eraser, Grid2X2, Pause, PenTool, Play, RotateCcw, StickyNote, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   defaultChartData,
@@ -44,7 +44,17 @@ export function PptxPresenter({
 }: PptxPresenterProps): JSX.Element {
   const [step, setStep] = useState(0)
   const [showNotes, setShowNotes] = useState(false)
+  const [notesFontSize, setNotesFontSize] = useState(14)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [timerPaused, setTimerPaused] = useState(false)
+  const [screenMode, setScreenMode] = useState<'normal' | 'black' | 'white'>('normal')
+  const [gridOpen, setGridOpen] = useState(false)
+  const [jumpBuffer, setJumpBuffer] = useState('')
+  const [pointerMode, setPointerMode] = useState<'none' | 'laser' | 'pen'>('none')
+  const [penColor, setPenColor] = useState('#ef4444')
+  const [strokes, setStrokes] = useState<Array<{ color: string; points: string }>>([])
+  const [laserPos, setLaserPos] = useState<{ x: number; y: number } | null>(null)
+  const drawingRef = useRef<number | null>(null)
 
   const visibleIndices = slides
     .map((slide, idx) => (!slide.hidden ? idx : -1))
@@ -78,23 +88,48 @@ export function PptxPresenter({
     return () => clearTimeout(timer)
   }, [activeSlide.id, activeSlide.advance, step])
   useEffect(() => {
-    const start = Date.now()
+    if (timerPaused) return
     const timer = window.setInterval(() => {
-      setElapsedSeconds(Math.floor((Date.now() - start) / 1000))
+      setElapsedSeconds((s) => s + 1)
     }, 1000)
-
     return () => window.clearInterval(timer)
-  }, [])
+  }, [timerPaused])
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape') {
+        if (gridOpen) { setGridOpen(false); return }
+        if (screenMode !== 'normal') { setScreenMode('normal'); return }
         onClose()
       } else if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'PageDown') {
         event.preventDefault()
+        setScreenMode('normal')
         next()
       } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
         event.preventDefault()
+        setScreenMode('normal')
         back()
+      } else if (event.key.toLowerCase() === 'b') {
+        setScreenMode((m) => (m === 'black' ? 'normal' : 'black'))
+      } else if (event.key.toLowerCase() === 'w') {
+        setScreenMode((m) => (m === 'white' ? 'normal' : 'white'))
+      } else if (event.key.toLowerCase() === 'g') {
+        setGridOpen((v) => !v)
+      } else if (event.key.toLowerCase() === 'l') {
+        setPointerMode((m) => (m === 'laser' ? 'none' : 'laser'))
+      } else if (event.key.toLowerCase() === 'p') {
+        setPointerMode((m) => (m === 'pen' ? 'none' : 'pen'))
+      } else if (event.key.toLowerCase() === 'c') {
+        setStrokes([])
+      } else if (/^\d$/.test(event.key)) {
+        setJumpBuffer((b) => (b + event.key).slice(-3))
+      } else if (event.key === 'Enter' && jumpBuffer) {
+        const num = Number(jumpBuffer)
+        setJumpBuffer('')
+        if (num >= 1 && num <= slides.length) {
+          setStep(0)
+          onChangeIndex(num - 1)
+          setGridOpen(false)
+        }
       }
     }
 
@@ -151,8 +186,35 @@ export function PptxPresenter({
           animationDuration: (activeSlide.speed || 0.55) + 's'
         }}
         onClick={(event) => {
-          if (!(event.target as Element).closest('video,audio,.vault-pptx-media-box')) next()
+          if (pointerMode !== 'none') return
+          if (!(event.target as Element).closest('video,audio,.vault-pptx-media-box,a')) next()
         }}
+        onPointerMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect()
+          const x = ((e.clientX - rect.left) * 100) / rect.width
+          const y = ((e.clientY - rect.top) * 100) / rect.height
+          if (pointerMode === 'laser') setLaserPos({ x, y })
+          if (pointerMode === 'pen' && drawingRef.current !== null) {
+            setStrokes((prev) =>
+              prev.map((st, idx) =>
+                idx === drawingRef.current ? { ...st, points: `${st.points} ${x.toFixed(2)},${y.toFixed(2)}` } : st
+              )
+            )
+          }
+        }}
+        onPointerDown={(e) => {
+          if (pointerMode !== 'pen') return
+          e.stopPropagation()
+          const rect = e.currentTarget.getBoundingClientRect()
+          const x = ((e.clientX - rect.left) * 100) / rect.width
+          const y = ((e.clientY - rect.top) * 100) / rect.height
+          setStrokes((prev) => {
+            drawingRef.current = prev.length
+            return [...prev, { color: penColor, points: `${x.toFixed(2)},${y.toFixed(2)}` }]
+          })
+        }}
+        onPointerUp={() => { drawingRef.current = null }}
+        onPointerLeave={() => { setLaserPos(null); drawingRef.current = null }}
         data-layout={activeSlide.layout}
         data-transition={activeSlide.motion ?? transition}
       >
@@ -245,9 +307,53 @@ export function PptxPresenter({
             )}
           </div>
         )}
-        <SlideLayer slide={activeSlide} master={master} step={step} />
+        <SlideLayer
+          slide={activeSlide}
+          master={master}
+          step={step}
+          onNavigateSlide={(n) => {
+            if (n >= 1 && n <= slides.length) {
+              setStep(0)
+              onChangeIndex(n - 1)
+            }
+          }}
+        />
         <PptxShapesLayer shapes={activeSlide.shapes} readOnly />
-        {footerText?.trim() && <span className="vault-pptx-slide-footer">{footerText.trim()}</span>}
+        {strokes.length > 0 && (
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="nv-presenter-pen-svg"
+            aria-hidden="true"
+          >
+            {strokes.map((st, idx) => (
+              <polyline
+                key={idx}
+                points={st.points}
+                fill="none"
+                stroke={st.color}
+                strokeWidth={0.6}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
+          </svg>
+        )}
+        {pointerMode === 'laser' && laserPos && (
+          <span
+            className="nv-presenter-laser"
+            aria-hidden="true"
+            style={{ left: `${laserPos.x}%`, top: `${laserPos.y}%` }}
+          />
+        )}
+        {footerText?.trim() && (
+          <span
+            className="vault-pptx-slide-footer"
+            style={{ textAlign: master?.footerAlign || 'left', width: 'calc(100% - 48px)' }}
+          >
+            {footerText.trim()}
+          </span>
+        )}
         {showNumbers && (
           <span className="vault-pptx-slide-number" aria-hidden="true">
             {resolvedIndex + 1}
@@ -255,26 +361,82 @@ export function PptxPresenter({
         )}
       </div>
 
-      {showNotes && activeSlide.notes?.trim() && (
-        <div className="vault-pptx-presenter-notes">{activeSlide.notes}</div>
+      {screenMode !== 'normal' && (
+        <div
+          className="nv-presenter-blackout"
+          style={{ background: screenMode === 'white' ? '#ffffff' : '#000000' }}
+          onClick={() => setScreenMode('normal')}
+          aria-label={screenMode === 'white' ? 'White screen' : 'Black screen'}
+        />
+      )}
+
+      {gridOpen && (
+        <div className="nv-presenter-grid" role="dialog" aria-label="Jump to slide">
+          <div className="nv-presenter-grid-inner">
+            {playableIndices.map((sIdx, pos) => (
+              <button
+                key={slides[sIdx].id}
+                type="button"
+                className="nv-presenter-grid-card"
+                data-active={sIdx === resolvedIndex || undefined}
+                onClick={() => {
+                  setStep(0)
+                  onChangeIndex(sIdx)
+                  setGridOpen(false)
+                }}
+              >
+                <span className="text-[11px] opacity-60">Slide {pos + 1}</span>
+                <span className="truncate font-medium">{slides[sIdx].title || 'Untitled'}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {showNotes && (
+        <div className="nv-presenter-speaker">
+          <div className="flex items-center justify-between gap-3 border-b border-white/15 pb-1.5 text-xs">
+            <span>
+              Speaker Notes · Next:{' '}
+              <strong>
+                {playableIndices[currentPos + 1] !== undefined
+                  ? slides[playableIndices[currentPos + 1]].title || `Slide ${currentPos + 2}`
+                  : 'End of deck'}
+              </strong>
+            </span>
+            <div className="flex items-center gap-1">
+              <button type="button" className="px-1.5 py-0.5 rounded bg-white/10" onClick={() => setNotesFontSize((s) => Math.max(11, s - 2))}>A-</button>
+              <button type="button" className="px-1.5 py-0.5 rounded bg-white/10" onClick={() => setNotesFontSize((s) => Math.min(28, s + 2))}>A+</button>
+            </div>
+          </div>
+          <div className="mt-1.5 max-h-28 overflow-auto whitespace-pre-wrap" style={{ fontSize: `${notesFontSize}px` }}>
+            {activeSlide.notes?.trim() || 'No speaker notes for this slide.'}
+          </div>
+        </div>
       )}
 
       <div className="vault-pptx-presenter-bar">
         <span className="vault-pptx-presenter-timer">{formatTimer(elapsedSeconds)}</span>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={timerPaused ? 'Resume timer' : 'Pause timer'} onClick={() => setTimerPaused((v) => !v)}>
+          {timerPaused ? <Play size={13} /> : <Pause size={13} />}
+        </Button>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="Reset timer" onClick={() => setElapsedSeconds(0)}>
+          <RotateCcw size={13} />
+        </Button>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           aria-label="Previous slide"
           disabled={currentPos === 0 && step === 0}
-          onClick={() => {
-            back()
-          }}
+          onClick={() => back()}
         >
           <ArrowLeft size={16} />
         </Button>
         <span>
           {currentPos + 1} / {playableIndices.length}
+          {cues > 0 ? ` · ${step}/${cues}` : ''}
+          {jumpBuffer ? ` · →${jumpBuffer}` : ''}
         </span>
         <Button
           type="button"
@@ -282,11 +444,56 @@ export function PptxPresenter({
           size="icon-sm"
           aria-label="Next slide"
           disabled={currentPos === playableIndices.length - 1 && step >= cues}
-          onClick={() => {
-            next()
-          }}
+          onClick={() => next()}
         >
           <ArrowRight size={16} />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Laser pointer (L)"
+          aria-pressed={pointerMode === 'laser'}
+          title="Laser pointer (L)"
+          onClick={() => setPointerMode((m) => (m === 'laser' ? 'none' : 'laser'))}
+        >
+          <Crosshair size={14} />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Pen draw (P)"
+          aria-pressed={pointerMode === 'pen'}
+          title="Pen draw (P)"
+          onClick={() => setPointerMode((m) => (m === 'pen' ? 'none' : 'pen'))}
+        >
+          <PenTool size={14} />
+        </Button>
+        {pointerMode === 'pen' && (
+          <input
+            type="color"
+            aria-label="Pen color"
+            value={penColor}
+            onChange={(e) => setPenColor(e.target.value)}
+            className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+          />
+        )}
+        {strokes.length > 0 && (
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Clear ink (C)" title="Clear ink (C)" onClick={() => setStrokes([])}>
+            <Eraser size={14} />
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Slide grid (G)"
+          aria-pressed={gridOpen}
+          title="Slide grid (G)"
+          onClick={() => setGridOpen((v) => !v)}
+        >
+          <Grid2X2 size={14} />
         </Button>
         <Button
           type="button"

@@ -10,6 +10,7 @@ const {
   evaluateCell,
   exportRangeToMarkdown,
   importMarkdownTable,
+  parseRangeRef,
   removeDuplicateRows,
   shiftFormulaRefs,
   textToColumns
@@ -156,4 +157,30 @@ test('autoFill, deduplication, textToColumns, markdown, pivot, and templates wor
 
   const tmpl = createTemplateSheet('budget')
   assert.equal(tmpl.name, 'Budget')
+
+  assert.equal(parseRangeRef(undefined), null)
+  assert.equal(parseRangeRef(''), null)
+  assert.deepEqual(parseRangeRef('A1:C5'), { minR: 0, maxR: 4, minC: 0, maxC: 2 })
+
+  // COUNTIFS, SUMIFS, cached fallback, and per-render cache
+  const multiSheet: XlsxSheet = {
+    id: 'multi',
+    name: 'Plan',
+    rows: 6,
+    cols: 5,
+    cells: {
+      A1: { v: 'NA' }, B1: { v: 'Ent' }, C1: { v: '100' },
+      A2: { v: 'NA' }, B2: { v: 'SMB' }, C2: { v: '50' },
+      A3: { v: 'NA' }, B3: { v: 'Ent' }, C3: { v: '200' },
+      A4: { v: 'EMEA' }, B4: { v: 'Ent' }, C4: { v: '300' },
+      D1: { v: '=COUNTIFS(A1:A4,"NA",B1:B4,"Ent")' },
+      D2: { v: '=SUMIFS(C1:C4,A1:A4,"NA",B1:B4,"Ent")' },
+      D3: { v: '=FUTURE_EXCEL_FN(A1)', cached: '42' }
+    }
+  }
+  const cache = new Map<string, string>()
+  assert.equal(evaluateCell('D1', multiSheet, new Set(), undefined, [multiSheet], cache), '2')
+  assert.equal(evaluateCell('D2', multiSheet, new Set(), undefined, [multiSheet], cache), '300')
+  assert.equal(evaluateCell('D3', multiSheet, new Set(), undefined, [multiSheet], cache), '42')
+  assert.equal(cache.get('multi:D2'), '300')
 })

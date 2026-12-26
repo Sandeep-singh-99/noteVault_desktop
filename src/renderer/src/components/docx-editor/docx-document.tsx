@@ -68,10 +68,12 @@ import {
   CheckSquare,
   ChevronDown,
   Code2,
+  Copy,
   Download,
   ExternalLink,
   FileText,
   GitCompareArrows,
+  Globe,
   Highlighter,
   History,
   ImagePlus,
@@ -85,6 +87,7 @@ import {
   MessageSquarePlus,
   Minus,
   Paintbrush,
+  Pencil,
   Printer,
   Quote,
   Redo2,
@@ -102,6 +105,7 @@ import {
   Trash2,
   Underline as UnderlineIcon,
   Undo2,
+  Unlink,
   Upload,
   X
 } from 'lucide-react'
@@ -563,6 +567,14 @@ export function DocxDocument({
   const [previewSnapshotId, setPreviewSnapshotId] = useState<string | null>(null)
   const [linkModalOpen, setLinkModalOpen] = useState(false)
   const [linkUrlInput, setLinkUrlInput] = useState('')
+  const [linkPopover, setLinkPopover] = useState<{
+    href: string
+    top: number
+    left: number
+    placement: 'bottom' | 'top'
+  } | null>(null)
+  const [linkCopied, setLinkCopied] = useState(false)
+  const linkPopoverRef = useRef<HTMLDivElement>(null)
   const [collapsedHeadings, setCollapsedHeadings] = useState<number[]>([])
   const [spellcheckEnabled, setSpellcheckEnabled] = useState(true)
   const [spellcheckLang, setSpellcheckLang] = useState('en-US')
@@ -684,7 +696,7 @@ export function DocxDocument({
   const editor = useEditor({
     editable: !readOnly,
     extensions: [
-      StarterKit.configure({ codeBlock: false }),
+      StarterKit.configure({ codeBlock: false, link: false }),
       DocxCodeBlock,
       DocxTitleStyle,
       DocxParagraphSpacing,
@@ -807,6 +819,23 @@ export function DocxDocument({
         reader.readAsDataURL(file)
         return true
       },
+      handleDOMEvents: {
+        click(_view, event) {
+          const anchor = (event.target as HTMLElement | null)?.closest('a[href]') as HTMLAnchorElement | null
+          if (!anchor) return false
+          event.preventDefault()
+          event.stopPropagation()
+          const href = (anchor.getAttribute('href') || '').trim()
+          const rect = anchor.getBoundingClientRect()
+          const popWidth = 300
+          const showAbove = window.innerHeight - rect.bottom < 72 && rect.top > 72
+          const left = Math.max(8, Math.min(rect.left, window.innerWidth - popWidth - 8))
+          const top = showAbove ? rect.top - 8 : rect.bottom + 8
+          setLinkPopover({ href, top, left, placement: showAbove ? 'top' : 'bottom' })
+          setLinkCopied(false)
+          return true
+        }
+      },
       handleClick(view, _pos, event) {
         const target = event.target as HTMLElement | null
         const fnRef = target?.closest('sup[data-docx-footnote]') as HTMLElement | null
@@ -823,28 +852,8 @@ export function DocxDocument({
           if (src) src.scrollIntoView({ behavior: 'smooth', block: 'center' })
           return true
         }
-        const anchor = target?.closest('a[href^="#"]') as HTMLAnchorElement | null
-        if (anchor) {
-          const slug = (anchor.getAttribute('href') || '').slice(1)
-          const bm = view.dom.querySelector(`span[data-docx-bookmark="${CSS.escape(slug)}"]`)
-          if (bm) {
-            bm.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            return true
-          }
-          let foundPos: number | null = null
-          view.state.doc.descendants((node, p) => {
-            if (foundPos === null && node.type.name === 'heading' && slugifyHeading(node.textContent) === slug) {
-              foundPos = p + 1
-            }
-          })
-          if (foundPos !== null) {
-            view.dispatch(view.state.tr.scrollIntoView())
-            const domAt = view.domAtPos(foundPos).node
-            const el = domAt instanceof HTMLElement ? domAt : domAt.parentElement
-            el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            return true
-          }
-        }
+        if (target?.closest('a[href]')) return false
+        setLinkPopover(null)
         return false
       }
     },
@@ -1314,6 +1323,68 @@ export function DocxDocument({
   ): void {
     setPromptInput(initial)
     setPromptModal({ title, placeholder, initial, onSubmit })
+  }
+
+  useEffect(() => {
+    if (!linkPopover) return
+    const onPointerDown = (e: PointerEvent): void => {
+      const target = e.target as HTMLElement | null
+      if (linkPopoverRef.current?.contains(target)) return
+      if (target?.closest('a[href]')) return
+      setLinkPopover(null)
+    }
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setLinkPopover(null)
+    }
+    const onScroll = (): void => setLinkPopover(null)
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [linkPopover])
+
+  function jumpToInternalTarget(slug: string): boolean {
+    if (!editor || editor.isDestroyed) return false
+    const view = editor.view
+    const bm = view.dom.querySelector(`span[data-docx-bookmark="${CSS.escape(slug)}"]`)
+    if (bm) {
+      bm.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return true
+    }
+    let foundPos: number | null = null
+    view.state.doc.descendants((node, p) => {
+      if (foundPos === null && node.type.name === 'heading' && slugifyHeading(node.textContent) === slug) {
+        foundPos = p + 1
+      }
+    })
+    if (foundPos !== null) {
+      const domAt = view.domAtPos(foundPos).node
+      const el = domAt instanceof HTMLElement ? domAt : domAt.parentElement
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return true
+    }
+    return false
+  }
+
+  function handleOpenPopoverLink(href: string): void {
+    if (href.startsWith('#')) {
+      if (!jumpToInternalTarget(href.slice(1))) {
+        toast.info(`Target "${href}" not found in document`)
+      }
+    } else if (/^https?:\/\//i.test(href)) {
+      if (window.api?.archflow?.openExternalUrl) {
+        void window.api.archflow.openExternalUrl(href)
+      } else {
+        window.open(href, '_blank', 'noopener,noreferrer')
+      }
+    } else {
+      toast.info(`Link: ${href}`)
+    }
+    setLinkPopover(null)
   }
 
   function handleInsertLink(): void {
@@ -3504,7 +3575,7 @@ export function DocxDocument({
             </label>
             <label className="flex items-center gap-2 text-xs">
               <Checkbox
-                checked={!!pageSetup.exportCodeColors}
+                checked={pageSetup.exportCodeColors !== false}
                 onCheckedChange={(v) => updatePageSetup({ ...pageSetup, exportCodeColors: Boolean(v) })}
               />
               Export code colors (.docx)
@@ -3517,6 +3588,114 @@ export function DocxDocument({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {linkPopover && (() => {
+        const href = linkPopover.href
+        const isInternal = href.startsWith('#')
+        const isNote = /^note:\/\//i.test(href)
+        const isWeb = /^https?:\/\//i.test(href)
+        let host = href
+        let pathPart = ''
+        if (isWeb) {
+          try {
+            const parsed = new URL(href)
+            host = parsed.host
+            pathPart = parsed.pathname === '/' && !parsed.search ? '' : parsed.pathname + parsed.search
+          } catch {
+            // Keep raw href
+          }
+        }
+        return (
+          <div
+            ref={linkPopoverRef}
+            role="dialog"
+            aria-label="Link options"
+            className="vault-docx-link-popover"
+            style={{
+              top: `${linkPopover.top}px`,
+              left: `${linkPopover.left}px`,
+              transform: linkPopover.placement === 'top' ? 'translateY(-100%)' : undefined
+            }}
+          >
+            <button
+              type="button"
+              className="vault-docx-link-popover-url"
+              title={href}
+              onClick={() => handleOpenPopoverLink(href)}
+            >
+              <span className="vault-docx-link-popover-icon" aria-hidden="true">
+                {isInternal ? (
+                  <Bookmark size={14} />
+                ) : isNote ? (
+                  <FileText size={14} />
+                ) : isWeb ? (
+                  <Globe size={14} />
+                ) : (
+                  <Link2 size={14} />
+                )}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-left">
+                <span className="font-medium text-foreground">{host}</span>
+                {pathPart && <span className="text-muted-foreground">{pathPart}</span>}
+              </span>
+            </button>
+            <div className="vault-docx-link-popover-actions">
+              <button
+                type="button"
+                className="vault-docx-link-popover-btn"
+                title={isInternal ? 'Jump to section' : 'Open link'}
+                aria-label="Open link"
+                onClick={() => handleOpenPopoverLink(href)}
+              >
+                <ExternalLink size={13} />
+              </button>
+              <button
+                type="button"
+                className="vault-docx-link-popover-btn"
+                title="Copy link"
+                aria-label="Copy link"
+                onClick={() => {
+                  void navigator.clipboard.writeText(href)
+                  setLinkCopied(true)
+                  toast.success('Copied link')
+                  window.setTimeout(() => setLinkCopied(false), 1500)
+                }}
+              >
+                {linkCopied ? <Check size={13} /> : <Copy size={13} />}
+              </button>
+              {!readOnly && (
+                <>
+                  <button
+                    type="button"
+                    className="vault-docx-link-popover-btn"
+                    title="Edit link"
+                    aria-label="Edit link"
+                    onClick={() => {
+                      setLinkUrlInput(href)
+                      setLinkPopover(null)
+                      setLinkModalOpen(true)
+                    }}
+                  >
+                    <Pencil size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="vault-docx-link-popover-btn text-destructive"
+                    title="Remove link"
+                    aria-label="Remove link"
+                    onClick={() => {
+                      editor?.chain().focus().extendMarkRange('link').unsetLink().run()
+                      setLinkPopover(null)
+                    }}
+                  >
+                    <Unlink size={13} />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )
+      })()}
 
       <Dialog open={linkModalOpen} onOpenChange={setLinkModalOpen}>
         <DialogContent className="max-w-sm">

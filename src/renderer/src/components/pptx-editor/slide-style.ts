@@ -1,18 +1,40 @@
 import type { CSSProperties } from 'react'
 import type { CanvasItem, PptxSlide, SlideMaster } from './pptx-deck'
 import {
-  Star,
-  Heart,
-  Cloud,
-  Globe,
-  Lightbulb,
-  TrendingUp,
-  Users,
+  AlertTriangle,
+  BadgeCheck,
   CheckCircle,
-  Target,
   Clock,
+  Cloud,
+  Cpu,
+  CreditCard,
+  Database,
+  FileText,
+  Globe,
+  Heart,
+  Image,
+  Key,
   Layers,
-  Mail
+  Lightbulb,
+  List,
+  Lock,
+  LogIn,
+  Mail,
+  MessageSquare,
+  Network,
+  Package,
+  Receipt,
+  Scale,
+  Settings,
+  Shield,
+  ShoppingCart,
+  Star,
+  Store,
+  Target,
+  TrendingUp,
+  User,
+  UserPlus,
+  Users
 } from 'lucide-react'
 export const icons = {
   Star,
@@ -26,12 +48,38 @@ export const icons = {
   Target,
   Clock,
   Layers,
-  Mail
+  Mail,
+  AlertTriangle,
+  BadgeCheck,
+  Cpu,
+  CreditCard,
+  Database,
+  FileText,
+  Image,
+  Key,
+  List,
+  Lock,
+  LogIn,
+  MessageSquare,
+  Network,
+  Package,
+  Receipt,
+  Scale,
+  Settings,
+  Shield,
+  ShoppingCart,
+  Store,
+  User,
+  UserPlus
 }
-export const effects = ['none', 'fade', 'slide', 'zoom', 'fly', 'wipe', 'bounce'] as const
+export const effects = ['none', 'fade', 'slide', 'push', 'zoom', 'fly', 'wipe', 'flip', 'bounce'] as const
 export function surface(slide: PptxSlide, master?: SlideMaster): CSSProperties {
   const w = master?.width || 13.333333,
     h = master?.height || 7.5
+  const angle = slide.gradientAngle ?? 125
+  const dim = slide.backdropDim ? Math.max(0, Math.min(80, slide.backdropDim)) / 100 : 0
+  const dimLayer =
+    dim > 0 ? `linear-gradient(rgb(0 0 0 / ${dim}), rgb(0 0 0 / ${dim})), ` : ''
   return {
     aspectRatio: String(w / h),
     containerType: 'inline-size',
@@ -41,9 +89,9 @@ export function surface(slide: PptxSlide, master?: SlideMaster): CSSProperties {
     ...(master?.accent ? { '--slide-accent': master.accent } : {}),
     ...(!slide.bgColor && master?.paper ? { '--slide-bg': master.paper } : {}),
     backgroundImage: slide.backdrop?.startsWith('data:image/')
-      ? 'url("' + slide.backdrop + '")'
+      ? dimLayer + 'url("' + slide.backdrop + '")'
       : slide.gradient
-        ? 'linear-gradient(125deg,var(--slide-bg),' + slide.gradient + ')'
+        ? `linear-gradient(${angle}deg,var(--slide-bg),${slide.gradient})`
         : undefined,
     backgroundSize: 'cover',
     backgroundPosition: 'center'

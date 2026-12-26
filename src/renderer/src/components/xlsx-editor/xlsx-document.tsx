@@ -1018,6 +1018,30 @@ export function XlsxDocument({
     .map((t) => ({ table: t, bounds: parseRangeRef(t.ref) }))
     .filter((x): x is { table: NonNullable<XlsxSheet['tables']>[number]; bounds: NonNullable<ReturnType<typeof parseRangeRef>> } => !!x.bounds)
 
+  const evalCache = new Map<string, string>()
+
+  const colWidthAt = (c: number): number =>
+    activeSheet.columns?.[c]?.hidden ? 0 : activeSheet.columns?.[c]?.width ?? 104
+  const colOffsetPx = (col: number, colOff = 0): number => {
+    const whole = Math.floor(Math.max(0, col))
+    let x = 44
+    for (let i = 0; i < whole; i++) x += colWidthAt(i)
+    return x + (col - whole) * colWidthAt(whole) + colOff
+  }
+  const rowOffsetPx = (row: number, rowOff = 0): number => {
+    const whole = Math.floor(Math.max(0, row))
+    const r = sheetRows[Math.min(whole, sheetRows.length - 1)]
+    if (!r) return 28 + row * 28 + rowOff
+    return 28 + r.start + (row - whole) * (r.end - r.start) + rowOff
+  }
+  const contrastInk = (bg: string): string => {
+    const hex = /^#([0-9a-f]{6})$/i.exec(bg.trim())
+    if (!hex) return '#111827'
+    const n = parseInt(hex[1], 16)
+    const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)
+    return lum < 150 ? '#ffffff' : '#111827'
+  }
+
   return (
     <article
       className="vault-xlsx-document"
@@ -1332,7 +1356,8 @@ export function XlsxDocument({
                       activeSheet,
                       new Set(),
                       workbook.definedNames,
-                      workbook.sheets
+                      workbook.sheets,
+                      evalCache
                     )
                     const display = isEditing
                       ? (cell?.v ?? '')
@@ -1368,7 +1393,7 @@ export function XlsxDocument({
                           : isTableStripe
                             ? 'light-dark(#f8fafc, #27292e)'
                             : undefined,
-                      color: effFmt.bg ? `contrast-color(${effFmt.bg})` : undefined,
+                      color: effFmt.bg ? contrastInk(effFmt.bg) : undefined,
                       borderTop: borderEdgeCss(effFmt.border?.top),
                       borderRight: borderEdgeCss(effFmt.border?.right),
                       borderBottom: borderEdgeCss(effFmt.border?.bottom),
@@ -1377,7 +1402,7 @@ export function XlsxDocument({
 
                     const textStyle: CSSProperties = {
                       fontFamily: effFmt.fontName || undefined,
-                      fontSize: effFmt.fontSize ? `${effFmt.fontSize}px` : undefined,
+                      fontSize: effFmt.fontSize ? `${effFmt.fontSize}pt` : undefined,
                       fontWeight: effFmt.bold || isTableHeader ? 700 : undefined,
                       fontStyle: effFmt.italic ? 'italic' : undefined,
                       textDecoration:
@@ -1459,6 +1484,7 @@ export function XlsxDocument({
                               <span
                                 key={i}
                                 style={{
+                                  fontSize: run.font?.size ? `${run.font.size}pt` : undefined,
                                   fontWeight: run.font?.bold ? 700 : undefined,
                                   fontStyle: run.font?.italic ? 'italic' : undefined,
                                   textDecoration: run.font?.underline ? 'underline' : undefined,
@@ -1547,6 +1573,14 @@ export function XlsxDocument({
         {(activeSheet.images ?? []).map((img) => {
           const media = workbook.media?.find((m) => m.id === img.imageId)
           if (!media) return null
+          const left = colOffsetPx(img.tl.col, img.tl.colOff)
+          const top = rowOffsetPx(img.tl.row, img.tl.rowOff)
+          const width = img.br
+            ? Math.max(24, colOffsetPx(img.br.col, img.br.colOff) - left)
+            : img.ext?.width ?? 200
+          const height = img.br
+            ? Math.max(24, rowOffsetPx(img.br.row, img.br.rowOff) - top)
+            : img.ext?.height ?? 140
           return (
             <img
               key={img.id}
@@ -1554,10 +1588,10 @@ export function XlsxDocument({
               alt={media.name || 'Worksheet image'}
               className="pointer-events-none absolute rounded border border-border shadow-sm"
               style={{
-                left: `${44 + img.tl.col * 104}px`,
-                top: `${28 + img.tl.row * 28}px`,
-                width: `${img.ext?.width ?? 200}px`,
-                height: `${img.ext?.height ?? 140}px`,
+                left: `${left}px`,
+                top: `${top}px`,
+                width: `${width}px`,
+                height: `${height}px`,
                 objectFit: 'contain'
               }}
             />
@@ -1571,6 +1605,9 @@ export function XlsxDocument({
             chart={chart}
             sheet={activeSheet}
             workbook={workbook}
+            evalCache={evalCache}
+            left={colOffsetPx(chart.col, chart.colOff)}
+            top={rowOffsetPx(chart.row, chart.rowOff)}
             readOnly={effectiveReadOnly}
             onDelete={() =>
               updateActiveSheet((s) => ({
@@ -1730,55 +1767,98 @@ function SheetChartCard({
   chart,
   sheet,
   workbook,
+  evalCache,
+  left,
+  top,
   readOnly,
   onDelete
 }: {
   chart: SheetChart
   sheet: XlsxSheet
   workbook: XlsxWorkbook
+  evalCache: Map<string, string>
+  left: number
+  top: number
   readOnly: boolean
   onDelete: () => void
 }): JSX.Element {
   const b = parseRangeRef(chart.range)
-  const items: Array<{ label: string; value: number }> = []
+  let valCols: number[] = []
+  let seriesLabels: string[] = []
+  let rows: Array<{ label: string; values: number[] }> = []
   if (b) {
+    const firstVal = b.maxC > b.minC ? b.minC + 1 : b.minC
+    for (let c = firstVal; c <= b.maxC; c++) valCols.push(c)
+    seriesLabels = valCols.map((c, si) => {
+      if (chart.seriesNames?.[si]) return chart.seriesNames[si]
+      const hdr =
+        b.minR > 0
+          ? evaluateCell(cellRef(b.minR - 1, c), sheet, new Set(), workbook.definedNames, workbook.sheets, evalCache)
+          : ''
+      return hdr || `Series ${si + 1}`
+    })
     for (let r = b.minR; r <= b.maxR; r++) {
       const label =
         b.maxC > b.minC
-          ? evaluateCell(cellRef(r, b.minC), sheet, new Set(), workbook.definedNames, workbook.sheets)
+          ? evaluateCell(cellRef(r, b.minC), sheet, new Set(), workbook.definedNames, workbook.sheets, evalCache)
           : String(r + 1)
-      const valCol = b.maxC > b.minC ? b.minC + 1 : b.minC
-      const raw = evaluateCell(cellRef(r, valCol), sheet, new Set(), workbook.definedNames, workbook.sheets)
-      const num = Number(raw)
-      if (raw !== '' && Number.isFinite(num)) items.push({ label: label || `#${r + 1}`, value: num })
+      const values = valCols.map((c) => {
+        const raw = evaluateCell(cellRef(r, c), sheet, new Set(), workbook.definedNames, workbook.sheets, evalCache)
+        const num = Number(raw)
+        return raw !== '' && Number.isFinite(num) ? num : NaN
+      })
+      if (values.some((v) => Number.isFinite(v))) {
+        rows.push({ label: label || `#${r + 1}`, values: values.map((v) => (Number.isFinite(v) ? v : 0)) })
+      }
     }
   }
-  const maxVal = Math.max(1, ...items.map((i) => Math.abs(i.value)))
+  // Fall back to OOXML cached chart values (handles cross-sheet/non-adjacent/literal series)
+  if (!rows.length && chart.series?.length) {
+    valCols = chart.series.map((_, i) => i)
+    seriesLabels = chart.series.map((s) => s.name)
+    const count = Math.max(...chart.series.map((s) => s.values.length))
+    rows = Array.from({ length: count }, (_, idx) => ({
+      label: chart.labels?.[idx] || `#${idx + 1}`,
+      values: chart.series!.map((s) => s.values[idx] ?? 0)
+    }))
+  }
+  const items = rows.map((r) => ({ label: r.label, value: r.values[0] ?? 0 }))
+  const maxVal = Math.max(1, ...rows.flatMap((r) => r.values.map((v) => Math.abs(v))))
   const totalVal = items.reduce((s, i) => s + Math.max(0, i.value), 0) || 1
-  const colors = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4']
+  const colors = ['#405f90', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4']
+
+  const formatAxisVal = (v: number): string => {
+    const abs = Math.abs(v)
+    if (abs >= 1_000_000) return `${(v / 1_000_000).toFixed(abs >= 10_000_000 ? 0 : 1)}M`
+    if (abs >= 1_000) return `${(v / 1_000).toFixed(0)}K`
+    return String(Number(v.toFixed(1)))
+  }
 
   return (
     <div
-      className="absolute z-10 rounded-md border border-border bg-card p-2.5 shadow-md"
+      className="absolute z-10 flex flex-col rounded-md border border-border bg-card p-3.5 shadow-md"
       style={{
-        left: `${44 + chart.col * 104}px`,
-        top: `${28 + chart.row * 28}px`,
-        width: `${chart.width ?? 280}px`
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${Math.max(380, chart.width ?? 380)}px`,
+        minHeight: `${Math.max(260, chart.height ?? 260)}px`
       }}
     >
-      <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
+      <div className="mb-2 flex items-center justify-between text-sm font-semibold">
         <span className="truncate">{chart.title}</span>
         {!readOnly && (
           <button type="button" onClick={onDelete} aria-label="Delete chart" className="opacity-60 hover:opacity-100">
-            <X size={12} />
+            <X size={14} />
           </button>
         )}
       </div>
       {items.length === 0 ? (
-        <div className="py-6 text-center text-[11px] text-muted-foreground">No numeric data in {chart.range}</div>
+        <div className="flex flex-1 items-center justify-center py-8 text-center text-xs text-muted-foreground">
+          No numeric data in {chart.range}
+        </div>
       ) : chart.type === 'pie' ? (
-        <div className="flex items-center gap-3">
-          <svg width="96" height="96" viewBox="0 0 32 32">
+        <div className="flex flex-1 items-center justify-center gap-4">
+          <svg width="176" height="176" viewBox="0 0 32 32" className="shrink-0">
             {items.reduce<{ acc: number; nodes: JSX.Element[] }>(
               (state, item, idx) => {
                 const pct = Math.max(0, item.value) / totalVal
@@ -1802,46 +1882,91 @@ function SheetChartCard({
               { acc: 0, nodes: [] }
             ).nodes}
           </svg>
-          <div className="space-y-0.5 text-[10px]">
-            {items.slice(0, 5).map((item, idx) => (
-              <div key={idx} className="flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-full" style={{ background: colors[idx % colors.length] }} />
-                <span className="truncate max-w-[120px]">{item.label}: {item.value}</span>
-              </div>
-            ))}
+          <div className="space-y-1.5 text-xs">
+            {items.slice(0, 8).map((item, idx) => {
+              const pct = ((Math.max(0, item.value) / totalVal) * 100).toFixed(1)
+              return (
+                <div key={idx} className="flex items-center gap-2">
+                  <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colors[idx % colors.length] }} />
+                  <span className="truncate max-w-[160px]">
+                    {item.label}: {formatAxisVal(item.value)} ({pct}%)
+                  </span>
+                </div>
+              )
+            })}
           </div>
         </div>
       ) : (
-        <svg width="100%" height="120" viewBox="0 0 240 110">
-          {chart.type === 'bar' ? (
-            items.map((item, idx) => {
-              const barW = Math.max(8, 220 / items.length - 6)
-              const x = 10 + idx * (220 / items.length)
-              const h = (Math.abs(item.value) / maxVal) * 82
+        <>
+          <svg className="min-h-[180px] w-full flex-1" viewBox="0 0 360 190" preserveAspectRatio="xMidYMid meet">
+            {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+              const y = 158 - t * 136
               return (
-                <g key={idx}>
-                  <rect x={x} y={92 - h} width={barW} height={h} rx="2" fill={colors[idx % colors.length]} />
-                  <text x={x + barW / 2} y="105" textAnchor="middle" fontSize="8" fill="currentColor" opacity="0.7">
-                    {item.label.slice(0, 6)}
+                <g key={t}>
+                  <line x1="42" y1={y} x2="348" y2={y} stroke="currentColor" strokeOpacity="0.12" strokeWidth="1" />
+                  <text x="36" y={y + 3.5} textAnchor="end" fontSize="9.5" fill="currentColor" opacity="0.65">
+                    {formatAxisVal(maxVal * t)}
                   </text>
                 </g>
               )
-            })
-          ) : (
-            <polyline
-              fill="none"
-              stroke="#6366f1"
-              strokeWidth="2"
-              points={items
-                .map((item, idx) => {
-                  const x = items.length === 1 ? 120 : 12 + (idx * 216) / (items.length - 1)
-                  const y = 92 - (Math.abs(item.value) / maxVal) * 80
-                  return `${x},${y}`
-                })
-                .join(' ')}
-            />
+            })}
+            {chart.type === 'bar' ? (
+              rows.map((row, idx) => {
+                const groupW = 300 / rows.length
+                const barCount = Math.max(1, valCols.length)
+                const barW = Math.max(5, (groupW - 14) / barCount - 2)
+                const gx = 46 + idx * groupW
+                return (
+                  <g key={idx}>
+                    {row.values.map((val, si) => {
+                      const h = (Math.abs(val) / maxVal) * 136
+                      return (
+                        <rect
+                          key={si}
+                          x={gx + 6 + si * (barW + 2)}
+                          y={158 - h}
+                          width={barW}
+                          height={h}
+                          rx="2"
+                          fill={colors[si % colors.length]}
+                        />
+                      )
+                    })}
+                    <text x={gx + groupW / 2} y="176" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.8">
+                      {row.label.slice(0, 14)}
+                    </text>
+                  </g>
+                )
+              })
+            ) : (
+              valCols.map((_, si) => (
+                <polyline
+                  key={si}
+                  fill="none"
+                  stroke={colors[si % colors.length]}
+                  strokeWidth="2.5"
+                  points={rows
+                    .map((row, idx) => {
+                      const x = rows.length === 1 ? 195 : 52 + (idx * 288) / (rows.length - 1)
+                      const y = 158 - (Math.abs(row.values[si] ?? 0) / maxVal) * 136
+                      return `${x},${y}`
+                    })
+                    .join(' ')}
+                />
+              ))
+            )}
+          </svg>
+          {valCols.length > 1 && (
+            <div className="mt-2 flex flex-wrap justify-center gap-3 text-xs text-muted-foreground">
+              {seriesLabels.map((lbl, si) => (
+                <span key={si} className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: colors[si % colors.length] }} />
+                  {lbl}
+                </span>
+              ))}
+            </div>
           )}
-        </svg>
+        </>
       )}
     </div>
   )

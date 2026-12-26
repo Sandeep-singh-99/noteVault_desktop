@@ -2,7 +2,7 @@ export type SlideLayout =
   'title' | 'content' | 'two-column' | 'section' | 'image' | 'table' | 'chart' | 'media' | 'shapes'
 export type SlideTheme = 'light' | 'dark' | 'royal' | 'warm' | 'emerald' | 'slate'
 export type SlideAlign = 'left' | 'center' | 'right'
-export type SlideTransition = 'none' | 'fade' | 'slide'
+export type SlideTransition = 'none' | 'fade' | 'slide' | 'push' | 'wipe' | 'zoom' | 'flip'
 export type SlideChartType = 'bar' | 'line' | 'pie' | 'doughnut' | 'area' | 'radar'
 export type SlideShapeKind =
   | 'rect'
@@ -50,7 +50,32 @@ export interface SlideMedia {
   name?: string
 }
 
-export type Motion = 'none' | 'fade' | 'zoom' | 'fly' | 'wipe' | 'bounce' | 'slide'
+export type Motion = 'none' | 'fade' | 'zoom' | 'fly' | 'wipe' | 'bounce' | 'slide' | 'push' | 'flip'
+export interface SlideComment {
+  id: string
+  text: string
+  author?: string
+  createdAt: string
+  resolved?: boolean
+}
+export interface TextRun {
+  text: string
+  font?: string
+  size?: number
+  bold?: boolean
+  weight?: number
+  italic?: boolean
+  underline?: boolean
+  color?: string
+  icon?: string
+}
+export interface TextParagraph {
+  align?: SlideAlign
+  spaceBefore?: number
+  spaceAfter?: number
+  lineSpacing?: number
+  runs: TextRun[]
+}
 export interface CanvasItem {
   id: string
   kind: 'text' | 'image' | 'shape' | 'icon' | 'code' | 'math' | 'chart' | 'table' | 'media'
@@ -59,6 +84,9 @@ export interface CanvasItem {
   w: number
   h: number
   text?: string
+  paragraphs?: TextParagraph[]
+  valign?: 'top' | 'middle' | 'bottom'
+  padding?: [number, number, number, number]
   src?: string
   shape?: SlideShapeKind
   rotation?: number
@@ -67,16 +95,24 @@ export interface CanvasItem {
   font?: string
   size?: number
   bold?: boolean
+  weight?: number
   italic?: boolean
   underline?: boolean
   align?: SlideAlign
   color?: string
   fill?: string
+  fillOpacity?: number
   border?: string
+  strokeWidth?: number
   radius?: number
   shadow?: boolean
   opacity?: number
   language?: string
+  href?: string
+  lineHeight?: number
+  strokeStyle?: 'solid' | 'dashed' | 'dotted'
+  arrowStart?: boolean
+  arrowEnd?: boolean
   crop?: number
   panX?: number
   panY?: number
@@ -97,12 +133,18 @@ export interface SlideMaster {
   paper?: string
   accent?: string
   logo?: string
+  showDate?: boolean
+  footerAlign?: SlideAlign
 }
 export interface PptxSlide {
   objects?: CanvasItem[]
   freeform?: boolean
   backdrop?: string
+  backdropBlur?: number
+  backdropDim?: number
   gradient?: string
+  gradientAngle?: number
+  comments?: SlideComment[]
   motion?: Motion
   speed?: number
   advance?: number
@@ -152,7 +194,7 @@ export const slideFontSizes = [12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 54] as co
 
 export interface PptxDeck {
   master?: SlideMaster
-  versions?: { date: string; body: string }[]
+  versions?: { date: string; label?: string; body: string }[]
   importWarning?: string
   version: 1
   theme: SlideTheme

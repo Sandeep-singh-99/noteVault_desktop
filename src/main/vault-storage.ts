@@ -884,10 +884,28 @@ async function preparePptx(
         slide.addImage({ ...pos, data: obj.src, transparency, rounding: !!obj.radius })
         continue
       }
+      if (obj.kind === 'icon' && obj.text) {
+        slide.addShape('ellipse' as PptxGenJS.SHAPE_NAME, {
+          ...pos,
+          objectName: `nv-icon:${obj.text}`,
+          fill: { color: cleanHex(obj.color, palette.accent), transparency: 86 },
+          line: { color: cleanHex(obj.color, palette.accent), width: 1.25 }
+        })
+        continue
+      }
       if (obj.kind === 'table' && obj.text) {
         slide.addTable(
-          obj.text.split('\n').map((row) => row.split('\t').map((text) => ({ text }))),
-          { ...pos, autoPage: false, fontSize: obj.size || 14, color: bodyColor }
+          obj.text.split('\n').map((row, rowIdx) =>
+            row.split('\t').map((text) => ({
+              text,
+              options: {
+                bold: rowIdx === 0,
+                fill: rowIdx === 0 ? { color: 'F1F5F9' } : undefined,
+                border: { type: 'solid', pt: 0.75, color: 'CBD5E1' }
+              }
+            }))
+          ),
+          { ...pos, autoPage: false, fontSize: obj.size || 13, color: bodyColor }
         )
         continue
       }
@@ -910,30 +928,85 @@ async function preparePptx(
       }
       if (obj.kind === 'shape' || (obj.fill && obj.fill !== 'transparent') || obj.border) {
         const shape = obj.shape || (obj.radius ? 'roundRect' : 'rect')
+        const dashType =
+          obj.strokeStyle === 'dashed'
+            ? 'dash'
+            : obj.strokeStyle === 'dotted'
+              ? 'sysDot'
+              : undefined
         slide.addShape(shape as PptxGenJS.SHAPE_NAME, {
           ...pos,
+          ...(shape === 'roundRect' && obj.radius
+            ? { rectRadius: Math.min(0.5, obj.radius / 100) }
+            : {}),
           fill: {
             color: cleanHex(obj.fill, palette.accent),
-            transparency: obj.fill === 'transparent' || !obj.fill ? 100 : transparency
+            transparency:
+              obj.fill === 'transparent' || !obj.fill
+                ? 100
+                : obj.fillOpacity !== undefined
+                  ? Math.max(0, Math.min(100, 100 - obj.fillOpacity))
+                  : transparency
           },
-          line: { color: cleanHex(obj.border, palette.accent), transparency: obj.border ? 0 : 100 },
+          line: {
+            color: cleanHex(obj.border, palette.accent),
+            width: obj.strokeWidth ?? (shape === 'line' ? 1.5 : 1),
+            transparency: obj.border ? 0 : 100,
+            ...(dashType ? { dashType } : {}),
+            ...(shape === 'line' && obj.arrowStart ? { beginArrowType: 'triangle' } : {}),
+            ...(shape === 'line' && obj.arrowEnd ? { endArrowType: 'triangle' } : {})
+          },
           shadow: obj.shadow ? { type: 'outer', blur: 5, offset: 2, opacity: 0.2 } : undefined
         })
       }
-      if (obj.text)
+      const margin: PptxGenJS.Margin = obj.padding
+        ? [obj.padding[0], obj.padding[1], obj.padding[2], obj.padding[3]]
+        : 0.03
+      const valign = obj.valign || 'middle'
+      if (obj.paragraphs?.length) {
+        const textRuns: PptxGenJS.TextProps[] = []
+        for (const p of obj.paragraphs) {
+          const runs = p.runs.filter((r) => !r.icon)
+          if (!runs.length) continue
+          runs.forEach((r, ri) => {
+            textRuns.push({
+              text: r.text,
+              options: {
+                fontFace: r.font || obj.font || fontFace,
+                fontSize: r.size || obj.size || 18,
+                bold: r.bold || (r.weight ?? 400) >= 600,
+                italic: r.italic,
+                underline: r.underline ? { style: 'sng' } : undefined,
+                color: cleanHex(r.color, cleanHex(obj.color, bodyColor)),
+                align: p.align || obj.align || 'left',
+                ...(p.spaceBefore ? { paraSpaceBefore: p.spaceBefore } : {}),
+                ...(p.spaceAfter ? { paraSpaceAfter: p.spaceAfter } : {}),
+                ...(ri === runs.length - 1 ? { breakLine: true } : {})
+              }
+            })
+          })
+        }
+        if (textRuns.length) {
+          // Avoid trailing extra blank line
+          const last = textRuns[textRuns.length - 1]
+          if (last.options) delete last.options.breakLine
+          slide.addText(textRuns, { ...pos, margin, valign, transparency })
+        }
+      } else if (obj.text) {
         slide.addText(obj.text, {
           ...pos,
-          margin: 0.03,
+          margin,
           align: obj.align || 'left',
-          valign: 'middle',
+          valign,
           color: cleanHex(obj.color, bodyColor),
           fontFace: obj.font || fontFace,
           fontSize: obj.size || 18,
-          bold: obj.bold,
+          bold: obj.bold || (obj.weight ?? 400) >= 600,
           italic: obj.italic,
           underline: obj.underline ? { style: 'sng' } : undefined,
           transparency
         })
+      }
     }
     if (master.logo?.startsWith('data:image/'))
       slide.addImage({

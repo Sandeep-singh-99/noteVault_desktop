@@ -163,6 +163,7 @@ export interface XlsxCell {
   v: string
   t?: CellValueType
   f?: CellFormat
+  cached?: string
   hyperlink?: CellHyperlink
   richText?: RichTextRun[]
   sharedFormula?: string
@@ -299,8 +300,8 @@ export interface ConditionalFormatting {
 export interface SheetImage {
   id: string
   imageId: string
-  tl: { col: number; row: number }
-  br?: { col: number; row: number }
+  tl: { col: number; row: number; colOff?: number; rowOff?: number }
+  br?: { col: number; row: number; colOff?: number; rowOff?: number }
   ext?: { width: number; height: number }
 }
 
@@ -311,8 +312,13 @@ export interface SheetChart {
   range: string
   row: number
   col: number
+  colOff?: number
+  rowOff?: number
   width?: number
   height?: number
+  seriesNames?: string[]
+  labels?: string[]
+  series?: Array<{ name: string; values: number[] }>
 }
 
 export interface SheetProtection {
@@ -331,6 +337,13 @@ export interface SheetProtection {
   sort?: boolean
   autoFilter?: boolean
   pivotTables?: boolean
+}
+
+export interface PreservedSheetDrawing {
+  drawingXml: string
+  drawingRelsXml?: string
+  files: Record<string, { data: string; binary?: boolean }>
+  contentTypes: Record<string, string>
 }
 
 export interface XlsxSheet {
@@ -352,6 +365,7 @@ export interface XlsxSheet {
   conditionalFormattings?: ConditionalFormatting[]
   images?: SheetImage[]
   charts?: SheetChart[]
+  preservedDrawing?: PreservedSheetDrawing
   protection?: SheetProtection
   cells: Record<string, XlsxCell>
 }
@@ -441,7 +455,8 @@ export interface RangeBounds {
   maxC: number
 }
 
-export function parseRangeRef(rangeStr: string): RangeBounds | null {
+export function parseRangeRef(rangeStr: string | undefined): RangeBounds | null {
+  if (typeof rangeStr !== 'string' || !rangeStr.trim()) return null
   const parts = rangeStr.split(':').map((s) => s.trim().toUpperCase())
   if (parts.length === 1) {
     const single = parseCellRef(parts[0])
@@ -695,6 +710,8 @@ export const FORMULA_CATALOG: Array<{ name: string; sig: string }> = [
   { name: 'COUNTA', sig: 'COUNTA(range)' },
   { name: 'SUMIF', sig: 'SUMIF(range, criteria, [sum_range])' },
   { name: 'COUNTIF', sig: 'COUNTIF(range, criteria)' },
+  { name: 'COUNTIFS', sig: 'COUNTIFS(range1, criteria1, ...)' },
+  { name: 'SUMIFS', sig: 'SUMIFS(sum_range, range1, criteria1, ...)' },
   { name: 'AVERAGEIF', sig: 'AVERAGEIF(range, criteria, [avg_range])' },
   { name: 'IF', sig: 'IF(cond, true_val, false_val)' },
   { name: 'IFERROR', sig: 'IFERROR(value, fallback)' },
@@ -799,7 +816,8 @@ function evalCondition(
   sheet: XlsxSheet,
   visited: Set<string>,
   definedNames?: DefinedName[],
-  allSheets?: XlsxSheet[]
+  allSheets?: XlsxSheet[],
+  cache?: Map<string, string>
 ): boolean {
   const s = condRaw.trim()
   let depth = 0
@@ -826,11 +844,11 @@ function evalCondition(
     }
   }
   if (opIdx < 0) {
-    const v = evaluateFormulaExpr(s, sheet, visited, definedNames, allSheets)
+    const v = evaluateFormulaExpr(s, sheet, visited, definedNames, allSheets, cache)
     return v !== '' && v !== '0' && v.toLowerCase() !== 'false'
   }
-  const left = evaluateFormulaExpr(s.slice(0, opIdx), sheet, visited, definedNames, allSheets)
-  const right = evaluateFormulaExpr(s.slice(opIdx + opStr.length), sheet, visited, definedNames, allSheets)
+  const left = evaluateFormulaExpr(s.slice(0, opIdx), sheet, visited, definedNames, allSheets, cache)
+  const right = evaluateFormulaExpr(s.slice(opIdx + opStr.length), sheet, visited, definedNames, allSheets, cache)
   const lNum = Number(left)
   const rNum = Number(right)
   const bothNums = left !== '' && right !== '' && Number.isFinite(lNum) && Number.isFinite(rNum)
@@ -848,11 +866,12 @@ function evalRangeValues(
   sheet: XlsxSheet,
   visited: Set<string>,
   definedNames?: DefinedName[],
-  allSheets?: XlsxSheet[]
+  allSheets?: XlsxSheet[],
+  cache?: Map<string, string>
 ): string[] {
   const { targetSheet, refPart } = resolveSheetToken(rangeToken, sheet, allSheets)
   return expandRange(refPart).map((r) =>
-    parseCellRef(r) ? evaluateCell(r, targetSheet, visited, definedNames, allSheets) : r
+    parseCellRef(r) ? evaluateCell(r, targetSheet, visited, definedNames, allSheets, cache) : r
   )
 }
 
@@ -862,17 +881,18 @@ function evalFunctionCall(
   sheet: XlsxSheet,
   visited: Set<string>,
   definedNames?: DefinedName[],
-  allSheets?: XlsxSheet[]
+  allSheets?: XlsxSheet[],
+  cache?: Map<string, string>
 ): string {
   const args = argsRaw.trim() ? splitTopArgs(argsRaw) : []
   const valAt = (i: number): string =>
     args[i] !== undefined
-      ? evaluateFormulaExpr(args[i], sheet, visited, definedNames, allSheets)
+      ? evaluateFormulaExpr(args[i], sheet, visited, definedNames, allSheets, cache)
       : ''
 
   switch (fn) {
     case 'IF': {
-      const passed = evalCondition(args[0] ?? '', sheet, visited, definedNames, allSheets)
+      const passed = evalCondition(args[0] ?? '', sheet, visited, definedNames, allSheets, cache)
       return valAt(passed ? 1 : 2)
     }
     case 'IFERROR': {
@@ -884,15 +904,15 @@ function evalFunctionCall(
       }
     }
     case 'AND':
-      return args.every((a) => evalCondition(a, sheet, visited, definedNames, allSheets))
+      return args.every((a) => evalCondition(a, sheet, visited, definedNames, allSheets, cache))
         ? 'TRUE'
         : 'FALSE'
     case 'OR':
-      return args.some((a) => evalCondition(a, sheet, visited, definedNames, allSheets))
+      return args.some((a) => evalCondition(a, sheet, visited, definedNames, allSheets, cache))
         ? 'TRUE'
         : 'FALSE'
     case 'NOT':
-      return evalCondition(args[0] ?? '', sheet, visited, definedNames, allSheets)
+      return evalCondition(args[0] ?? '', sheet, visited, definedNames, allSheets, cache)
         ? 'FALSE'
         : 'TRUE'
     case 'ABS': {
@@ -980,11 +1000,11 @@ function evalFunctionCall(
     case 'SUMIF':
     case 'COUNTIF':
     case 'AVERAGEIF': {
-      const condVals = evalRangeValues(args[0] ?? '', sheet, visited, definedNames, allSheets)
+      const condVals = evalRangeValues(args[0] ?? '', sheet, visited, definedNames, allSheets, cache)
       const crit = valAt(1)
       const targetVals =
         fn !== 'COUNTIF' && args[2]
-          ? evalRangeValues(args[2], sheet, visited, definedNames, allSheets)
+          ? evalRangeValues(args[2], sheet, visited, definedNames, allSheets, cache)
           : condVals
       const matched: number[] = []
       let count = 0
@@ -1000,6 +1020,36 @@ function evalFunctionCall(
       const sum = matched.reduce((a, b) => a + b, 0)
       return fn === 'SUMIF' ? String(sum) : String(sum / matched.length)
     }
+    case 'COUNTIFS':
+    case 'SUMIFS': {
+      const isSum = fn === 'SUMIFS'
+      const sumVals = isSum
+        ? evalRangeValues(args[0] ?? '', sheet, visited, definedNames, allSheets, cache)
+        : []
+      const pairStart = isSum ? 1 : 0
+      const pairs: Array<{ vals: string[]; crit: string }> = []
+      for (let i = pairStart; i + 1 < args.length; i += 2) {
+        pairs.push({
+          vals: evalRangeValues(args[i], sheet, visited, definedNames, allSheets, cache),
+          crit: valAt(i + 1)
+        })
+      }
+      if (!pairs.length) return '0'
+      const len = isSum ? sumVals.length : pairs[0].vals.length
+      let count = 0
+      let sum = 0
+      for (let idx = 0; idx < len; idx++) {
+        if (pairs.every((p) => matchesCriteria(p.vals[idx] ?? '', p.crit))) {
+          count++
+          if (isSum) {
+            const raw = sumVals[idx] ?? ''
+            const n = Number(raw)
+            if (raw !== '' && Number.isFinite(n)) sum += n
+          }
+        }
+      }
+      return String(isSum ? sum : count)
+    }
     case 'VLOOKUP': {
       const key = valAt(0)
       const { targetSheet, refPart } = resolveSheetToken(args[1] ?? '', sheet, allSheets)
@@ -1008,20 +1058,20 @@ function evalFunctionCall(
       const exact = args[3] === undefined ? true : valAt(3).toLowerCase() !== 'true' && valAt(3) !== '1'
       if (!bounds || colOffset < 0 || bounds.minC + colOffset > bounds.maxC) return '#REF!'
       for (let r = bounds.minR; r <= bounds.maxR; r++) {
-        const candidate = evaluateCell(cellRef(r, bounds.minC), targetSheet, visited, definedNames, allSheets)
+        const candidate = evaluateCell(cellRef(r, bounds.minC), targetSheet, visited, definedNames, allSheets, cache)
         const hit = exact
           ? candidate.toLowerCase() === key.toLowerCase()
           : Number(candidate) <= Number(key)
         if (hit && exact) {
-          return evaluateCell(cellRef(r, bounds.minC + colOffset), targetSheet, visited, definedNames, allSheets)
+          return evaluateCell(cellRef(r, bounds.minC + colOffset), targetSheet, visited, definedNames, allSheets, cache)
         }
       }
       return '#N/A'
     }
     case 'XLOOKUP': {
       const key = valAt(0)
-      const lookupVals = evalRangeValues(args[1] ?? '', sheet, visited, definedNames, allSheets)
-      const returnVals = evalRangeValues(args[2] ?? '', sheet, visited, definedNames, allSheets)
+      const lookupVals = evalRangeValues(args[1] ?? '', sheet, visited, definedNames, allSheets, cache)
+      const returnVals = evalRangeValues(args[2] ?? '', sheet, visited, definedNames, allSheets, cache)
       const notFound = args[3] !== undefined ? valAt(3) : '#N/A'
       const idx = lookupVals.findIndex((v) => v.toLowerCase() === key.toLowerCase())
       return idx >= 0 ? (returnVals[idx] ?? '') : notFound
@@ -1035,17 +1085,19 @@ function evalFunctionCall(
       const r = bounds.minR + rOff
       const c = bounds.minC + cOff
       if (r > bounds.maxR || c > bounds.maxC) return '#REF!'
-      return evaluateCell(cellRef(r, c), targetSheet, visited, definedNames, allSheets)
+      return evaluateCell(cellRef(r, c), targetSheet, visited, definedNames, allSheets, cache)
     }
     case 'MATCH': {
       const key = valAt(0)
-      const vals = evalRangeValues(args[1] ?? '', sheet, visited, definedNames, allSheets)
+      const vals = evalRangeValues(args[1] ?? '', sheet, visited, definedNames, allSheets, cache)
       const idx = vals.findIndex((v) => v.toLowerCase() === key.toLowerCase())
       return idx >= 0 ? String(idx + 1) : '#N/A'
     }
     case 'COUNTA': {
       const vals = args.flatMap((a) =>
-        a.includes(':') ? evalRangeValues(a, sheet, visited, definedNames, allSheets) : [evaluateFormulaExpr(a, sheet, visited, definedNames, allSheets)]
+        a.includes(':')
+          ? evalRangeValues(a, sheet, visited, definedNames, allSheets, cache)
+          : [evaluateFormulaExpr(a, sheet, visited, definedNames, allSheets, cache)]
       )
       return String(vals.filter((v) => v !== '').length)
     }
@@ -1057,8 +1109,8 @@ function evalFunctionCall(
     case 'COUNT': {
       const vals = args.flatMap((a) =>
         a.includes(':') || resolveSheetToken(a, sheet, allSheets).refPart.includes(':')
-          ? evalRangeValues(a, sheet, visited, definedNames, allSheets)
-          : [evaluateFormulaExpr(a, sheet, visited, definedNames, allSheets)]
+          ? evalRangeValues(a, sheet, visited, definedNames, allSheets, cache)
+          : [evaluateFormulaExpr(a, sheet, visited, definedNames, allSheets, cache)]
       )
       const nums = vals.map(Number).filter((_, i) => vals[i] !== '' && Number.isFinite(Number(vals[i])))
       if (fn === 'COUNT') return String(nums.length)
@@ -1078,7 +1130,8 @@ function evaluateFormulaExpr(
   sheet: XlsxSheet,
   visited: Set<string>,
   definedNames?: DefinedName[],
-  allSheets?: XlsxSheet[]
+  allSheets?: XlsxSheet[],
+  cache?: Map<string, string>
 ): string {
   const trimmed = expr.trim()
   if (/^".*"$/.test(trimmed)) return trimmed.slice(1, -1)
@@ -1103,7 +1156,7 @@ function evaluateFormulaExpr(
       }
     }
     if (wrapsAll) {
-      return evalFunctionCall(topFn[1].toUpperCase(), topFn[2], sheet, visited, definedNames, allSheets)
+      return evalFunctionCall(topFn[1].toUpperCase(), topFn[2], sheet, visited, definedNames, allSheets, cache)
     }
   }
 
@@ -1113,7 +1166,7 @@ function evaluateFormulaExpr(
     const next = expanded.replace(
       /\b([A-Z_][A-Z0-9_]*)\s*\(([^()]*)\)/gi,
       (_m, fnName: string, inner: string) => {
-        const res = evalFunctionCall(fnName.toUpperCase(), inner, sheet, visited, definedNames, allSheets)
+        const res = evalFunctionCall(fnName.toUpperCase(), inner, sheet, visited, definedNames, allSheets, cache)
         return res === '' ? '0' : Number.isFinite(Number(res)) ? res : `"${res}"`
       }
     )
@@ -1123,7 +1176,7 @@ function evaluateFormulaExpr(
 
   const singleCross = resolveSheetToken(expanded, sheet, allSheets)
   if (parseCellRef(singleCross.refPart) && !/[+\-*/^()]/.test(singleCross.refPart)) {
-    return evaluateCell(singleCross.refPart, singleCross.targetSheet, visited, definedNames, allSheets)
+    return evaluateCell(singleCross.refPart, singleCross.targetSheet, visited, definedNames, allSheets, cache)
   }
 
   // Resolve cross-sheet cell references then local cell references.
@@ -1132,7 +1185,7 @@ function evaluateFormulaExpr(
     (_m, qName?: string, plainName?: string, cellId?: string) => {
       const name = (qName ?? plainName ?? '').trim().toLowerCase()
       const target = allSheets?.find((s) => s.name.toLowerCase() === name) ?? sheet
-      const val = evaluateCell(cellId ?? '', target, visited, definedNames, allSheets)
+      const val = evaluateCell(cellId ?? '', target, visited, definedNames, allSheets, cache)
       if (val === '') return '0'
       const num = Number(val)
       return Number.isFinite(num) ? String(num) : 'NaN'
@@ -1140,7 +1193,7 @@ function evaluateFormulaExpr(
   )
 
   const withRefs = withCrossRefs.replace(/\b(\$?[A-Z]{1,3}\$?\d+)\b/gi, (_m, cellId: string) => {
-    const val = evaluateCell(cellId, sheet, visited, definedNames, allSheets)
+    const val = evaluateCell(cellId, sheet, visited, definedNames, allSheets, cache)
     if (val === '') return '0'
     const num = Number(val)
     return Number.isFinite(num) ? String(num) : 'NaN'
@@ -1169,10 +1222,13 @@ export function evaluateCell(
   sheet: XlsxSheet,
   visited = new Set<string>(),
   definedNames?: DefinedName[],
-  allSheets?: XlsxSheet[]
+  allSheets?: XlsxSheet[],
+  cache?: Map<string, string>
 ): string {
   const key = ref.replace(/\$/g, '').toUpperCase()
   const cycleKey = `${sheet.id}:${key}`
+  const hit = cache?.get(cycleKey)
+  if (hit !== undefined) return hit
   const cell = sheet.cells[key]
   if (!cell) return ''
   if (cell.t === 'error' && cell.error) return cell.error
@@ -1188,11 +1244,17 @@ export function evaluateCell(
   nextVisited.add(cycleKey)
 
   const formula = substituteDefinedNames(raw.slice(1).trim(), definedNames)
+  let result: string
   try {
-    return evaluateFormulaExpr(formula, sheet, nextVisited, definedNames, allSheets)
+    result = evaluateFormulaExpr(formula, sheet, nextVisited, definedNames, allSheets, cache)
   } catch {
-    return '#ERR!'
+    result = '#ERR!'
   }
+  if ((result === '#NAME?' || result === '#ERR!') && cell.cached !== undefined) {
+    result = cell.cached
+  }
+  cache?.set(cycleKey, result)
+  return result
 }
 
 export function validateCellInput(
@@ -1430,6 +1492,34 @@ export function formatCellDisplay(value: string, fmt?: CellFormat, cellType?: Ce
     const denom = 8
     const numer = Math.round(frac * denom)
     return whole !== 0 ? `${whole} ${numer}/${denom}` : `${numer}/${denom}`
+  }
+  const custom = fmt.numFmt.split(';')[0].trim()
+  const suffixMatch = /^(.*?)"([^"]*)"\s*$/.exec(custom)
+  const suffix = suffixMatch ? suffixMatch[2] : ''
+  const core = suffixMatch ? suffixMatch[1].trim() : custom
+  const decMatch = /\.(0+)/.exec(core)
+  const decimals = decMatch ? decMatch[1].length : 0
+  if (core.endsWith('%')) {
+    return `${(num * 100).toLocaleString(undefined, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    })}%${suffix}`
+  }
+  if (core.includes('$')) {
+    return `${num.toLocaleString(undefined, {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    })}${suffix}`
+  }
+  if (/[#0]/.test(core)) {
+    const useGrouping = core.includes(',')
+    return `${num.toLocaleString(undefined, {
+      useGrouping,
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    })}${suffix}`
   }
   return value
 }

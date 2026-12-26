@@ -592,8 +592,124 @@ export const slideTemplates: readonly SlideTemplateSpec[] = [
         opacity: 22
       }
     ]
+  },
+  {
+    id: 'executive-navy',
+    label: 'Executive Navy',
+    kicker: 'PROJECT  ·  OVERVIEW',
+    bg: '#f8fafc',
+    gradient: '#eff6ff',
+    color: '#0f172a',
+    accent: '#1e3a8a',
+    theme: 'slate',
+    font: 'Segoe UI',
+    align: 'left',
+    textX: 7,
+    textW: 86,
+    kickerY: 20,
+    titleY: 31,
+    titleSize: 38,
+    subY: 63,
+    decor: [
+      {
+        kind: 'shape',
+        shape: 'rect',
+        x: 0,
+        y: 0,
+        w: 1.4,
+        h: 100,
+        fill: '#1e3a8a'
+      },
+      {
+        kind: 'shape',
+        shape: 'ellipse',
+        x: 82,
+        y: -14,
+        w: 28,
+        h: 48,
+        fill: '#dbeafe',
+        opacity: 60
+      }
+    ]
   }
 ]
+
+export function cardPreset(kind: 'cards3' | 'layers' | 'steps5' | 'thankyou'): Item[] {
+  if (kind === 'cards3') {
+    const cards = [
+      { icon: 'FileText', color: '#1e3a8a', title: 'Overview', body: 'Summarize scope, goals, and key context.' },
+      { icon: 'AlertTriangle', color: '#ef4444', title: 'Problem', body: 'Describe the main bottleneck or challenge.' },
+      { icon: 'CheckCircle', color: '#10b981', title: 'Outcomes', body: 'Highlight measurable results and impact.' }
+    ]
+    return cards.flatMap((c, i) => {
+      const x = 6 + i * 30.5
+      return [
+        item({ kind: 'shape', shape: 'roundRect', x, y: 29, w: 27, h: 56, fill: '#ffffff', border: '#e2e8f0', radius: 14, shadow: true, text: '' }),
+        item({ kind: 'icon', text: c.icon, x: x + 3, y: 34, w: 5.5, h: 9.5, color: c.color }),
+        item({ text: c.title, x: x + 3, y: 47, w: 21, h: 8, size: 17, bold: true, color: '#0f172a' }),
+        item({ text: c.body, x: x + 3, y: 56, w: 21, h: 24, size: 13, color: '#475569' })
+      ]
+    })
+  }
+  if (kind === 'layers') {
+    const rows = [
+      { color: '#1e3a8a', title: 'Client Layer', body: 'Web or desktop UI handling user interaction.' },
+      { color: '#2563eb', title: 'API Gateway', body: 'Routing, authentication, and rate limiting.' },
+      { color: '#3b82f6', title: 'Core Services', body: 'Modular business logic and background jobs.' },
+      { color: '#60a5fa', title: 'Cache Layer', body: 'Redis for fast reads and session storage.' },
+      { color: '#93c5fd', title: 'Database', body: 'PostgreSQL for persistent relational storage.' }
+    ]
+    return rows.flatMap((r, i) => {
+      const y = 24 + i * 13.5
+      return [
+        item({ kind: 'shape', shape: 'roundRect', x: 38, y, w: 56, h: 11, fill: '#ffffff', border: '#e2e8f0', radius: 10, text: '' }),
+        item({ kind: 'shape', shape: 'roundRect', x: 38, y, w: 1.4, h: 11, fill: r.color, radius: 6, text: '' }),
+        item({ text: r.title, x: 41.5, y: y + 1.4, w: 48, h: 4, size: 14, bold: true, color: '#0f172a' }),
+        item({ text: r.body, x: 41.5, y: y + 5.6, w: 49, h: 4, size: 11.5, color: '#475569' })
+      ]
+    })
+  }
+  if (kind === 'steps5') {
+    const steps = [
+      { icon: 'UserPlus', label: '1. Register' },
+      { icon: 'LogIn', label: '2. Login' },
+      { icon: 'Key', label: '3. Token' },
+      { icon: 'Lock', label: '4. Secure' },
+      { icon: 'Shield', label: '5. Access' }
+    ]
+    return [
+      item({ kind: 'shape', shape: 'line', x: 14, y: 40, w: 72, h: 1, border: '#93c5fd', strokeStyle: 'dashed', text: '' }),
+      ...steps.flatMap((s, i) => {
+        const cx = 10 + i * 18.5
+        return [
+          item({ kind: 'shape', shape: 'ellipse', x: cx, y: 33, w: 8, h: 14.2, fill: '#eff6ff', border: '#3b82f6', text: '' }),
+          item({ kind: 'icon', text: s.icon, x: cx + 2, y: 36.5, w: 4, h: 7.2, color: '#2563eb' }),
+          item({ text: s.label, x: cx - 3, y: 50, w: 14, h: 7, size: 13, bold: true, align: 'center', color: '#0f172a' })
+        ]
+      })
+    ]
+  }
+  const contacts = [
+    { icon: 'User', label: 'Presenter', value: 'Your Name' },
+    { icon: 'Mail', label: 'Email', value: 'name@example.com' },
+    { icon: 'BadgeCheck', label: 'ID / Role', value: 'Project Lead' }
+  ]
+  return [
+    item({ kind: 'shape', shape: 'ellipse', x: -8, y: -18, w: 28, h: 52, fill: '#dbeafe', opacity: 75, text: '' }),
+    item({ kind: 'shape', shape: 'ellipse', x: 80, y: 64, w: 28, h: 52, fill: '#dbeafe', opacity: 75, text: '' }),
+    item({ text: 'End of Presentation', x: 9, y: 24, w: 60, h: 6, size: 14, bold: true, color: '#2563eb' }),
+    item({ text: 'Thank You', x: 9, y: 31, w: 70, h: 16, size: 46, bold: true, color: '#0f172a' }),
+    ...contacts.flatMap((c, i) => {
+      const x = 9 + i * 28.5
+      return [
+        item({ kind: 'shape', shape: 'roundRect', x, y: 56, w: 25, h: 22, fill: '#ffffff', border: '#e2e8f0', radius: 12, text: '' }),
+        item({ kind: 'icon', text: c.icon, x: x + 2.5, y: 60, w: 4.5, h: 8, color: '#2563eb' }),
+        item({ text: c.label, x: x + 2.5, y: 68.5, w: 20, h: 4, size: 11, color: '#64748b' }),
+        item({ text: c.value, x: x + 2.5, y: 72.5, w: 20, h: 4.5, size: 13.5, bold: true, color: '#0f172a' })
+      ]
+    })
+  ]
+}
 
 function buildDecorItems(spec: SlideTemplateSpec): Item[] {
   return spec.decor.map((patch) =>

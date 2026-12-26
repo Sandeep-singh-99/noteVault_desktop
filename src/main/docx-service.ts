@@ -22,6 +22,7 @@ import {
   PageNumber,
   PageOrientation,
   Paragraph,
+  ShadingType,
   Table,
   TableCell,
   TableRow,
@@ -224,12 +225,12 @@ function alignment(value?: string | null): IParagraphOptions['alignment'] {
   return undefined
 }
 
-const CALLOUT_BORDER_COLORS: Record<string, string> = {
-  info: '6366F1',
-  note: '64748B',
-  tip: '10B981',
-  warning: 'F59E0B',
-  danger: 'EF4444'
+const CALLOUT_COLORS: Record<string, { border: string; fill: string }> = {
+  info: { border: '6366F1', fill: 'EEF2FF' },
+  note: { border: '64748B', fill: 'F8FAFC' },
+  tip: { border: '10B981', fill: 'ECFDF5' },
+  warning: { border: 'F59E0B', fill: 'FFFBEB' },
+  danger: { border: 'EF4444', fill: 'FEF2F2' }
 }
 
 function hljsClassColor(cls: string): string | undefined {
@@ -256,6 +257,7 @@ function decodeHtmlText(text: string): string {
 
 function coloredCodeRuns(code: string, language?: string | null): TextRun[] {
   const norm = language?.trim().toLowerCase()
+  const baseRun = { font: 'Consolas', size: 19 }
   let html = ''
   if (norm && norm !== 'plaintext' && norm !== 'text' && hljs.getLanguage(norm)) {
     html = hljs.highlight(code, { language: norm, ignoreIllegals: true }).value
@@ -265,6 +267,7 @@ function coloredCodeRuns(code: string, language?: string | null): TextRun[] {
     return code.split('\n').map(
       (line, index) =>
         new TextRun({
+          ...baseRun,
           break: index ? 1 : undefined,
           children: line.split('\t').flatMap((part, i) => (i ? [new Tab(), part] : [part]))
         })
@@ -275,7 +278,6 @@ function coloredCodeRuns(code: string, language?: string | null): TextRun[] {
   const stack: Array<string | undefined> = []
   const re = /<span class="([^"]+)">|<\/span>/g
   let lastIndex = 0
-  let firstLine = true
 
   const emitText = (rawChunk: string): void => {
     if (!rawChunk) return
@@ -283,16 +285,15 @@ function coloredCodeRuns(code: string, language?: string | null): TextRun[] {
     const color = [...stack].reverse().find(Boolean)
     const lines = decoded.split('\n')
     lines.forEach((line, idx) => {
-      const needBreak = idx > 0
-      if (needBreak || line) {
+      if (idx > 0 || line) {
         runs.push(
           new TextRun({
-            ...(needBreak && !firstLine ? { break: 1 } : needBreak ? { break: 1 } : {}),
+            ...baseRun,
+            ...(idx > 0 ? { break: 1 } : {}),
             ...(color ? { color } : {}),
             children: line.split('\t').flatMap((part, i) => (i ? [new Tab(), part] : [part]))
           })
         )
-        firstLine = false
       }
     })
   }
@@ -305,7 +306,7 @@ function coloredCodeRuns(code: string, language?: string | null): TextRun[] {
     lastIndex = re.lastIndex
   }
   if (lastIndex < html.length) emitText(html.slice(lastIndex))
-  return runs.length ? runs : [new TextRun('')]
+  return runs.length ? runs : [new TextRun({ ...baseRun, text: '' })]
 }
 
 function htmlToDocx(
@@ -431,6 +432,7 @@ function htmlToDocx(
   }
 
   function table(element: Element, depth: number): Table | undefined {
+    const tableStyle = element.getAttribute('data-table-style') || 'bordered'
     const rowNodes = Array.from(element.getElementsByTagName('tr')).filter(
       (row) => row.parentNode === element || row.parentNode?.parentNode === element
     )
@@ -446,12 +448,20 @@ function htmlToDocx(
           alignment: alignment(css(cell, 'text-align'))
         })
         const bg = css(cell, 'background-color')
-        const fill = bg && /^#[0-9a-f]{6}$/i.test(bg) ? bg.slice(1) : undefined
+        const explicitFill = bg && /^#[0-9a-f]{6}$/i.test(bg) ? bg.slice(1) : undefined
+        const fill =
+          explicitFill ??
+          (tag === 'th'
+            ? 'F1F5F9'
+            : tableStyle === 'striped' && index % 2 === 0
+              ? 'F8FAFC'
+              : undefined)
         return [
           new TableCell({
             columnSpan: span('colspan', 63),
             rowSpan: span('rowspan', rowNodes.length - index),
-            ...(fill ? { shading: { fill } } : {}),
+            margins: { top: 80, bottom: 80, left: 120, right: 120 },
+            ...(fill ? { shading: { type: ShadingType.CLEAR, fill } } : {}),
             children: children.length ? children : [new Paragraph('')]
           })
         ]
@@ -463,8 +473,22 @@ function htmlToDocx(
           .every((node) => (node as Element).tagName.toLowerCase() === 'th')
       return new TableRow({ children: cells, tableHeader: isHeader || undefined })
     })
+    const borderColor = tableStyle === 'borderless' ? 'E2E8F0' : 'CBD5E1'
+    const hLine = { style: BorderStyle.SINGLE, size: 4, color: borderColor }
+    const vLine = tableStyle === 'borderless' ? { style: BorderStyle.NONE, size: 0, color: 'auto' } : hLine
     return rows.length
-      ? new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows })
+      ? new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: {
+            top: tableStyle === 'borderless' ? { style: BorderStyle.NONE, size: 0, color: 'auto' } : hLine,
+            bottom: hLine,
+            left: vLine,
+            right: vLine,
+            insideHorizontal: hLine,
+            insideVertical: vLine
+          },
+          rows
+        })
       : undefined
   }
 
@@ -535,12 +559,18 @@ function htmlToDocx(
       } else if (tag === 'div' && element.getAttribute('data-docx-callout')) {
         flush()
         const tone = element.getAttribute('data-docx-callout') || 'info'
-        const borderColor = CALLOUT_BORDER_COLORS[tone] ?? CALLOUT_BORDER_COLORS.info
+        const palette = CALLOUT_COLORS[tone] ?? CALLOUT_COLORS.info
         result.push(
           ...blocks(Array.from(node.childNodes), depth, {
             ...inherited,
-            indent: { left: 360 },
-            border: { left: { style: BorderStyle.SINGLE, size: 18, color: borderColor } }
+            indent: { left: 240, right: 120 },
+            shading: { type: ShadingType.CLEAR, fill: palette.fill },
+            border: {
+              left: { style: BorderStyle.SINGLE, size: 20, color: palette.border, space: 10 },
+              top: { style: BorderStyle.NONE, size: 0, color: 'auto', space: 4 },
+              bottom: { style: BorderStyle.NONE, size: 0, color: 'auto', space: 4 }
+            },
+            spacing: { before: 80, after: 80 }
           })
         )
       } else if (tag === 'blockquote' || tag === 'div' || tag === 'section') {
@@ -634,7 +664,7 @@ export async function buildDocxBuffer(
   const { children, numbering, footnotes } = htmlToDocx(
     html,
     Math.round(((isLandscape ? pageH : pageW) - mLeft - mRight) / 15),
-    { exportCodeColors: pageSetup?.exportCodeColors }
+    { exportCodeColors: pageSetup?.exportCodeColors !== false }
   )
 
   const defaultFooterRuns = buildFooterRuns(pageSetup?.footerText, pageSetup)
@@ -668,22 +698,53 @@ export async function buildDocxBuffer(
     ? { style: BorderStyle.SINGLE, size: 8, color: '94A3B8', space: 18 }
     : undefined
 
+  const themeFont =
+    pageSetup?.theme === 'serif' || pageSetup?.theme === 'academic'
+      ? 'Georgia'
+      : pageSetup?.theme === 'sans'
+        ? 'Arial'
+        : undefined
+  const themeSize = pageSetup?.theme === 'compact' ? 20 : undefined
+
   const doc = new Document({
     title: fallbackTitle,
     creator: 'NoteVault',
     ...(Object.keys(footnotes).length > 0 ? { footnotes } : {}),
     styles: {
+      default: {
+        document: {
+          run: {
+            ...(themeFont ? { font: themeFont } : {}),
+            ...(themeSize ? { size: themeSize } : {})
+          }
+        }
+      },
       paragraphStyles: [
         {
           id: 'CodeBlock',
           name: 'Code Block',
           basedOn: 'Normal',
           next: 'Normal',
-          paragraph: { spacing: { before: 120, after: 120 } },
-          run: { font: 'Consolas', size: 20 }
+          paragraph: {
+            spacing: { before: 120, after: 120, line: 276 },
+            shading: { type: ShadingType.CLEAR, fill: 'F6F8FA' },
+            border: {
+              top: { style: BorderStyle.SINGLE, size: 4, color: 'D0D7DE', space: 6 },
+              bottom: { style: BorderStyle.SINGLE, size: 4, color: 'D0D7DE', space: 6 },
+              left: { style: BorderStyle.SINGLE, size: 4, color: 'D0D7DE', space: 8 },
+              right: { style: BorderStyle.SINGLE, size: 4, color: 'D0D7DE', space: 8 }
+            }
+          },
+          run: { font: 'Consolas', size: 19 }
         }
       ],
-      characterStyles: [{ id: 'InlineCode', name: 'Inline Code', run: { font: 'Consolas' } }]
+      characterStyles: [
+        {
+          id: 'InlineCode',
+          name: 'Inline Code',
+          run: { font: 'Consolas', shading: { type: ShadingType.CLEAR, fill: 'F1F5F9' } }
+        }
+      ]
     },
     numbering: { config: numbering },
     sections: [

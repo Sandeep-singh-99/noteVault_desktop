@@ -387,6 +387,11 @@
 .nv-object-face[data-kind='shape'] {
   padding: 0 0.35cqw;
 }
+.nv-object-face[data-rich] {
+  flex-direction: column;
+  align-items: stretch;
+  white-space: normal;
+}
 .nv-object-face > img {
   height: 100%;
   width: 100%;
@@ -469,6 +474,145 @@
   position: absolute;
   background: #f653b8;
   pointer-events: none;
+}
+.nv-grid-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgb(59 130 246 / 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(59 130 246 / 0.14) 1px, transparent 1px);
+  background-size: 5% 5%;
+}
+.nv-marquee {
+  position: absolute;
+  border: 1.5px solid #2563eb;
+  background: rgb(37 99 235 / 0.12);
+  pointer-events: none;
+  z-index: 4;
+}
+.nv-spacing-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #db2777;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 5;
+}
+.nv-slide-date {
+  position: absolute;
+  right: 24px;
+  bottom: 10px;
+  font-size: 11px;
+  color: var(--slide-muted);
+  opacity: 0.75;
+  pointer-events: none;
+}
+.nv-ruler {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto 4px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 9px;
+  color: var(--muted-ink);
+  user-select: none;
+}
+.nv-presenter-pen-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 15;
+}
+.nv-presenter-laser {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 5px rgb(239 68 68 / 0.35), 0 0 18px 6px rgb(239 68 68 / 0.55);
+  pointer-events: none;
+  z-index: 20;
+}
+.nv-presenter-blackout {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  cursor: pointer;
+}
+.nv-presenter-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: rgb(0 0 0 / 0.78);
+}
+.nv-presenter-grid-inner {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  width: min(920px, 100%);
+  max-height: 75vh;
+  overflow: auto;
+}
+.nv-presenter-grid-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 8px;
+  background: rgb(30 30 36 / 0.92);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+}
+.nv-presenter-grid-card[data-active] {
+  border-color: #60a5fa;
+  background: rgb(37 99 235 / 0.35);
+}
+.nv-presenter-speaker {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  z-index: 80;
+  width: min(760px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 10px;
+  background: rgb(18 18 24 / 0.94);
+  color: #f1f5f9;
+}
+.vault-pptx-presenter-slide[data-transition='push'] {
+  animation: nv-push 0.5s;
+}
+.vault-pptx-presenter-slide[data-transition='flip'] {
+  animation: nv-flip 0.55s;
+}
+@keyframes nv-push {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes nv-flip {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-45deg);
+  }
 }
 .vault-pptx-presenter-slide {
   overflow: hidden;

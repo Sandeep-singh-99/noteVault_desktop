@@ -21,6 +21,8 @@ import { surface } from './slide-style'
 import { PptxPresenter } from './pptx-presenter'
 import { PptxRibbon } from './pptx-ribbon'
 import { PptxSlideRail } from './pptx-slide-rail'
+import { cardPreset } from './studio-model'
+import { toast } from 'sonner'
 
 interface PptxDocumentProps {
   noteId: string
@@ -336,7 +338,47 @@ export function PptxDocument({
       </header>
 
       <PptxRibbon
+        fileName={fileName}
         deck={deck}
+        onImportSlides={(file) => {
+          void (async () => {
+            if (!window.api?.vault?.importSlides) {
+              toast.error('Import requires the desktop app.')
+              return
+            }
+            try {
+              const imported = parsePptxDeck(
+                await window.api.vault.importSlides(new Uint8Array(await file.arrayBuffer()))
+              )
+              const added = imported.slides.map((s) => ({ ...s, id: crypto.randomUUID() }))
+              const nextSlides = [
+                ...deck.slides.slice(0, activeIndex + 1),
+                ...added,
+                ...deck.slides.slice(activeIndex + 1)
+              ]
+              commitDeck({ ...deck, slides: nextSlides })
+              if (added[0]) setActiveSlideId(added[0].id)
+              toast.info(imported.importWarning || 'Slides inserted.')
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : 'Failed to import .pptx')
+            }
+          })()
+        }}
+        onApplyPreset={(kind) => {
+          const items = cardPreset(kind)
+          const next = createSlide('content', kind === 'thankyou' ? 'Thank You' : activeSlide?.title || 'Slide')
+          const slides = [...deck.slides]
+          slides.splice(activeIndex + 1, 0, {
+            ...next,
+            freeform: true,
+            bgColor: '#f8fafc',
+            body: '',
+            objects: items
+          })
+          commitDeck({ ...deck, slides })
+          setActiveSlideId(next.id)
+          setGridView(false)
+        }}
         activeSlide={
           studio.one
             ? {
@@ -467,6 +509,13 @@ export function PptxDocument({
             {activeSlide && (
               <>
                 <div className="vault-pptx-stage-scroll">
+                  {studio.showRuler && (
+                    <div className="nv-ruler" aria-hidden="true">
+                      {Array.from({ length: 11 }, (_, i) => (
+                        <span key={i}>{i * 10}%</span>
+                      ))}
+                    </div>
+                  )}
                   <div
                     className={`vault-pptx-stage ${bodySizeClass}`}
                     style={{
@@ -487,7 +536,7 @@ export function PptxDocument({
                       zoom: canvasZoom
                     }}
                     key={activeSlide.id + '-' + studio.preview}
-                    onPointerDown={studio.clear}
+                    onPointerDown={studio.startMarquee}
                     data-layout={activeSlide.layout}
                     data-hidden={activeSlide.hidden || undefined}
                   >
@@ -710,7 +759,15 @@ export function PptxDocument({
                       onChange={(shapes) => updateSlide({ shapes })}
                     />
                     {deck.footerText?.trim() && (
-                      <span className="vault-pptx-slide-footer">{deck.footerText.trim()}</span>
+                      <span
+                        className="vault-pptx-slide-footer"
+                        style={{
+                          textAlign: deck.master?.footerAlign || 'left',
+                          width: 'calc(100% - 48px)'
+                        }}
+                      >
+                        {deck.footerText.trim()}
+                      </span>
                     )}
                     {showNumbers && (
                       <span className="vault-pptx-slide-number" aria-hidden="true">

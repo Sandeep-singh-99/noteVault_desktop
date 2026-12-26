@@ -90,7 +90,11 @@ test('builds and re-imports a .docx buffer with headings, formatting, task list,
   assert.equal(parsed.version, 1)
   assert.match(parsed.html, /Project Spec/)
   assert.match(parsed.html, /Done task/)
-  assert.deepEqual(parsed.pageSetup, JSON.parse(body).pageSetup)
+  assert.deepEqual(parsed.pageSetup, {
+    ...JSON.parse(body).pageSetup,
+    margins: { top: 0.75, right: 0.75, bottom: 0.75, left: 0.75 },
+    pageNumberStyle: 'page-of-total'
+  })
   const zip = await JSZip.loadAsync(buf)
   assert.match(
     await zip.file('word/document.xml')!.async('string'),
@@ -203,4 +207,31 @@ test('exports margins, columns, border, watermark, first-page header/footer, rom
   assert.match(docXml, /w:titlePg/)
   assert.match(docXml, /w:color w:val="8250DF"/)
   assert.ok(footnotesXml && footnotesXml.includes('Footnote body'))
+
+  const reimported = JSON.parse(await importDocxFromBuffer(buf)) as {
+    pageSetup?: {
+      margins?: { top?: number; right?: number; bottom?: number; left?: number }
+      columns?: number
+      watermark?: string
+      pageBorder?: boolean
+      differentFirstPage?: boolean
+      firstPageHeaderText?: string
+      firstPageFooterText?: string
+      headerText?: string
+      footerText?: string
+      showPageNumbers?: boolean
+      pageNumberStyle?: string
+    }
+  }
+  assert.deepEqual(reimported.pageSetup?.margins, { top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 })
+  assert.equal(reimported.pageSetup?.columns, 2)
+  assert.equal(reimported.pageSetup?.watermark, 'DRAFT')
+  assert.equal(reimported.pageSetup?.pageBorder, true)
+  assert.equal(reimported.pageSetup?.differentFirstPage, true)
+  assert.equal(reimported.pageSetup?.firstPageHeaderText, 'Cover')
+  assert.equal(reimported.pageSetup?.firstPageFooterText, 'Page 1')
+  assert.equal(reimported.pageSetup?.headerText, 'Body Header')
+  assert.equal(reimported.pageSetup?.footerText, 'NoteVault')
+  assert.equal(reimported.pageSetup?.showPageNumbers, true)
+  assert.equal(reimported.pageSetup?.pageNumberStyle, 'roman')
 })

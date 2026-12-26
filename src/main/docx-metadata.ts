@@ -32,15 +32,26 @@ function partPath(base: string, target: string): string {
   )
 }
 
-function readHeaderFooter(part: Document | undefined): { text?: string; hasPages: boolean } {
+function readHeaderFooter(part: Document | undefined): {
+  text?: string
+  watermark?: string
+  hasPages: boolean
+  hasTotal: boolean
+} {
   let hasPages = false
+  let hasTotal = false
+  let watermark: string | undefined
   const paragraphs = descendants(part, 'p').map((paragraph) => {
     let fieldDepth = 0
     let text = ''
     for (const node of descendants(paragraph, '*')) {
       if (node.localName === 'instrText' || node.localName === 'fldSimple') {
         const instruction = wordAttr(node, 'instr') ?? node.textContent ?? ''
-        if (/^\s*(PAGE|NUMPAGES)\b/i.test(instruction)) hasPages = true
+        if (/^\s*PAGE\b/i.test(instruction)) hasPages = true
+        if (/^\s*NUMPAGES\b/i.test(instruction)) {
+          hasPages = true
+          hasTotal = true
+        }
       }
       if (node.localName === 'fldChar') {
         const type = wordAttr(node, 'fldCharType')
@@ -55,12 +66,26 @@ function readHeaderFooter(part: Document | undefined): { text?: string; hasPages
         if (parent === paragraph) text += node.textContent ?? ''
       }
     }
-    return text.trim()
+    const clean = text.trim()
+    const jc = wordAttr(child(child(paragraph, 'pPr'), 'jc'), 'val')
+    const rPr = child(child(paragraph, 'r'), 'rPr')
+    const isWatermark =
+      !!clean &&
+      jc === 'center' &&
+      wordAttr(child(rPr, 'color'), 'val')?.toUpperCase() === 'CBD5E1' &&
+      !!child(rPr, 'i')
+    if (isWatermark) {
+      watermark = clean
+      return ''
+    }
+    return clean
   })
   const text = paragraphs.filter(Boolean).join('\n')
   return {
     text: (hasPages ? text.replace(/(?:^|\s)Page(?:\s+of)?\s*$/i, '').trim() : text) || undefined,
-    hasPages
+    watermark,
+    hasPages,
+    hasTotal
   }
 }
 
@@ -109,15 +134,21 @@ export async function readDocxMetadata(
   }
   // shortcut: the editor has one page setup, so use the final section until it supports section-specific settings.
   const section = descendants(main, 'sectPr').at(-1)
-  const reference = (name: string): Element | undefined => {
+  const reference = (name: string, type = 'default'): Element | undefined => {
     const refs = descendants(section, name)
-    const ref = refs.find((item) => wordAttr(item, 'type') === 'default') ?? refs[0]
+    const ref =
+      type === 'default'
+        ? (refs.find((item) => wordAttr(item, 'type') === 'default') ??
+          refs.find((item) => wordAttr(item, 'type') !== 'first'))
+        : refs.find((item) => wordAttr(item, 'type') === type)
     const id = ref?.getAttributeNS(OFFICE_REL, 'id')
     return relationships.find((entry) => entry.getAttribute('Id') === id)
   }
-  const [headerPart, footerPart, numbering] = await Promise.all([
+  const [headerPart, footerPart, firstHeaderPart, firstFooterPart, numbering] = await Promise.all([
     readRelation(reference('headerReference')),
     readRelation(reference('footerReference')),
+    readRelation(reference('headerReference', 'first')),
+    readRelation(reference('footerReference', 'first')),
     readRelation(
       relationships.find((entry) => entry.getAttribute('Type') === OFFICE_REL + '/numbering')
     )
@@ -135,13 +166,64 @@ export async function readDocxMetadata(
   })
   const header = readHeaderFooter(headerPart)
   const footer = readHeaderFooter(footerPart)
+  const firstHeader = readHeaderFooter(firstHeaderPart)
+  const firstFooter = readHeaderFooter(firstFooterPart)
+  const pgMar = child(section, 'pgMar')
+  const toInches = (name: string): number | undefined => {
+    const twips = Number(wordAttr(pgMar, name))
+    return Number.isFinite(twips) && twips > 0 ? Math.round((twips / 1440) * 100) / 100 : undefined
+  }
+  const margins = pgMar
+    ? {
+        ...(toInches('top') !== undefined ? { top: toInches('top') } : {}),
+        ...(toInches('right') !== undefined ? { right: toInches('right') } : {}),
+        ...(toInches('bottom') !== undefined ? { bottom: toInches('bottom') } : {}),
+        ...(toInches('left') !== undefined ? { left: toInches('left') } : {})
+      }
+    : undefined
+  const colNum = Number(wordAttr(child(section, 'cols'), 'num'))
+  const columns: 2 | 3 | undefined = colNum >= 3 ? 3 : colNum === 2 ? 2 : undefined
+  const pgBorders = child(section, 'pgBorders')
+  const pageBorder =
+    !!pgBorders &&
+    ['top', 'right', 'bottom', 'left'].some((side) => {
+      const val = wordAttr(child(pgBorders, side), 'val')
+      return !!val && val !== 'none' && val !== 'nil'
+    })
+  const titlePg = child(section, 'titlePg')
+  const titlePgVal = wordAttr(titlePg, 'val')
+  const differentFirstPage = !!titlePg && titlePgVal !== '0' && titlePgVal !== 'false'
+  const showPageNumbers =
+    header.hasPages || footer.hasPages || firstHeader.hasPages || firstFooter.hasPages
+  const numFmt = wordAttr(child(section, 'pgNumType'), 'fmt')
+  const pageNumberStyle: DocxPageSetup['pageNumberStyle'] =
+    numFmt === 'lowerRoman' || numFmt === 'upperRoman'
+      ? 'roman'
+      : showPageNumbers
+        ? header.hasTotal || footer.hasTotal || firstHeader.hasTotal || firstFooter.hasTotal
+          ? 'page-of-total'
+          : 'plain'
+        : undefined
+  const watermark = header.watermark ?? firstHeader.watermark
   const pageSetup: DocxPageSetup | undefined = section
     ? {
         orientation,
         paperSize,
         headerText: header.text,
         footerText: footer.text,
-        showPageNumbers: header.hasPages || footer.hasPages
+        showPageNumbers,
+        ...(margins && Object.keys(margins).length ? { margins } : {}),
+        ...(columns ? { columns } : {}),
+        ...(watermark ? { watermark } : {}),
+        ...(pageBorder ? { pageBorder: true } : {}),
+        ...(differentFirstPage
+          ? {
+              differentFirstPage: true,
+              ...(firstHeader.text ? { firstPageHeaderText: firstHeader.text } : {}),
+              ...(firstFooter.text ? { firstPageFooterText: firstFooter.text } : {})
+            }
+          : {}),
+        ...(pageNumberStyle ? { pageNumberStyle } : {})
       }
     : undefined
 

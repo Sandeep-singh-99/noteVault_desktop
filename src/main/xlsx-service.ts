@@ -1,10 +1,14 @@
 import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { createWriteStream } from 'fs'
+import { posix } from 'node:path'
 import type {
   BorderEdge,
   CellFormat,
   ConditionalFormatting,
   DataValidation,
+  PreservedSheetDrawing,
   RichTextRun,
   SheetTable,
   XlsxCell,
@@ -67,8 +71,8 @@ function mapNumFmtToExcel(numFmt?: string): string | undefined {
 function mapExcelNumFmtToLocal(numFmt?: string): string | undefined {
   if (!numFmt || numFmt === 'General') return undefined
   if (numFmt === '#,##0.00') return 'number'
-  if (numFmt === '$#,##0.00' || numFmt.includes('$')) return 'currency'
-  if (numFmt === '0.00%' || numFmt.endsWith('%')) return 'percent'
+  if (numFmt === '$#,##0.00') return 'currency'
+  if (numFmt === '0.00%') return 'percent'
   if (numFmt === 'yyyy-mm-dd') return 'date'
   if (numFmt === 'hh:mm:ss') return 'time'
   if (numFmt === '# ?/?') return 'fraction'
@@ -372,7 +376,7 @@ export async function buildExcelJSWorkbook(rawBody: string): Promise<ExcelJS.Wor
         const colNum = Number(colIdxStr) + 1
         if (colNum < 1) continue
         const col = sheet.getColumn(colNum)
-        if (colMeta.width) col.width = Math.max(4, Math.round(colMeta.width / 7.5))
+        if (colMeta.width) col.width = Math.max(4, Math.round((colMeta.width / 7.5) * 100) / 100)
         if (colMeta.hidden) col.hidden = true
         if (colMeta.outlineLevel !== undefined) col.outlineLevel = colMeta.outlineLevel
         if (colMeta.key) col.key = colMeta.key
@@ -474,7 +478,7 @@ export async function buildExcelJSWorkbook(rawBody: string): Promise<ExcelJS.Wor
       }
     }
 
-    if (sheetData.images?.length) {
+    if (sheetData.images?.length && !sheetData.preservedDrawing) {
       for (const img of sheetData.images) {
         const excelImgId = imageIdMap.get(img.imageId)
         if (excelImgId === undefined) continue
@@ -523,10 +527,441 @@ export async function buildExcelJSWorkbook(rawBody: string): Promise<ExcelJS.Wor
   return workbook
 }
 
+const DRAWING_REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing'
+const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+
+function findZipFile(zip: JSZip, targetPath: string): JSZip.JSZipObject | null {
+  const clean = targetPath.replace(/^\/+/, '')
+  const direct = zip.file(clean)
+  if (direct) return direct
+  const lower = clean.toLowerCase()
+  const key = Object.keys(zip.files).find((k) => k.toLowerCase() === lower)
+  return key ? zip.file(key) : null
+}
+
+function getRelId(el: Element): string {
+  const direct = el.getAttributeNS(REL_NS, 'id') || el.getAttribute('r:id')
+  if (direct) return direct
+  for (const attr of Array.from(el.attributes)) {
+    if (attr.localName === 'id' && attr.value) return attr.value
+  }
+  return ''
+}
+
+function extractChartCacheValues(container: Element | undefined): string[] {
+  if (!container) return []
+  const pts = Array.from(container.getElementsByTagNameNS('*', 'pt'))
+  if (pts.length) {
+    return pts
+      .sort((a, b) => (Number(a.getAttribute('idx')) || 0) - (Number(b.getAttribute('idx')) || 0))
+      .map((pt) => pt.getElementsByTagNameNS('*', 'v')[0]?.textContent?.trim() ?? '')
+  }
+  return Array.from(container.getElementsByTagNameNS('*', 'v')).map((v) => v.textContent?.trim() ?? '')
+}
+
+async function zipSheetPaths(zip: JSZip): Promise<Array<{ name: string; path: string }>> {
+  const wbText = await findZipFile(zip, 'xl/workbook.xml')?.async('string')
+  const relsText = await findZipFile(zip, 'xl/_rels/workbook.xml.rels')?.async('string')
+  if (!wbText || !relsText) return []
+  const parser = new DOMParser()
+  const wbDoc = parser.parseFromString(wbText, 'application/xml')
+  const relsDoc = parser.parseFromString(relsText, 'application/xml')
+  const relMap = new Map<string, string>()
+  for (const rel of Array.from(relsDoc.getElementsByTagNameNS('*', 'Relationship'))) {
+    const id = rel.getAttribute('Id')
+    const target = rel.getAttribute('Target')
+    if (id && target) relMap.set(id, posix.resolve('/xl', target).slice(1))
+  }
+  const out: Array<{ name: string; path: string }> = []
+  for (const s of Array.from(wbDoc.getElementsByTagNameNS('*', 'sheet'))) {
+    const name = s.getAttribute('name') || ''
+    const rid = getRelId(s)
+    const path = relMap.get(rid)
+    if (name && path) out.push({ name, path })
+  }
+  return out
+}
+
+function relsPathFor(partPath: string): string {
+  return posix.join(posix.dirname(partPath), '_rels', `${posix.basename(partPath)}.rels`)
+}
+
+async function extractPreservedDrawings(
+  buffer: Buffer
+): Promise<Map<string, { preserved: PreservedSheetDrawing; charts: NonNullable<XlsxSheet['charts']> }>> {
+  const result = new Map<
+    string,
+    { preserved: PreservedSheetDrawing; charts: NonNullable<XlsxSheet['charts']> }
+  >()
+  let zip: JSZip
+  try {
+    zip = await JSZip.loadAsync(buffer)
+  } catch {
+    return result
+  }
+  const ctText = await findZipFile(zip, '[Content_Types].xml')?.async('string')
+  const ctMap: Record<string, string> = {}
+  if (ctText) {
+    const ctDoc = new DOMParser().parseFromString(ctText, 'application/xml')
+    for (const ov of Array.from(ctDoc.getElementsByTagNameNS('*', 'Override'))) {
+      const pn = ov.getAttribute('PartName')?.replace(/^\//, '')
+      const ct = ov.getAttribute('ContentType')
+      if (pn && ct) ctMap[pn] = ct
+    }
+  }
+  const sheets = await zipSheetPaths(zip)
+  const parser = new DOMParser()
+  for (const { name, path } of sheets) {
+    const sText = await findZipFile(zip, path)?.async('string')
+    const srText = await findZipFile(zip, relsPathFor(path))?.async('string')
+    if (!sText || !srText) continue
+    const sDoc = parser.parseFromString(sText, 'application/xml')
+    const drawEl = sDoc.getElementsByTagNameNS('*', 'drawing')[0]
+    if (!drawEl) continue
+    const drawRid = getRelId(drawEl)
+    if (!drawRid) continue
+    const srDoc = parser.parseFromString(srText, 'application/xml')
+    let drawingPath = ''
+    for (const rel of Array.from(srDoc.getElementsByTagNameNS('*', 'Relationship'))) {
+      if (rel.getAttribute('Id') === drawRid) {
+        const target = rel.getAttribute('Target')
+        if (target) drawingPath = posix.resolve('/' + posix.dirname(path), target).slice(1)
+        break
+      }
+    }
+    if (!drawingPath) continue
+    const drawingXml = await findZipFile(zip, drawingPath)?.async('string')
+    if (!drawingXml) continue
+    const drawingRelsXml = await findZipFile(zip, relsPathFor(drawingPath))?.async('string')
+    const files: Record<string, { data: string; binary?: boolean }> = {}
+    const contentTypes: Record<string, string> = {}
+    if (ctMap[drawingPath]) contentTypes[drawingPath] = ctMap[drawingPath]
+
+    const visited = new Set<string>()
+    async function collectDeps(ownerPath: string, relsXml?: string): Promise<void> {
+      if (!relsXml || visited.has(ownerPath)) return
+      visited.add(ownerPath)
+      const rDoc = parser.parseFromString(relsXml, 'application/xml')
+      for (const rel of Array.from(rDoc.getElementsByTagNameNS('*', 'Relationship'))) {
+        if (rel.getAttribute('TargetMode') === 'External') continue
+        const target = rel.getAttribute('Target')
+        if (!target) continue
+        const depPath = posix.resolve('/' + posix.dirname(ownerPath), target).slice(1)
+        const entry = findZipFile(zip, depPath)
+        if (!entry || files[depPath]) continue
+        const isXml = /\.(xml|rels)$/i.test(depPath)
+        files[depPath] = isXml
+          ? { data: await entry.async('string') }
+          : { data: (await entry.async('nodebuffer')).toString('base64'), binary: true }
+        if (ctMap[depPath]) contentTypes[depPath] = ctMap[depPath]
+        if (isXml) {
+          const nestedRelsPath = relsPathFor(depPath)
+          const nestedRels = await findZipFile(zip, nestedRelsPath)?.async('string')
+          if (nestedRels) {
+            files[nestedRelsPath] = { data: nestedRels }
+            await collectDeps(depPath, nestedRels)
+          }
+        }
+      }
+    }
+    await collectDeps(drawingPath, drawingRelsXml)
+
+    // Extract lightweight chart previews (including cached values) so imported Excel charts render in NoteVault
+    const charts: NonNullable<XlsxSheet['charts']> = []
+    if (drawingRelsXml) {
+      const drDoc = parser.parseFromString(drawingRelsXml, 'application/xml')
+      const drawRels = new Map<string, string>()
+      for (const rel of Array.from(drDoc.getElementsByTagNameNS('*', 'Relationship'))) {
+        const id = rel.getAttribute('Id')
+        const target = rel.getAttribute('Target')
+        if (id && target) drawRels.set(id, posix.resolve('/' + posix.dirname(drawingPath), target).slice(1))
+      }
+      const dDoc = parser.parseFromString(drawingXml, 'application/xml')
+      const anchors = [
+        ...Array.from(dDoc.getElementsByTagNameNS('*', 'twoCellAnchor')),
+        ...Array.from(dDoc.getElementsByTagNameNS('*', 'oneCellAnchor')),
+        ...Array.from(dDoc.getElementsByTagNameNS('*', 'absoluteAnchor'))
+      ]
+      for (const anchor of anchors) {
+        const chartRef = anchor.getElementsByTagNameNS('*', 'chart')[0]
+        if (!chartRef) continue
+        const cRid = getRelId(chartRef)
+        const chartPath = drawRels.get(cRid)
+        const chartXml = chartPath ? files[chartPath]?.data : undefined
+        if (!chartXml) continue
+        const cDoc = parser.parseFromString(chartXml, 'application/xml')
+        const chartType =
+          cDoc.getElementsByTagNameNS('*', 'pieChart').length ||
+          cDoc.getElementsByTagNameNS('*', 'pie3DChart').length ||
+          cDoc.getElementsByTagNameNS('*', 'doughnutChart').length ||
+          cDoc.getElementsByTagNameNS('*', 'ofPieChart').length
+            ? 'pie'
+            : cDoc.getElementsByTagNameNS('*', 'lineChart').length ||
+                cDoc.getElementsByTagNameNS('*', 'line3DChart').length ||
+                cDoc.getElementsByTagNameNS('*', 'areaChart').length ||
+                cDoc.getElementsByTagNameNS('*', 'area3DChart').length
+              ? 'line'
+              : 'bar'
+        const titleEl = cDoc.getElementsByTagNameNS('*', 'title')[0]
+        const title = titleEl
+          ? Array.from(titleEl.getElementsByTagNameNS('*', 't'))
+              .map((t) => t.textContent || '')
+              .join('')
+              .trim()
+          : 'Chart'
+        const sers = Array.from(cDoc.getElementsByTagNameNS('*', 'ser'))
+        const stripSheet = (f: string) =>
+          f
+            .trim()
+            .replace(/^\((.*)\)$/, '$1')
+            .replace(/^.*!/, '')
+            .replace(/\$/g, '')
+            .trim()
+        const catEl = (sers[0] ?? cDoc).getElementsByTagNameNS('*', 'cat')[0]
+        const catF = catEl?.getElementsByTagNameNS('*', 'f')[0]?.textContent || ''
+        const valRanges = sers
+          .map((ser) => stripSheet(ser.getElementsByTagNameNS('*', 'val')[0]?.getElementsByTagNameNS('*', 'f')[0]?.textContent || ''))
+          .filter(Boolean)
+        const cachedLabels = extractChartCacheValues(catEl)
+        const cachedSeries = sers
+          .map((ser, si) => {
+            const tx = ser.getElementsByTagNameNS('*', 'tx')[0]
+            const sName =
+              tx?.getElementsByTagNameNS('*', 'v')[0]?.textContent?.trim() ||
+              Array.from(tx?.getElementsByTagNameNS('*', 't') ?? [])
+                .map((t) => t.textContent || '')
+                .join('')
+                .trim() ||
+              `Series ${si + 1}`
+            const vals = extractChartCacheValues(ser.getElementsByTagNameNS('*', 'val')[0]).map((v) => {
+              const n = Number(v)
+              return Number.isFinite(n) ? n : 0
+            })
+            return { name: sName, values: vals }
+          })
+          .filter((s) => s.values.length > 0)
+        const seriesNames = cachedSeries.length
+          ? cachedSeries.map((s) => s.name)
+          : sers
+              .map((ser) => {
+                const tx = ser.getElementsByTagNameNS('*', 'tx')[0]
+                return (
+                  tx?.getElementsByTagNameNS('*', 'v')[0]?.textContent?.trim() ||
+                  Array.from(tx?.getElementsByTagNameNS('*', 't') ?? [])
+                    .map((t) => t.textContent || '')
+                    .join('')
+                    .trim()
+                )
+              })
+              .filter(Boolean)
+        const catR = stripSheet(catF)
+        const firstValR = valRanges[0] || ''
+        const lastValR = valRanges[valRanges.length - 1] || firstValR
+        const startCell = catR.split(':')[0] || firstValR.split(':')[0] || ''
+        const endCell = lastValR.split(':')[1] || lastValR.split(':')[0] || catR.split(':')[1] || ''
+        const range = startCell && endCell ? `${startCell}:${endCell}` : startCell || firstValR
+        const fromEl = anchor.getElementsByTagNameNS('*', 'from')[0]
+        const toEl = anchor.getElementsByTagNameNS('*', 'to')[0]
+        const extEl = anchor.getElementsByTagNameNS('*', 'ext')[0]
+        const intVal = (el: Element | undefined, tag: string) =>
+          Number(el?.getElementsByTagNameNS('*', tag)[0]?.textContent) || 0
+        const fromCol = intVal(fromEl, 'col')
+        const fromRow = intVal(fromEl, 'row')
+        const fromColOff = Math.round(intVal(fromEl, 'colOff') / 9525)
+        const fromRowOff = Math.round(intVal(fromEl, 'rowOff') / 9525)
+        const toCol = intVal(toEl, 'col')
+        const toRow = intVal(toEl, 'row')
+        const toColOff = Math.round(intVal(toEl, 'colOff') / 9525)
+        const toRowOff = Math.round(intVal(toEl, 'rowOff') / 9525)
+        const extW = Math.round((Number(extEl?.getAttribute('cx')) || 0) / 9525)
+        const extH = Math.round((Number(extEl?.getAttribute('cy')) || 0) / 9525)
+        const width = toEl
+          ? Math.max(220, (toCol - fromCol) * 104 + (toColOff - fromColOff))
+          : Math.max(220, extW || 360)
+        const height = toEl
+          ? Math.max(160, (toRow - fromRow) * 28 + (toRowOff - fromRowOff))
+          : Math.max(160, extH || 240)
+        if (range || cachedSeries.length) {
+          charts.push({
+            id: crypto.randomUUID(),
+            type: chartType,
+            title: title || 'Chart',
+            range,
+            col: fromCol,
+            row: fromRow,
+            ...(fromColOff ? { colOff: fromColOff } : {}),
+            ...(fromRowOff ? { rowOff: fromRowOff } : {}),
+            width,
+            height,
+            ...(seriesNames.length ? { seriesNames } : {}),
+            ...(cachedLabels.length ? { labels: cachedLabels } : {}),
+            ...(cachedSeries.length ? { series: cachedSeries } : {})
+          })
+        }
+      }
+    }
+
+    result.set(name, { preserved: { drawingXml, drawingRelsXml, files, contentTypes }, charts })
+  }
+  return result
+}
+
+async function applyPreservedDrawings(buffer: Buffer, sheets: XlsxSheet[]): Promise<Buffer> {
+  const withDrawings = sheets.filter((s) => s.preservedDrawing)
+  if (!withDrawings.length) return buffer
+  const zip = await JSZip.loadAsync(buffer)
+  const outSheets = await zipSheetPaths(zip)
+  const parser = new DOMParser()
+  const serializer = new XMLSerializer()
+
+  const ctFile = zip.file('[Content_Types].xml')
+  const ctDoc = ctFile ? parser.parseFromString(await ctFile.async('string'), 'application/xml') : undefined
+  const ctRoot = ctDoc?.documentElement
+  const existingOverrides = new Set<string>()
+  const existingDefaults = new Set<string>()
+  if (ctRoot) {
+    for (const ov of Array.from(ctRoot.getElementsByTagName('Override'))) {
+      const pn = ov.getAttribute('PartName')
+      if (pn) existingOverrides.add(pn)
+    }
+    for (const df of Array.from(ctRoot.getElementsByTagName('Default'))) {
+      const ext = df.getAttribute('Extension')?.toLowerCase()
+      if (ext) existingDefaults.add(ext)
+    }
+  }
+
+  let drawCounter = 1
+  while (zip.file(`xl/drawings/drawing${drawCounter}.xml`)) drawCounter++
+
+  const ensureContentType = (partPath: string, contentType?: string, isBinary?: boolean): void => {
+    if (!ctDoc || !ctRoot) return
+    if (contentType) {
+      const pn = '/' + partPath.replace(/^\//, '')
+      if (!existingOverrides.has(pn)) {
+        const el = ctDoc.createElement('Override')
+        el.setAttribute('PartName', pn)
+        el.setAttribute('ContentType', contentType)
+        ctRoot.appendChild(el)
+        existingOverrides.add(pn)
+      }
+    } else if (isBinary) {
+      const ext = posix.extname(partPath).replace(/^\./, '').toLowerCase()
+      if (ext && !existingDefaults.has(ext)) {
+        const mime =
+          ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'gif' ? 'image/gif' : undefined
+        if (mime) {
+          const el = ctDoc.createElement('Default')
+          el.setAttribute('Extension', ext)
+          el.setAttribute('ContentType', mime)
+          ctRoot.appendChild(el)
+          existingDefaults.add(ext)
+        }
+      }
+    }
+  }
+
+  for (const sheetData of withDrawings) {
+    const pd = sheetData.preservedDrawing!
+    const target = outSheets.find((s) => s.name === sheetData.name)
+    if (!target) continue
+    const drawingPath = `xl/drawings/drawing${drawCounter++}.xml`
+    const drawContentType =
+      Object.entries(pd.contentTypes).find(([k]) => /drawings\/drawing\d*\.xml$/i.test(k))?.[1] ||
+      'application/vnd.openxmlformats-officedocument.drawing+xml'
+    zip.file(drawingPath, pd.drawingXml)
+    ensureContentType(drawingPath, drawContentType)
+
+    const remap = new Map<string, string>()
+    for (const [origPath, entry] of Object.entries(pd.files)) {
+      if (origPath.endsWith('.rels')) continue
+      let dest = origPath
+      if (zip.file(dest)) {
+        const ext = posix.extname(origPath)
+        const base = posix.basename(origPath, ext)
+        const dir = posix.dirname(origPath)
+        let n = 1
+        while (zip.file(posix.join(dir, `${base}_nv${n}${ext}`))) n++
+        dest = posix.join(dir, `${base}_nv${n}${ext}`)
+        remap.set(origPath, dest)
+      }
+      zip.file(dest, entry.binary ? Buffer.from(entry.data, 'base64') : entry.data)
+      ensureContentType(dest, pd.contentTypes[origPath], entry.binary)
+    }
+
+    const rewriteRels = (ownerOrigPath: string, ownerDestPath: string, relsXml: string): string => {
+      if (!remap.size) return relsXml
+      const rDoc = parser.parseFromString(relsXml, 'application/xml')
+      for (const rel of Array.from(rDoc.getElementsByTagName('Relationship'))) {
+        if (rel.getAttribute('TargetMode') === 'External') continue
+        const t = rel.getAttribute('Target')
+        if (!t) continue
+        const abs = posix.resolve('/' + posix.dirname(ownerOrigPath), t).slice(1)
+        const nextAbs = remap.get(abs)
+        if (nextAbs) rel.setAttribute('Target', posix.relative(posix.dirname(ownerDestPath), nextAbs))
+      }
+      return serializer.serializeToString(rDoc)
+    }
+
+    for (const [origPath, entry] of Object.entries(pd.files)) {
+      if (!origPath.endsWith('.rels')) continue
+      const ownerPath = origPath.replace(/\/_rels\/([^/]+)\.rels$/, '/$1')
+      const ownerDest = remap.get(ownerPath) ?? ownerPath
+      zip.file(relsPathFor(ownerDest), rewriteRels(ownerPath, ownerDest, entry.data))
+    }
+
+    if (pd.drawingRelsXml) {
+      zip.file(relsPathFor(drawingPath), rewriteRels(drawingPath, drawingPath, pd.drawingRelsXml))
+    }
+
+    const srPath = relsPathFor(target.path)
+    const srExisting = await zip.file(srPath)?.async('string')
+    const srDoc = parser.parseFromString(
+      srExisting ||
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>',
+      'application/xml'
+    )
+    const srRoot = srDoc.documentElement
+    const rels = Array.from(srRoot.getElementsByTagName('Relationship'))
+    const existingDrawRel = rels.find((r) => r.getAttribute('Type') === DRAWING_REL_TYPE)
+    const drawRid = existingDrawRel?.getAttribute('Id') || 'rIdNvDraw'
+    if (existingDrawRel) {
+      existingDrawRel.setAttribute('Target', posix.relative(posix.dirname(target.path), drawingPath))
+    } else {
+      const el = srDoc.createElement('Relationship')
+      el.setAttribute('Id', drawRid)
+      el.setAttribute('Type', DRAWING_REL_TYPE)
+      el.setAttribute('Target', posix.relative(posix.dirname(target.path), drawingPath))
+      srRoot.appendChild(el)
+    }
+    zip.file(srPath, serializer.serializeToString(srDoc))
+
+    let sXml = await zip.file(target.path)?.async('string')
+    if (sXml) {
+      sXml = sXml.replace(/<drawing\b[^>]*\/>/g, '').replace(/<drawing\b[^>]*>[\s\S]*?<\/drawing>/g, '')
+      if (!/xmlns:r=/.test(sXml)) {
+        sXml = sXml.replace(/<worksheet\b/, `<worksheet xmlns:r="${REL_NS}"`)
+      }
+      const tag = `<drawing r:id="${drawRid}"/>`
+      const anchorRe = /<(?:legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b|<\/worksheet>/
+      sXml = anchorRe.test(sXml) ? sXml.replace(anchorRe, (m) => tag + m) : sXml
+      zip.file(target.path, sXml)
+    }
+  }
+
+  if (ctDoc) {
+    zip.file('[Content_Types].xml', serializer.serializeToString(ctDoc))
+  }
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+}
+
 export async function buildXlsxBuffer(rawBody: string): Promise<Buffer> {
   const workbook = await buildExcelJSWorkbook(rawBody)
   const out = await workbook.xlsx.writeBuffer()
-  return Buffer.isBuffer(out) ? out : Buffer.from(out)
+  const base = Buffer.isBuffer(out) ? out : Buffer.from(out)
+  const parsed = safeParseWorkbook(rawBody)
+  return parsed.sheets?.some((s) => s.preservedDrawing)
+    ? applyPreservedDrawings(base, parsed.sheets)
+    : base
 }
 
 export async function exportXlsxStreaming(rawBody: string, filePath: string): Promise<void> {
@@ -658,6 +1093,11 @@ export function excelJSWorkbookToJson(workbook: ExcelJS.Workbook): string {
             const fVal = val as ExcelJS.CellFormulaValue & ExcelJS.CellSharedFormulaValue
             outCell.t = fVal.sharedFormula ? 'sharedFormula' : 'formula'
             outCell.sharedFormula = fVal.sharedFormula
+            if (fVal.result !== undefined && fVal.result !== null && typeof fVal.result !== 'object') {
+              outCell.cached = String(fVal.result)
+            } else if (fVal.result instanceof Date) {
+              outCell.cached = fVal.result.toISOString().slice(0, 10)
+            }
             outCell.v = fVal.formula ? `=${fVal.formula}` : String(fVal.result ?? '')
           } else if ('error' in val) {
             outCell.t = 'error'
@@ -697,6 +1137,37 @@ export function excelJSWorkbookToJson(workbook: ExcelJS.Workbook): string {
         }
         const mappedFmt = mapExcelNumFmtToLocal(cell.numFmt)
         if (mappedFmt) fmt.numFmt = mappedFmt
+        if (cell.border) {
+          const edge = (e?: Partial<ExcelJS.Border>): BorderEdge | undefined =>
+            e?.style
+              ? {
+                  style: e.style as BorderEdge['style'],
+                  ...(fromArgb(e.color?.argb) ? { color: fromArgb(e.color?.argb) } : {})
+                }
+              : undefined
+          const top = edge(cell.border.top)
+          const left = edge(cell.border.left)
+          const bottom = edge(cell.border.bottom)
+          const right = edge(cell.border.right)
+          const diag = edge(cell.border.diagonal)
+          if (top || left || bottom || right || diag) {
+            fmt.border = {
+              ...(top ? { top } : {}),
+              ...(left ? { left } : {}),
+              ...(bottom ? { bottom } : {}),
+              ...(right ? { right } : {}),
+              ...(diag
+                ? {
+                    diagonal: {
+                      ...diag,
+                      ...(cell.border.diagonal?.up ? { up: true } : {}),
+                      ...(cell.border.diagonal?.down ? { down: true } : {})
+                    }
+                  }
+                : {})
+            }
+          }
+        }
 
         if (Object.keys(fmt).length > 0) outCell.f = fmt
 
@@ -759,7 +1230,7 @@ export function excelJSWorkbookToJson(workbook: ExcelJS.Workbook): string {
     })
 
     const rowMeta: XlsxSheet['rowMeta'] = {}
-    ws.eachRow({ includeEmpty: false }, (row, rowNum) => {
+    ws.eachRow({ includeEmpty: true }, (row, rowNum) => {
       if (row.height || row.hidden || row.outlineLevel) {
         rowMeta[rowNum - 1] = {
           ...(row.height ? { height: Math.round(row.height / 0.75) } : {}),
@@ -770,16 +1241,17 @@ export function excelJSWorkbookToJson(workbook: ExcelJS.Workbook): string {
     })
 
     const tables: SheetTable[] = []
-    const wsTables = (ws as unknown as { tables?: Record<string, { table?: { name: string; displayName?: string; ref: string; headerRow?: boolean; totalsRow?: boolean; columns?: Array<{ name: string; totalsRowFunction?: string; filterButton?: boolean }> } }> }).tables
+    const wsTables = (ws as unknown as { tables?: Record<string, { table?: { name: string; displayName?: string; ref?: string; tableRef?: string; headerRow?: boolean; totalsRow?: boolean; columns?: Array<{ name: string; totalsRowFunction?: string; filterButton?: boolean }> } }> }).tables
     if (wsTables) {
       for (const tblWrapper of Object.values(wsTables)) {
         const t = tblWrapper.table
-        if (!t) continue
+        const ref = t?.tableRef || t?.ref
+        if (!t || typeof ref !== 'string' || !ref.trim()) continue
         tables.push({
           id: crypto.randomUUID(),
           name: t.name,
           displayName: t.displayName,
-          ref: t.ref,
+          ref,
           headerRow: t.headerRow,
           totalsRow: t.totalsRow,
           columns: (t.columns ?? []).map((c) => ({
@@ -796,15 +1268,21 @@ export function excelJSWorkbookToJson(workbook: ExcelJS.Workbook): string {
       const mediaId = mediaMap.get(Number(img.imageId))
       if (!mediaId) continue
       const rangeObj = img.range as unknown as {
-        tl: { col: number; row: number }
-        br?: { col: number; row: number }
+        tl: { col: number; row: number; nativeCol?: number; nativeRow?: number; nativeColOff?: number; nativeRowOff?: number }
+        br?: { col: number; row: number; nativeCol?: number; nativeRow?: number; nativeColOff?: number; nativeRowOff?: number }
         ext?: { width: number; height: number }
       }
+      const toPt = (a: typeof rangeObj.tl) => ({
+        col: a.nativeCol ?? Math.floor(a.col),
+        row: a.nativeRow ?? Math.floor(a.row),
+        ...(a.nativeColOff ? { colOff: Math.round(a.nativeColOff / 9525) } : {}),
+        ...(a.nativeRowOff ? { rowOff: Math.round(a.nativeRowOff / 9525) } : {})
+      })
       images.push({
         id: crypto.randomUUID(),
         imageId: mediaId,
-        tl: { col: rangeObj.tl.col, row: rangeObj.tl.row },
-        br: rangeObj.br ? { col: rangeObj.br.col, row: rangeObj.br.row } : undefined,
+        tl: toPt(rangeObj.tl),
+        br: rangeObj.br ? toPt(rangeObj.br) : undefined,
         ext: rangeObj.ext
       })
     }
@@ -876,7 +1354,29 @@ export function excelJSWorkbookToJson(workbook: ExcelJS.Workbook): string {
 export async function importXlsxFromBuffer(buffer: Buffer): Promise<string> {
   const wb = new ExcelJS.Workbook()
   await wb.xlsx.load(buffer as unknown as ArrayBuffer)
-  return excelJSWorkbookToJson(wb)
+  const json = await excelJSWorkbookToJson(wb)
+  const preserved = await extractPreservedDrawings(buffer)
+  if (!preserved.size) return json
+  const parsed = JSON.parse(json) as XlsxWorkbook
+  for (const sheet of parsed.sheets) {
+    const entry = preserved.get(sheet.name)
+    if (!entry) continue
+    sheet.preservedDrawing = entry.preserved
+    if (entry.charts.length && !sheet.charts?.length) {
+      sheet.charts = entry.charts
+      for (const c of entry.charts) {
+        sheet.rows = Math.max(sheet.rows, Math.ceil(c.row + (c.height ?? 280) / 28) + 2)
+        sheet.cols = Math.max(sheet.cols, Math.ceil(c.col + (c.width ?? 300) / 104) + 1)
+      }
+    }
+    for (const img of sheet.images ?? []) {
+      const endR = img.br?.row ?? img.tl.row + 5
+      const endC = img.br?.col ?? img.tl.col + 3
+      sheet.rows = Math.max(sheet.rows, Math.ceil(endR) + 2)
+      sheet.cols = Math.max(sheet.cols, Math.ceil(endC) + 1)
+    }
+  }
+  return JSON.stringify(parsed)
 }
 
 export async function importXlsxStreaming(filePath: string): Promise<string> {

@@ -79,7 +79,6 @@ import {
   Diamond,
   DollarSign,
   Download,
-  Expand,
   ExternalLink,
   Eye,
   FileCode2,
@@ -169,7 +168,6 @@ import {
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
-  Shrink,
   Siren,
   SlidersHorizontal,
   Smartphone,
@@ -539,7 +537,6 @@ export function ExcalidrawDocument({
   useEffect(() => setTheme(appTheme), [appTheme])
   const [gridMode, setGridMode] = useState(false)
   const [zenMode, setZenMode] = useState(false)
-  const [isFullscreen, setIsFullscreen] = useState(false)
   const [langCode, setLangCode] = useState('en')
   const [elementCount, setElementCount] = useState(0)
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved')
@@ -550,7 +547,6 @@ export function ExcalidrawDocument({
   const [blockQuery, setBlockQuery] = useState('')
   const [recentBlockIds, setRecentBlockIds] = useState<string[]>([])
 
-  const containerRef = useRef<HTMLElement>(null)
   const saveTimerRef = useRef<number | null>(null)
   const pendingSaveRef = useRef<PendingSaveEntry | null>(null)
   const lastSavedRef = useRef<string>(value)
@@ -597,43 +593,6 @@ export function ExcalidrawDocument({
       pending?.commit()
     }
   }, [flushPendingSave, flushSaveRef, noteId])
-
-  useEffect(() => {
-    const onFsChange = () => {
-      const fsEl = document.fullscreenElement
-      setIsFullscreen(!!fsEl && fsEl === containerRef.current)
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isFullscreen && !document.fullscreenElement) {
-        setIsFullscreen(false)
-      }
-    }
-    document.addEventListener('fullscreenchange', onFsChange)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('fullscreenchange', onFsChange)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [isFullscreen])
-
-  async function toggleFullscreen(): Promise<void> {
-    const el = containerRef.current
-    if (!el) return
-    if (document.fullscreenElement === el) {
-      await document.exitFullscreen().catch(() => setIsFullscreen(false))
-      return
-    }
-    if (isFullscreen) {
-      setIsFullscreen(false)
-      return
-    }
-    try {
-      await el.requestFullscreen()
-      setIsFullscreen(true)
-    } catch {
-      setIsFullscreen(true)
-    }
-  }
 
   const handleSceneChange = useCallback(
     (elements: readonly OrderedExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
@@ -950,11 +909,7 @@ export function ExcalidrawDocument({
   }
 
   return (
-    <article
-      ref={containerRef}
-      className="vault-excalidraw-document"
-      data-fullscreen={isFullscreen || undefined}
-    >
+    <article className="vault-excalidraw-document">
       <input
         ref={fileInputRef}
         type="file"
@@ -1103,24 +1058,6 @@ export function ExcalidrawDocument({
               onClick={() => setTheme((t) => (t === THEME.LIGHT ? THEME.DARK : THEME.LIGHT))}
             >
               {theme === THEME.LIGHT ? <Moon size={14} /> : <Sun size={14} />}
-            </Button>
-          </HintTooltip>
-          <HintTooltip label={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen'}>
-            <Button
-              type="button"
-              variant={isFullscreen ? 'secondary' : 'outline'}
-              size="sm"
-              className="h-7 cursor-pointer gap-1 px-2 text-xs"
-              aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-              aria-pressed={isFullscreen}
-              onClick={() => void toggleFullscreen()}
-            >
-              {isFullscreen ? (
-                <Shrink size={13} aria-hidden="true" />
-              ) : (
-                <Expand size={13} aria-hidden="true" />
-              )}
-              <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
             </Button>
           </HintTooltip>
           {window.api?.vault?.openNoteFile && (

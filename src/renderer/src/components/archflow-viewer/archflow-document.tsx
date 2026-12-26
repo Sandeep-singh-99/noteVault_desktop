@@ -30,14 +30,12 @@ import '@xyflow/react/dist/style.css'
 import {
   AlertCircle,
   Download,
-  Expand,
   ExternalLink,
   Focus,
   Image as ImageIcon,
   Link2,
   Lock,
   RefreshCw,
-  Shrink,
   Upload,
   Workflow,
   X
@@ -138,13 +136,11 @@ function ArchFlowViewerInner({
   onChange
 }: ArchFlowDocumentProps): JSX.Element {
   const { fitView, getNodes } = useReactFlow()
-  const containerRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const urlInputId = useId()
   const urlErrorId = useId()
 
-  const [isFullscreen, setIsFullscreen] = useState(false)
   const [syncDialogOpen, setSyncDialogOpen] = useState(false)
   const [shareUrlInput, setShareUrlInput] = useState('')
   const [syncError, setSyncError] = useState('')
@@ -157,42 +153,14 @@ function ArchFlowViewerInner({
   const baseName = fileName.replace(/\.archflow$/i, '') || 'schema'
 
   useEffect(() => {
-    const onFsChange = (): void => {
-      const fsEl = document.fullscreenElement
-      setIsFullscreen(!!fsEl && fsEl === containerRef.current)
-    }
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        if (isFullscreen && !document.fullscreenElement) setIsFullscreen(false)
-        else if (inspectedNodeId) setInspectedNodeId(null)
-      }
+      if (e.key === 'Escape' && inspectedNodeId) setInspectedNodeId(null)
     }
-    document.addEventListener('fullscreenchange', onFsChange)
     window.addEventListener('keydown', onKeyDown)
     return () => {
-      document.removeEventListener('fullscreenchange', onFsChange)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [isFullscreen, inspectedNodeId])
-
-  async function toggleFullscreen(): Promise<void> {
-    const el = containerRef.current
-    if (!el) return
-    if (document.fullscreenElement === el) {
-      await document.exitFullscreen().catch(() => setIsFullscreen(false))
-      return
-    }
-    if (isFullscreen) {
-      setIsFullscreen(false)
-      return
-    }
-    try {
-      await el.requestFullscreen()
-      setIsFullscreen(true)
-    } catch {
-      setIsFullscreen(true)
-    }
-  }
+  }, [inspectedNodeId])
 
   const connectedSets = useMemo(() => {
     if (!doc || !inspectedNodeId) return null
@@ -428,11 +396,7 @@ function ArchFlowViewerInner({
   const syncedLabel = formatSyncTime(doc?.syncedAt ?? doc?.exportedAt)
 
   return (
-    <article
-      ref={containerRef}
-      className="vault-archflow-document"
-      data-fullscreen={isFullscreen || undefined}
-    >
+    <article className="vault-archflow-document">
       <input
         ref={fileInputRef}
         type="file"
@@ -586,25 +550,6 @@ function ArchFlowViewerInner({
               </HintTooltip>
             </>
           )}
-
-          <HintTooltip label={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen'}>
-            <Button
-              type="button"
-              variant={isFullscreen ? 'secondary' : 'outline'}
-              size="sm"
-              className="h-7 cursor-pointer gap-1 px-2 text-xs"
-              aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-              aria-pressed={isFullscreen}
-              onClick={() => void toggleFullscreen()}
-            >
-              {isFullscreen ? (
-                <Shrink size={13} aria-hidden="true" />
-              ) : (
-                <Expand size={13} aria-hidden="true" />
-              )}
-              <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
-            </Button>
-          </HintTooltip>
         </div>
       </header>
 

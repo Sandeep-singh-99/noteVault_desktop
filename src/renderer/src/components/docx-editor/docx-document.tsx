@@ -44,7 +44,6 @@ import {
   ChevronDown,
   Code2,
   Download,
-  Expand,
   ExternalLink,
   FileText,
   GitCompareArrows,
@@ -66,7 +65,6 @@ import {
   ScissorsLineDashed,
   Search,
   Settings2,
-  Shrink,
   Strikethrough,
   Subscript as SubscriptIcon,
   Superscript as SuperscriptIcon,
@@ -567,7 +565,6 @@ export function DocxDocument({
   onReplaceOriginal,
   onChange
 }: DocxDocumentProps): JSX.Element {
-  const [isFullscreen, setIsFullscreen] = useState(false)
   const [ribbonTab, setRibbonTab] = useState<'home' | 'insert' | 'layout' | 'review' | 'view'>('home')
   const [showOutline, setShowOutline] = useState(false)
   const [showRuler, setShowRuler] = useState(false)
@@ -1061,14 +1058,7 @@ export function DocxDocument({
   }, [editor, value])
 
   useEffect(() => {
-    const onFsChange = () => {
-      const fsEl = document.fullscreenElement
-      setIsFullscreen(!!fsEl && fsEl === containerRef.current)
-    }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isFullscreen && !document.fullscreenElement) {
-        setIsFullscreen(false)
-      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         if (containerRef.current?.contains(document.activeElement)) {
           e.preventDefault()
@@ -1076,32 +1066,11 @@ export function DocxDocument({
         }
       }
     }
-    document.addEventListener('fullscreenchange', onFsChange)
     window.addEventListener('keydown', onKeyDown)
     return () => {
-      document.removeEventListener('fullscreenchange', onFsChange)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [isFullscreen])
-
-  async function toggleFullscreen(): Promise<void> {
-    const el = containerRef.current
-    if (!el) return
-    if (document.fullscreenElement === el) {
-      await document.exitFullscreen().catch(() => setIsFullscreen(false))
-      return
-    }
-    if (isFullscreen) {
-      setIsFullscreen(false)
-      return
-    }
-    try {
-      await el.requestFullscreen()
-      setIsFullscreen(true)
-    } catch {
-      setIsFullscreen(true)
-    }
-  }
+  }, [])
 
   function updatePageSetup(next: DocxPageSetup): void {
     setPageSetup(next)
@@ -1427,7 +1396,6 @@ export function DocxDocument({
     <article
       ref={containerRef}
       className="vault-docx-document"
-      data-fullscreen={isFullscreen || undefined}
     >
       <input
         ref={imageInputRef}
@@ -1522,19 +1490,6 @@ export function DocxDocument({
               onClick={() => window.print()}
             >
               <Printer size={14} />
-            </Button>
-          </HintTooltip>
-          <HintTooltip label={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen'}>
-            <Button
-              type="button"
-              variant={isFullscreen ? 'secondary' : 'outline'}
-              size="sm"
-              className="h-7 cursor-pointer gap-1 px-2 text-xs"
-              aria-pressed={isFullscreen}
-              onClick={() => void toggleFullscreen()}
-            >
-              {isFullscreen ? <Shrink size={13} /> : <Expand size={13} />}
-              <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
             </Button>
           </HintTooltip>
           {window.api?.vault?.openNoteFile && (

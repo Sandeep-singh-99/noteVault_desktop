@@ -4132,16 +4132,6 @@ input:focus-visible + .vault-folder-swatch {
   flex-direction: column;
   gap: 10px;
 }
-.vault-excalidraw-document:fullscreen,
-.vault-excalidraw-document[data-fullscreen='true'] {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  width: 100vw;
-  height: 100vh;
-  padding: 12px;
-  background: var(--paper);
-}
 .vault-archflow-document {
   display: flex;
   width: 100%;
@@ -4149,16 +4139,6 @@ input:focus-visible + .vault-folder-swatch {
   min-height: 32rem;
   flex-direction: column;
   gap: 10px;
-}
-.vault-archflow-document:fullscreen,
-.vault-archflow-document[data-fullscreen='true'] {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  width: 100vw;
-  height: 100vh;
-  padding: 12px;
-  background: var(--paper);
 }
 .vault-archflow-canvas {
   --archflow-canvas-bg: #f8fafc;
@@ -4586,16 +4566,6 @@ input:focus-visible + .vault-folder-swatch {
   flex-direction: column;
   gap: 10px;
 }
-.vault-code-data-document:fullscreen,
-.vault-code-data-document[data-fullscreen='true'] {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  width: 100vw;
-  height: 100vh;
-  padding: 12px;
-  background: var(--paper);
-}
 .vault-code-data-body {
   flex: 1;
   min-height: 0;
@@ -4614,16 +4584,6 @@ input:focus-visible + .vault-folder-swatch {
   min-height: 28rem;
   flex-direction: column;
   gap: 10px;
-}
-.vault-docx-document:fullscreen,
-.vault-docx-document[data-fullscreen='true'] {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  width: 100vw;
-  height: 100vh;
-  padding: 12px;
-  background: var(--paper);
 }
 .vault-docx-page-wrap {
   flex: 1;

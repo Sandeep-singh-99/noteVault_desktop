@@ -15,7 +15,6 @@ import {
   Copy,
   Database,
   Download,
-  Expand,
   ExternalLink,
   Eye,
   EyeOff,
@@ -25,7 +24,6 @@ import {
   Minimize2,
   Play,
   Plus,
-  Shrink,
   Sparkles,
   Table2,
   Trash2,
@@ -110,7 +108,6 @@ export function CodeDataDocument({
   const [viewMode, setViewMode] = useState<'code' | 'tree' | 'table' | 'outline'>('code')
   const [copied, setCopied] = useState(false)
   const [maskSecrets, setMaskSecrets] = useState(true)
-  const [isFullscreen, setIsFullscreen] = useState(false)
   const [runningSql, setRunningSql] = useState(false)
   const [sqlOutput, setSqlOutput] = useState<{
     ok: boolean
@@ -124,50 +121,12 @@ export function CodeDataDocument({
     durationMs: number
     error?: string
   } | null>(null)
-  const containerRef = useRef<HTMLElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setViewMode('code')
     setSqlOutput(null)
   }, [noteId, kind])
-
-  useEffect(() => {
-    const onFsChange = () => {
-      const fsEl = document.fullscreenElement
-      setIsFullscreen(!!fsEl && fsEl === containerRef.current)
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isFullscreen && !document.fullscreenElement) {
-        setIsFullscreen(false)
-      }
-    }
-    document.addEventListener('fullscreenchange', onFsChange)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('fullscreenchange', onFsChange)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [isFullscreen])
-
-  async function toggleFullscreen(): Promise<void> {
-    const el = containerRef.current
-    if (!el) return
-    if (document.fullscreenElement === el) {
-      await document.exitFullscreen().catch(() => setIsFullscreen(false))
-      return
-    }
-    if (isFullscreen) {
-      setIsFullscreen(false)
-      return
-    }
-    try {
-      await el.requestFullscreen()
-      setIsFullscreen(true)
-    } catch {
-      setIsFullscreen(true)
-    }
-  }
 
   const extensions = useMemo(() => {
     if (kind === 'json') return [json()]
@@ -368,11 +327,7 @@ export function CodeDataDocument({
   const Icon = kind === 'env' ? KeyRound : kind === 'sql' ? Database : FileJson
 
   return (
-    <article
-      ref={containerRef}
-      className="vault-code-data-document"
-      data-fullscreen={isFullscreen || undefined}
-    >
+    <article className="vault-code-data-document">
       <input
         ref={fileInputRef}
         type="file"
@@ -610,19 +565,6 @@ export function CodeDataDocument({
               onClick={handleExport}
             >
               <Download size={13} /> Export
-            </Button>
-          </HintTooltip>
-          <HintTooltip label={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen'}>
-            <Button
-              type="button"
-              variant={isFullscreen ? 'secondary' : 'outline'}
-              size="sm"
-              className="h-7 cursor-pointer gap-1 px-2 text-xs"
-              aria-pressed={isFullscreen}
-              onClick={() => void toggleFullscreen()}
-            >
-              {isFullscreen ? <Shrink size={13} /> : <Expand size={13} />}
-              <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
             </Button>
           </HintTooltip>
         </div>

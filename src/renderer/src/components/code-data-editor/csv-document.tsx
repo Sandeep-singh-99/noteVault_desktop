@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import {
   ArrowDownZA,
   ArrowUpAZ,
@@ -7,11 +7,9 @@ import {
   Columns3,
   Copy,
   Download,
-  Expand,
   ExternalLink,
   Plus,
   Search,
-  Shrink,
   Table2,
   TableProperties,
   Trash2,
@@ -69,46 +67,7 @@ export function CsvDocument({
   const [mode, setMode] = useState<'table' | 'raw'>('table')
   const [search, setSearch] = useState('')
   const [sortCol, setSortCol] = useState<{ idx: number; dir: 'asc' | 'desc' } | null>(null)
-  const [isFullscreen, setIsFullscreen] = useState(false)
-  const containerRef = useRef<HTMLElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    const onFsChange = () => {
-      const fsEl = document.fullscreenElement
-      setIsFullscreen(!!fsEl && fsEl === containerRef.current)
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isFullscreen && !document.fullscreenElement) {
-        setIsFullscreen(false)
-      }
-    }
-    document.addEventListener('fullscreenchange', onFsChange)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('fullscreenchange', onFsChange)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [isFullscreen])
-
-  async function toggleFullscreen(): Promise<void> {
-    const el = containerRef.current
-    if (!el) return
-    if (document.fullscreenElement === el) {
-      await document.exitFullscreen().catch(() => setIsFullscreen(false))
-      return
-    }
-    if (isFullscreen) {
-      setIsFullscreen(false)
-      return
-    }
-    try {
-      await el.requestFullscreen()
-      setIsFullscreen(true)
-    } catch {
-      setIsFullscreen(true)
-    }
-  }
 
   const effectiveValue = useMemo(() => workbookJsonToCsv(value) ?? value, [value])
   const rows = useMemo(() => parseCsv(effectiveValue, delimiter), [effectiveValue, delimiter])
@@ -178,11 +137,7 @@ export function CsvDocument({
   }
 
   return (
-    <article
-      ref={containerRef}
-      className="vault-code-data-document"
-      data-fullscreen={isFullscreen || undefined}
-    >
+    <article className="vault-code-data-document">
       <input
         ref={fileInputRef}
         type="file"
@@ -350,19 +305,6 @@ export function CsvDocument({
               onClick={handleExport}
             >
               <Download size={13} /> .csv
-            </Button>
-          </HintTooltip>
-          <HintTooltip label={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen'}>
-            <Button
-              type="button"
-              variant={isFullscreen ? 'secondary' : 'outline'}
-              size="sm"
-              className="h-7 cursor-pointer gap-1 px-2 text-xs"
-              aria-pressed={isFullscreen}
-              onClick={() => void toggleFullscreen()}
-            >
-              {isFullscreen ? <Shrink size={13} /> : <Expand size={13} />}
-              <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
             </Button>
           </HintTooltip>
         </div>

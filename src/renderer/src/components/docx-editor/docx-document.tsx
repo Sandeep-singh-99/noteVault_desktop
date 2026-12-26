@@ -21,6 +21,7 @@ import Underline from '@tiptap/extension-underline'
 import { Extension, Mark, Node } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { findTextRanges } from './docx-find'
+import { DocxCodeHighlight, codeLanguageLabel, docxCodeLanguages } from './docx-code-highlight'
 import {
   computeDocStats,
   computeLineDiff,
@@ -573,6 +574,7 @@ export function DocxDocument({
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareText, setCompareText] = useState('')
   const [slashOpen, setSlashOpen] = useState(false)
+  const [codeLangQuery, setCodeLangQuery] = useState('')
   const [findMatchCase, setFindMatchCase] = useState(false)
   const [findWholeWord, setFindWholeWord] = useState(false)
   const [findRegex, setFindRegex] = useState(false)
@@ -693,6 +695,7 @@ export function DocxDocument({
       ResizableImage.configure({ allowBase64: true }),
       TaskList,
       TaskItem.configure({ nested: true }),
+      DocxCodeHighlight,
       PageBreakExtension
     ],
     editorProps: {
@@ -765,7 +768,10 @@ export function DocxDocument({
           ? 'title'
           : editor?.isActive('codeBlock')
             ? 'code'
-            : heading >= 1 && heading <= 3 && editor?.isActive('heading') ? `h${heading}` : 'p'
+            : heading >= 1 && heading <= 3 && editor?.isActive('heading') ? `h${heading}` : 'p',
+        codeLanguage: editor?.isActive('codeBlock')
+          ? ((editor.getAttributes('codeBlock').language as string | null) ?? null)
+          : undefined
       }
     }
   })
@@ -1878,17 +1884,72 @@ export function DocxDocument({
                 <Quote size={14} />
               </Button>
             </HintTooltip>
-            <HintTooltip label="Code block">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-pressed={editor.isActive('codeBlock')}
-                onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+            <DropdownMenu onOpenChange={(open) => { if (!open) setCodeLangQuery('') }}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant={editor.isActive('codeBlock') ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className="h-7 cursor-pointer gap-1 px-2 text-xs"
+                    title="Insert or highlight code block"
+                    aria-label="Code block language"
+                  />
+                }
               >
-                <Code2 size={14} />
-              </Button>
-            </HintTooltip>
+                <Code2 size={13} />
+                <span>
+                  {editor.isActive('codeBlock')
+                    ? codeLanguageLabel(selectionStyle?.codeLanguage)
+                    : 'Code'}
+                </span>
+                <ChevronDown size={11} className="opacity-60" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56 p-1.5">
+                <div className="mb-1.5">
+                  <Input
+                    value={codeLangQuery}
+                    onChange={(e) => setCodeLangQuery(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    placeholder="Search language…"
+                    className="h-7 text-xs"
+                  />
+                </div>
+                <div className="max-h-60 overflow-y-auto">
+                  {[
+                    { id: '__auto__', name: 'Auto-detect', value: null as string | null },
+                    { id: 'plaintext', name: 'Plain text', value: 'plaintext' as string | null },
+                    ...docxCodeLanguages.map((l) => ({ id: l.id, name: l.name, value: l.id as string | null }))
+                  ]
+                    .filter((item) => {
+                      const q = codeLangQuery.trim().toLowerCase()
+                      return !q || item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)
+                    })
+                    .map((item) => {
+                      const isActive =
+                        editor.isActive('codeBlock') &&
+                        ((selectionStyle?.codeLanguage ?? null) === item.value)
+                      return (
+                        <DropdownMenuItem
+                          key={item.id}
+                          onClick={() => {
+                            const chain = editor.chain().focus()
+                            if (editor.isActive('codeBlock')) {
+                              chain.updateAttributes('codeBlock', { language: item.value }).run()
+                            } else {
+                              chain.setCodeBlock(item.value ? { language: item.value } : undefined).run()
+                            }
+                            setCodeLangQuery('')
+                          }}
+                        >
+                          <span className="truncate">{item.name}</span>
+                          {isActive && <Check size={13} className="ml-auto shrink-0" />}
+                        </DropdownMenuItem>
+                      )
+                    })}
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <HintTooltip label="Horizontal rule">
               <Button
                 type="button"

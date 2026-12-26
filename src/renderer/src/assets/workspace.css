@@ -4753,6 +4753,43 @@ input:focus-visible + .vault-folder-swatch {
   tab-size: 4;
   overflow-x: auto;
 }
+.vault-docx-prose .tiptap pre :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-operator) {
+  color: #8250df;
+}
+.vault-docx-prose .tiptap pre :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-doctag) {
+  color: #116329;
+}
+.vault-docx-prose .tiptap pre :is(.hljs-comment, .hljs-quote) {
+  color: #6e7781;
+  font-style: italic;
+}
+.vault-docx-prose .tiptap pre :is(.hljs-title, .hljs-section, .hljs-name, .hljs-built_in, .hljs-type) {
+  color: #0550ae;
+}
+.vault-docx-prose .tiptap pre :is(.hljs-number, .hljs-symbol, .hljs-attr, .hljs-attribute, .hljs-property) {
+  color: #953800;
+}
+.vault-docx-prose .tiptap pre :is(.hljs-variable, .hljs-template-variable, .hljs-meta, .hljs-deletion) {
+  color: #cf222e;
+}
+:root[data-theme='dark'] .vault-docx-prose .tiptap pre :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-operator) {
+  color: #d9adfb;
+}
+:root[data-theme='dark'] .vault-docx-prose .tiptap pre :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-doctag) {
+  color: #aedc9e;
+}
+:root[data-theme='dark'] .vault-docx-prose .tiptap pre :is(.hljs-comment, .hljs-quote) {
+  color: #aba3bc;
+}
+:root[data-theme='dark'] .vault-docx-prose .tiptap pre :is(.hljs-title, .hljs-section, .hljs-name, .hljs-built_in, .hljs-type) {
+  color: #9bd5ff;
+}
+:root[data-theme='dark'] .vault-docx-prose .tiptap pre :is(.hljs-number, .hljs-symbol, .hljs-attr, .hljs-attribute, .hljs-property) {
+  color: #ffd086;
+}
+:root[data-theme='dark'] .vault-docx-prose .tiptap pre :is(.hljs-variable, .hljs-template-variable, .hljs-meta, .hljs-deletion) {
+  color: #f6b5c7;
+}
 .vault-docx-prose .tiptap code {
   font-family: 'Cascadia Mono', Consolas, monospace;
 }

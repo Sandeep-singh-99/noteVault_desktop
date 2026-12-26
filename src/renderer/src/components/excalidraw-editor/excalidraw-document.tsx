@@ -547,6 +547,7 @@ export function ExcalidrawDocument({
   const [blockQuery, setBlockQuery] = useState('')
   const [recentBlockIds, setRecentBlockIds] = useState<string[]>([])
 
+  const canvasWrapRef = useRef<HTMLDivElement>(null)
   const saveTimerRef = useRef<number | null>(null)
   const pendingSaveRef = useRef<PendingSaveEntry | null>(null)
   const lastSavedRef = useRef<string>(value)
@@ -593,6 +594,33 @@ export function ExcalidrawDocument({
       pending?.commit()
     }
   }, [flushPendingSave, flushSaveRef, noteId])
+
+  useEffect(() => {
+    const wrap = canvasWrapRef.current
+    if (!wrap) return
+    const onWheel = (event: WheelEvent): void => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (!(event.target instanceof HTMLCanvasElement)) return
+      event.preventDefault()
+      event.stopPropagation()
+      event.target.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          clientX: event.clientX,
+          clientY: event.clientY,
+          deltaX: event.deltaX,
+          deltaY: event.deltaY,
+          deltaZ: event.deltaZ,
+          deltaMode: event.deltaMode,
+          ctrlKey: true
+        })
+      )
+    }
+    wrap.addEventListener('wheel', onWheel, { capture: true, passive: false })
+    return () => wrap.removeEventListener('wheel', onWheel, { capture: true })
+  }, [])
 
   const handleSceneChange = useCallback(
     (elements: readonly OrderedExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
@@ -1393,7 +1421,7 @@ export function ExcalidrawDocument({
           </aside>
         )}
 
-        <div className="vault-excalidraw-canvas">
+        <div ref={canvasWrapRef} className="vault-excalidraw-canvas">
           <Excalidraw
             excalidrawAPI={(api) => setExcalidrawAPI(api)}
             initialData={initialData}

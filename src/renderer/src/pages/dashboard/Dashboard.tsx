@@ -941,7 +941,7 @@ export default function Dashboard(): JSX.Element {
         : isWordDoc
           ? JSON.stringify({
               version: 1,
-              html: `<h1>${fileName.replace(/\.docx$/i, '') || 'Document'}</h1><p>Start writing your Word document here.</p>`,
+              html: '<p></p>',
               pageSetup: { orientation: 'portrait', paperSize: 'A4', showPageNumbers: true }
             })
           : isDrawing
@@ -955,7 +955,7 @@ export default function Dashboard(): JSX.Element {
             : isArchFlowFile
               ? serializeArchFlowDocument(createDefaultArchFlowDocument(fileName))
               : isCsvFile
-              ? 'Name,Role,Status\nAlice,Engineer,Active\nBob,Designer,Active\n'
+              ? ''
               : newCodeKind
                 ? createDefaultCodeDataBody(newCodeKind, fileName)
                 : ''

@@ -1460,7 +1460,6 @@ export function createDefaultWorkbook(): XlsxWorkbook {
     version: 1,
     properties: {
       creator: 'NoteVault',
-      title: 'Budget Overview',
       created: new Date().toISOString()
     },
     calcProperties: { fullCalcOnLoad: true },
@@ -1472,24 +1471,7 @@ export function createDefaultWorkbook(): XlsxWorkbook {
         cols: 10,
         state: 'visible',
         properties: { showGridLines: true },
-        cells: {
-          A1: { v: 'Item', f: { bold: true, bg: '#efe6f1' } },
-          B1: { v: 'Q1', f: { bold: true, align: 'right', bg: '#efe6f1' } },
-          C1: { v: 'Q2', f: { bold: true, align: 'right', bg: '#efe6f1' } },
-          D1: { v: 'Total', f: { bold: true, align: 'right', bg: '#efe6f1' } },
-          A2: { v: 'Design' },
-          B2: { v: '1200', f: { align: 'right', numFmt: 'currency' } },
-          C2: { v: '1450', f: { align: 'right', numFmt: 'currency' } },
-          D2: { v: '=SUM(B2:C2)', f: { bold: true, align: 'right', numFmt: 'currency' } },
-          A3: { v: 'Engineering' },
-          B3: { v: '3400', f: { align: 'right', numFmt: 'currency' } },
-          C3: { v: '3800', f: { align: 'right', numFmt: 'currency' } },
-          D3: { v: '=SUM(B3:C3)', f: { bold: true, align: 'right', numFmt: 'currency' } },
-          A4: { v: 'Grand Total', f: { bold: true } },
-          B4: { v: '=SUM(B2:B3)', f: { bold: true, align: 'right', numFmt: 'currency' } },
-          C4: { v: '=SUM(C2:C3)', f: { bold: true, align: 'right', numFmt: 'currency' } },
-          D4: { v: '=SUM(D2:D3)', f: { bold: true, align: 'right', numFmt: 'currency' } }
-        }
+        cells: {}
       }
     ]
   }

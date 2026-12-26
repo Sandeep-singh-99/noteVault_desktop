@@ -147,11 +147,10 @@ interface DocxDocumentProps {
   onChange: (value: string) => void
 }
 
-export function createDefaultDocxBody(fileName: string): string {
-  const title = fileName.replace(/\.docx$/i, '') || 'Document'
+export function createDefaultDocxBody(_fileName: string): string {
   return JSON.stringify({
     version: 1,
-    html: `<h1>${title}</h1><p>Start writing your Word document here. Use the toolbar above for headings, lists, tables, links, images, and page setup.</p>`,
+    html: '<p></p>',
     pageSetup: { orientation: 'portrait', paperSize: 'A4', showPageNumbers: true }
   })
 }

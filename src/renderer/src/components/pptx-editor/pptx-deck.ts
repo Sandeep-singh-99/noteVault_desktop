@@ -323,8 +323,7 @@ export function createSlide(layout: SlideLayout = 'content', title = ''): PptxSl
   }
 }
 
-export function createDefaultPptxDeck(title = 'Presentation'): PptxDeck {
-  const cleanTitle = title.replace(/\.pptx$/i, '').trim() || 'Presentation'
+export function createDefaultPptxDeck(_title = 'Presentation'): PptxDeck {
   return {
     version: 1,
     theme: 'light',
@@ -334,18 +333,9 @@ export function createDefaultPptxDeck(title = 'Presentation'): PptxDeck {
       {
         id: crypto.randomUUID(),
         layout: 'title',
-        title: cleanTitle,
-        subtitle: 'Created in NoteVault',
+        title: '',
+        subtitle: '',
         body: '',
-        align: 'left',
-        fontSize: 'md',
-        notes: ''
-      },
-      {
-        id: crypto.randomUUID(),
-        layout: 'content',
-        title: 'Agenda',
-        body: '• Overview\n• Key Highlights\n• Next Steps',
         align: 'left',
         fontSize: 'md',
         notes: ''

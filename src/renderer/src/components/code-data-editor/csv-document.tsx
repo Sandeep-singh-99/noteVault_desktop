@@ -50,7 +50,7 @@ interface CsvDocumentProps {
 }
 
 export function createDefaultCsvBody(): string {
-  return 'Name,Role,Department,Status\nAlice,Engineer,Platform,Active\nBob,Designer,Product,Active\nCarol,PM,Growth,Pending\n'
+  return ''
 }
 
 export function CsvDocument({
@@ -94,6 +94,13 @@ export function CsvDocument({
 
   function updateCell(rowIdx: number, colIdx: number, nextVal: string): void {
     if (readOnly) return
+    if (rows.length === 0) {
+      const firstRow = Array.from({ length: Math.max(colIdx + 1, headers.length) }, (_, i) =>
+        i === colIdx ? nextVal : ''
+      )
+      onChange(serializeCsv([firstRow], delimiter))
+      return
+    }
     const next = rows.map((r, rI) =>
       rI === rowIdx ? r.map((c, cI) => (cI === colIdx ? nextVal : c)) : r
     )
@@ -103,7 +110,7 @@ export function CsvDocument({
   function addRow(): void {
     if (readOnly) return
     const emptyRow = Array.from({ length: headers.length }, () => '')
-    onChange(serializeCsv([...rows, emptyRow], delimiter))
+    onChange(serializeCsv(rows.length === 0 ? [[...headers], emptyRow] : [...rows, emptyRow], delimiter))
   }
 
   function deleteRow(rowIdx: number): void {
@@ -113,6 +120,10 @@ export function CsvDocument({
 
   function addColumn(): void {
     if (readOnly) return
+    if (rows.length === 0) {
+      onChange(serializeCsv([[...headers, `Column ${headers.length + 1}`]], delimiter))
+      return
+    }
     const next = rows.map((r, idx) => [...r, idx === 0 ? `Column ${headers.length + 1}` : ''])
     onChange(serializeCsv(next, delimiter))
   }

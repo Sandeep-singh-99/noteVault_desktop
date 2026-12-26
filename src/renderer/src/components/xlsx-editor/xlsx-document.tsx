@@ -8,13 +8,14 @@ import {
   type KeyboardEvent,
   type ReactNode
 } from 'react'
-import { ExternalLink, Eye, FileSpreadsheet, Lock, Plus, X } from 'lucide-react'
+import { Check, ChevronDown, Eraser, ExternalLink, Eye, FileSpreadsheet, Lock, Pencil, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { XlsxDialogs, type XlsxDialogType } from './xlsx-dialogs'
@@ -43,6 +44,7 @@ import {
   parseCellRef,
   parseWorkbook,
   removeDuplicateRows,
+  resolveListOptions,
   serializeWorkbook,
   spliceSheetCols,
   spliceSheetRows,
@@ -309,7 +311,13 @@ export function XlsxDocument({
   function setCellValue(ref: string, nextValue: string): void {
     const existing = activeSheet?.cells[ref]
     if (existing?.dataValidation) {
-      const check = validateCellInput(nextValue, existing.dataValidation)
+      const check = validateCellInput(
+        nextValue,
+        existing.dataValidation,
+        activeSheet,
+        workbook.definedNames,
+        workbook.sheets
+      )
       if (!check.valid && existing.dataValidation.showErrorMessage !== false) {
         toast.error(check.message || 'Data validation failed')
       }
@@ -1418,14 +1426,13 @@ export function XlsxDocument({
                       whiteSpace: effFmt.wrapText ? 'normal' : 'nowrap'
                     }
 
-                    const listOptions =
-                      cell?.dataValidation?.type === 'list'
-                        ? (cell.dataValidation.formulae[0] ?? '')
-                            .replace(/^"|"$/g, '')
-                            .split(',')
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                        : null
+                    const listOptions = resolveListOptions(
+                      cell?.dataValidation,
+                      activeSheet,
+                      workbook.definedNames,
+                      workbook.sheets,
+                      evalCache
+                    )
 
                     return (
                       <td
@@ -1506,20 +1513,25 @@ export function XlsxDocument({
                           >
                             {cell.hyperlink.text || cell.hyperlink.hyperlink}
                           </a>
-                        ) : isAnchor && listOptions && !effectiveReadOnly ? (
-                          <select
-                            aria-label={`Select value for ${ref}`}
-                            className="h-full w-full bg-transparent px-1 text-[13px] outline-none"
+                        ) : listOptions ? (
+                          <CellDropdown
+                            cellRefLabel={ref}
                             value={cell?.v ?? ''}
-                            onChange={(e) => setCellValue(ref, e.target.value)}
-                          >
-                            <option value="">--</option>
-                            {listOptions.map((opt) => (
-                              <option key={opt} value={opt}>
-                                {opt}
-                              </option>
-                            ))}
-                          </select>
+                            options={listOptions}
+                            readOnly={effectiveReadOnly}
+                            textStyle={textStyle}
+                            hasCustomBg={!!effFmt.bg}
+                            onSelect={() => {
+                              setAnchorCell({ row: rowIdx, col: colIdx })
+                              setFocusCell({ row: rowIdx, col: colIdx })
+                            }}
+                            onChange={(nextVal) => setCellValue(ref, nextVal)}
+                            onEditDropdown={() => {
+                              setAnchorCell({ row: rowIdx, col: colIdx })
+                              setFocusCell({ row: rowIdx, col: colIdx })
+                              setActiveDialog('data-validation')
+                            }}
+                          />
                         ) : (
                           <input
                             type="text"
@@ -1760,6 +1772,138 @@ export function XlsxDocument({
         onUpdateCell={updateCell}
       />
     </article>
+  )
+}
+
+const CHIP_TONES = [
+  'bg-blue-500/15 text-blue-800 dark:text-blue-200',
+  'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
+  'bg-amber-500/15 text-amber-800 dark:text-amber-200',
+  'bg-purple-500/15 text-purple-800 dark:text-purple-200',
+  'bg-rose-500/15 text-rose-800 dark:text-rose-200',
+  'bg-slate-500/15 text-slate-800 dark:text-slate-200'
+]
+
+function chipToneFor(value: string, options: string[]): string {
+  const idx = options.indexOf(value)
+  if (idx < 0) return 'bg-muted/70 text-muted-foreground'
+  return CHIP_TONES[idx % CHIP_TONES.length]
+}
+
+function CellDropdown({
+  cellRefLabel,
+  value,
+  options,
+  readOnly,
+  textStyle,
+  hasCustomBg,
+  onSelect,
+  onChange,
+  onEditDropdown
+}: {
+  cellRefLabel: string
+  value: string
+  options: string[]
+  readOnly: boolean
+  textStyle: CSSProperties
+  hasCustomBg: boolean
+  onSelect: () => void
+  onChange: (value: string) => void
+  onEditDropdown: () => void
+}): JSX.Element {
+  const [query, setQuery] = useState('')
+  const showSearch = options.length > 6
+  const filtered = query.trim()
+    ? options.filter((opt) => opt.toLowerCase().includes(query.trim().toLowerCase()))
+    : options
+  const chipClass = value && !hasCustomBg
+    ? chipToneFor(value, options)
+    : hasCustomBg
+      ? 'bg-black/10 text-inherit'
+      : 'bg-muted/60 text-muted-foreground'
+
+  if (readOnly) {
+    return (
+      <div className="flex h-full w-full items-center px-1.5" style={textStyle}>
+        <span className={`inline-flex max-w-full items-center truncate rounded-full px-2 py-0.5 text-xs font-medium ${chipClass}`}>
+          {value || '—'}
+        </span>
+      </div>
+    )
+  }
+
+  return (
+    <DropdownMenu onOpenChange={(open) => { if (!open) setQuery('') }}>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`Dropdown for ${cellRefLabel}`}
+            onMouseDown={(e) => {
+              e.stopPropagation()
+              onSelect()
+            }}
+            style={textStyle}
+            className="flex h-full w-full items-center justify-between gap-1 px-1.5 text-left outline-none"
+          />
+        }
+      >
+        <span className={`inline-flex max-w-[calc(100%-16px)] items-center gap-1 truncate rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${chipClass}`}>
+          <span className="truncate">{value || 'Select…'}</span>
+        </span>
+        <ChevronDown size={13} className="shrink-0 opacity-60" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-56 p-1.5"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        {showSearch && (
+          <div className="mb-1 px-1">
+            <input
+              type="text"
+              placeholder="Search options…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.stopPropagation()}
+              className="h-7 w-full rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-primary"
+            />
+          </div>
+        )}
+        <div className="max-h-56 overflow-y-auto">
+          {filtered.length === 0 ? (
+            <div className="px-2 py-3 text-center text-xs text-muted-foreground">No matching options</div>
+          ) : (
+            filtered.map((opt) => {
+              const selected = opt === value
+              return (
+                <DropdownMenuItem
+                  key={opt}
+                  className="cursor-pointer justify-between gap-2 rounded-md px-1.5 py-1"
+                  onClick={() => onChange(opt)}
+                >
+                  <span className={`inline-flex max-w-[170px] items-center truncate rounded-full px-2.5 py-0.5 text-xs font-medium ${chipToneFor(opt, options)}`}>
+                    {opt}
+                  </span>
+                  {selected && <Check size={13} className="shrink-0 text-primary" aria-hidden="true" />}
+                </DropdownMenuItem>
+              )
+            })
+          )}
+        </div>
+        <DropdownMenuSeparator />
+        {value && (
+          <DropdownMenuItem className="cursor-pointer gap-2 text-xs" onClick={() => onChange('')}>
+            <Eraser size={13} className="text-muted-foreground" aria-hidden="true" />
+            <span>Clear selection</span>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem className="cursor-pointer gap-2 text-xs" onClick={onEditDropdown}>
+          <Pencil size={13} className="text-muted-foreground" aria-hidden="true" />
+          <span>Edit dropdown…</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

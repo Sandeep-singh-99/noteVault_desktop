@@ -12,6 +12,7 @@ const {
   importMarkdownTable,
   parseRangeRef,
   removeDuplicateRows,
+  resolveListOptions,
   shiftFormulaRefs,
   textToColumns
 } = (await import(
@@ -183,4 +184,14 @@ test('autoFill, deduplication, textToColumns, markdown, pivot, and templates wor
   assert.equal(evaluateCell('D2', multiSheet, new Set(), undefined, [multiSheet], cache), '300')
   assert.equal(evaluateCell('D3', multiSheet, new Set(), undefined, [multiSheet], cache), '42')
   assert.equal(cache.get('multi:D2'), '300')
+
+  // List dropdown options (comma list & range reference)
+  assert.deepEqual(
+    resolveListOptions({ type: 'list', formulae: ['"High, Medium, Low"'] }),
+    ['High', 'Medium', 'Low']
+  )
+  assert.deepEqual(
+    resolveListOptions({ type: 'list', formulae: ['=A1:A4'] }, multiSheet),
+    ['NA', 'EMEA']
+  )
 })

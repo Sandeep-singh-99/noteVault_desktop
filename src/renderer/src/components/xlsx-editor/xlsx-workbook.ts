@@ -1257,16 +1257,40 @@ export function evaluateCell(
   return result
 }
 
+export function resolveListOptions(
+  dv: DataValidation | undefined,
+  sheet?: XlsxSheet,
+  definedNames?: DefinedName[],
+  allSheets?: XlsxSheet[],
+  cache?: Map<string, string>
+): string[] | null {
+  if (dv?.type !== 'list') return null
+  const raw = (dv.formulae[0] ?? '').trim()
+  if (!raw) return []
+  const cleaned = raw.replace(/^=/, '').trim()
+  if (sheet && !/^".*"$/.test(cleaned) && (cleaned.includes(':') || cleaned.includes('!'))) {
+    const vals = evalRangeValues(cleaned, sheet, new Set(), definedNames, allSheets, cache)
+    return [...new Set(vals.map((v) => v.trim()).filter(Boolean))]
+  }
+  return raw
+    .replace(/^"|"$/g, '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
 export function validateCellInput(
   value: string,
-  dv?: DataValidation
+  dv?: DataValidation,
+  sheet?: XlsxSheet,
+  definedNames?: DefinedName[],
+  allSheets?: XlsxSheet[]
 ): { valid: boolean; message?: string } {
   if (!dv) return { valid: true }
   if (value === '' && dv.allowBlank !== false) return { valid: true }
 
   if (dv.type === 'list') {
-    const rawList = (dv.formulae[0] ?? '').replace(/^"|"$/g, '')
-    const items = rawList.split(',').map((s) => s.trim())
+    const items = resolveListOptions(dv, sheet, definedNames, allSheets) ?? []
     if (!items.includes(value)) {
       return { valid: false, message: dv.error || `Value must be one of: ${items.join(', ')}` }
     }

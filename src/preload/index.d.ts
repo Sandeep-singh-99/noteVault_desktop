@@ -1,4 +1,3 @@
-import { ElectronAPI } from '@electron-toolkit/preload'
 import type { ArchFlowDocument } from '../shared/archflow'
 
 export interface VaultConfigDTO {
@@ -230,7 +229,6 @@ export interface NoteVaultAPI {
 
 declare global {
   interface Window {
-    electron: ElectronAPI
     api: NoteVaultAPI
   }
 }

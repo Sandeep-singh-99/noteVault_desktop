@@ -1,8 +1,22 @@
 import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
 import { test } from 'node:test'
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import type * as XlsxService from './xlsx-service'
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (
+      (specifier.startsWith('./') || specifier.startsWith('../')) &&
+      !specifier.endsWith('.ts') &&
+      context.parentURL?.includes('/src/')
+    ) {
+      return nextResolve(`${specifier}.ts`, context)
+    }
+    return nextResolve(specifier, context)
+  }
+})
 
 const { buildXlsxBuffer, importXlsxFromBuffer } = (await import(
   new URL('./xlsx-service.ts', import.meta.url).href

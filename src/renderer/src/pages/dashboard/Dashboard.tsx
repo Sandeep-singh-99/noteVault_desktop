@@ -109,6 +109,7 @@ const XlsxDocument = lazy(() =>
     default: m.XlsxDocument
   }))
 )
+const searchTextCache = new WeakMap<Note, string>()
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -437,9 +438,15 @@ export default function Dashboard(): JSX.Element {
         lower.endsWith('.csv')
       )
     })
-    .filter((note) =>
-      !term || `${noteName(note)} ${note.body} ${note.tags.join(' ')}`.toLowerCase().includes(term)
-    )
+    .filter((note) => {
+      if (!term) return true
+      let text = searchTextCache.get(note)
+      if (text === undefined) {
+        text = `${noteName(note)} ${note.body} ${note.tags.join(' ')}`.toLowerCase()
+        searchTextCache.set(note, text)
+      }
+      return text.includes(term)
+    })
     .sort((a, b) =>
       sort === 'title' && view !== 'recent'
         ? noteName(a).localeCompare(noteName(b))

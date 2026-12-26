@@ -3,6 +3,19 @@ import { registerHooks } from 'node:module'
 import { test } from 'node:test'
 import type { XlsxSheet } from './xlsx-workbook'
 
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (
+      (specifier.startsWith('./') || specifier.startsWith('../')) &&
+      !specifier.endsWith('.ts') &&
+      context.parentURL?.includes('/src/')
+    ) {
+      return nextResolve(`${specifier}.ts`, context)
+    }
+    return nextResolve(specifier, context)
+  }
+})
+
 const {
   autoFillCells,
   buildPivotSummary,
@@ -39,12 +52,7 @@ test('spreadsheet arithmetic uses precedence and cell references', () => {
   assert.equal(evaluateCell('A5', sheet), '#ERR!')
 })
 
-test('large sheets keep only visible, frozen, merged, and editing rows mounted', async (t) => {
-  const hook = registerHooks({
-    resolve: (specifier, context, nextResolve) =>
-      nextResolve(specifier === './xlsx-workbook' ? './xlsx-workbook.ts' : specifier, context)
-  })
-  t.after(() => hook.deregister())
+test('large sheets keep only visible, frozen, merged, and editing rows mounted', async () => {
   const { sheetRowWindow } = (await import(
     new URL('./xlsx-row-window.ts', import.meta.url).href
   )) as typeof import('./xlsx-row-window')
@@ -194,4 +202,34 @@ test('autoFill, deduplication, textToColumns, markdown, pivot, and templates wor
     resolveListOptions({ type: 'list', formulae: ['=A1:A4'] }, multiSheet),
     ['NA', 'EMEA']
   )
+
+  // Approximate VLOOKUP, cross-sheet subtraction, local TODAY/NOW, and CONCAT cache
+  const tiersSheet: XlsxSheet = {
+    id: 'tiers',
+    name: 'Tiers',
+    rows: 5,
+    cols: 3,
+    cells: {
+      A1: { v: '0' }, B1: { v: 'F' },
+      A2: { v: '60' }, B2: { v: 'D' },
+      A3: { v: '80' }, B3: { v: 'B' },
+      A4: { v: '90' }, B4: { v: 'A' },
+      C1: { v: '=VLOOKUP(85,A1:B4,2,TRUE)' },
+      C2: { v: '=VLOOKUP(-5,A1:B4,2,TRUE)' },
+      C3: { v: '=100-Base!A1' },
+      C4: { v: '=TODAY()' },
+      C5: { v: '=CONCAT(B1,C1)' }
+    }
+  }
+  const baseSheet: XlsxSheet = { id: 'base', name: 'Base', rows: 2, cols: 2, cells: { A1: { v: '35' } } }
+  const vCache = new Map<string, string>()
+  assert.equal(evaluateCell('C1', tiersSheet, new Set(), undefined, [tiersSheet, baseSheet], vCache), 'B')
+  assert.equal(evaluateCell('C2', tiersSheet, new Set(), undefined, [tiersSheet, baseSheet], vCache), '#N/A')
+  assert.equal(evaluateCell('C3', tiersSheet, new Set(), undefined, [tiersSheet, baseSheet], vCache), '65')
+  const now = new Date()
+  const expectedToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  assert.equal(evaluateCell('C4', tiersSheet, new Set(), undefined, [tiersSheet, baseSheet], vCache), expectedToday)
+  const concatCache = new Map<string, string>()
+  assert.equal(evaluateCell('C5', tiersSheet, new Set(), undefined, [tiersSheet, baseSheet], concatCache), 'FB')
+  assert.equal(concatCache.get('tiers:C1'), 'B')
 })

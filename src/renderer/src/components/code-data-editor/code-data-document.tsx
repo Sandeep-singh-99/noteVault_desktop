@@ -34,6 +34,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { HintTooltip } from '@/components/ui/tooltip'
 import { envToJson, maskEnvValues, parseEnv, serializeEnvEntries, sortEnvEntries } from './env-helpers'
+import { formatSqlBasic } from './sql-helpers'
 
 import { createDefaultCodeDataBody, type CodeDataKind } from './code-data-defaults'
 export { createDefaultCodeDataBody, type CodeDataKind }
@@ -59,40 +60,6 @@ function sortJsonKeys(input: unknown): unknown {
     return out
   }
   return input
-}
-
-function formatSqlBasic(raw: string): string {
-  const keywords = [
-    'SELECT',
-    'FROM',
-    'WHERE',
-    'GROUP BY',
-    'HAVING',
-    'ORDER BY',
-    'LIMIT',
-    'INSERT INTO',
-    'VALUES',
-    'UPDATE',
-    'SET',
-    'DELETE FROM',
-    'LEFT JOIN',
-    'RIGHT JOIN',
-    'INNER JOIN',
-    'JOIN',
-    'ON',
-    'CREATE TABLE',
-    'AND',
-    'OR'
-  ]
-  let formatted = raw.trim().replace(/\s+/g, ' ')
-  for (const kw of keywords) {
-    const regex = new RegExp(`\\b${kw}\\b`, 'gi')
-    formatted = formatted.replace(regex, kw)
-  }
-  for (const kw of ['FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'JOIN', 'VALUES', 'SET']) {
-    formatted = formatted.replace(new RegExp(`\\s+(${kw})\\b`, 'g'), `\n$1`)
-  }
-  return `${formatted}\n`
 }
 
 export function CodeDataDocument({

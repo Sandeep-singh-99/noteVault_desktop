@@ -107,15 +107,12 @@ export interface NoteVaultAPI {
     exportSlides: (body: string, name: string) => Promise<void>
     openNoteFile: (noteId: string) => Promise<string>
     load: () => Promise<VaultLoadResult>
-    readNote?: (noteId: string) => Promise<{ ok: boolean; body?: string; error?: string }>
     saveNote?: (payload: {
       vaultPath: string
       note: unknown
       folders: unknown[]
       vaultName?: string
     }) => Promise<VaultSaveResult>
-    search?: (query: string) => Promise<Array<{ id: string; snippet?: string }>>
-    storeMediaData?: (dataUrl: string) => Promise<{ ok: boolean; src?: string; error?: string }>
     save: (payload: {
       vaultPath: string
       notes: unknown[]

@@ -1,3 +1,6 @@
+import { colIndexToLetter, letterToColIndex, parseCellRef } from '../../../../shared/xlsx-ref'
+export { colIndexToLetter, letterToColIndex, parseCellRef }
+
 export type CellAlign = 'left' | 'center' | 'right' | 'fill' | 'justify'
 export type CellVerticalAlign = 'top' | 'middle' | 'bottom'
 export type CellNumFmt =
@@ -417,35 +420,8 @@ export interface XlsxWorkbook {
   sheets: XlsxSheet[]
 }
 
-export function colIndexToLetter(index: number): string {
-  let n = index
-  let label = ''
-  while (n >= 0) {
-    label = String.fromCharCode((n % 26) + 65) + label
-    n = Math.floor(n / 26) - 1
-  }
-  return label
-}
-
-export function letterToColIndex(letters: string): number {
-  let col = 0
-  for (let i = 0; i < letters.length; i++) {
-    col = col * 26 + (letters.charCodeAt(i) - 64)
-  }
-  return col - 1
-}
-
 export function cellRef(row: number, col: number): string {
   return `${colIndexToLetter(col)}${row + 1}`
-}
-
-export function parseCellRef(ref: string): { row: number; col: number } | null {
-  const match = /^\$?([A-Z]+)\$?(\d+)$/i.exec(ref.trim())
-  if (!match) return null
-  const col = letterToColIndex(match[1].toUpperCase())
-  const row = Number(match[2]) - 1
-  if (row < 0 || col < 0) return null
-  return { row, col }
 }
 
 export interface RangeBounds {
@@ -748,7 +724,7 @@ function resolveSheetToken(
   currentSheet: XlsxSheet,
   allSheets?: XlsxSheet[]
 ): { targetSheet: XlsxSheet; refPart: string } {
-  const match = /^(?:'([^']+)'|([A-Za-z0-9_ .-]+))!(.+)$/.exec(token.trim())
+  const match = /^(?:'([^']+)'|([A-Za-z0-9_.]+))!(.+)$/.exec(token.trim())
   if (!match) return { targetSheet: currentSheet, refPart: token.trim() }
   const sheetName = (match[1] ?? match[2] ?? '').trim().toLowerCase()
   const found = allSheets?.find((s) => s.name.toLowerCase() === sheetName)
@@ -948,14 +924,18 @@ function evalFunctionCall(
     case 'CONCAT':
       return args
         .flatMap((a) =>
-          a.includes(':') ? evalRangeValues(a, sheet, visited, definedNames, allSheets) : [evaluateFormulaExpr(a, sheet, visited, definedNames, allSheets)]
+          a.includes(':')
+            ? evalRangeValues(a, sheet, visited, definedNames, allSheets, cache)
+            : [evaluateFormulaExpr(a, sheet, visited, definedNames, allSheets, cache)]
         )
         .join('')
     case 'TEXTJOIN': {
       const delim = valAt(0)
       const ignoreEmpty = valAt(1).toLowerCase() !== 'false' && valAt(1) !== '0'
       const items = args.slice(2).flatMap((a) =>
-        a.includes(':') ? evalRangeValues(a, sheet, visited, definedNames, allSheets) : [evaluateFormulaExpr(a, sheet, visited, definedNames, allSheets)]
+        a.includes(':')
+          ? evalRangeValues(a, sheet, visited, definedNames, allSheets, cache)
+          : [evaluateFormulaExpr(a, sheet, visited, definedNames, allSheets, cache)]
       )
       return (ignoreEmpty ? items.filter((v) => v !== '') : items).join(delim)
     }
@@ -965,10 +945,16 @@ function evalFunctionCall(
       const newStr = valAt(2)
       return oldStr ? text.split(oldStr).join(newStr) : text
     }
-    case 'TODAY':
-      return new Date().toISOString().slice(0, 10)
-    case 'NOW':
-      return new Date().toISOString().slice(0, 16).replace('T', ' ')
+    case 'TODAY': {
+      const d = new Date()
+      const pad = (n: number) => String(n).padStart(2, '0')
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+    }
+    case 'NOW': {
+      const d = new Date()
+      const pad = (n: number) => String(n).padStart(2, '0')
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    }
     case 'DATE': {
       const y = Number(valAt(0))
       const m = Number(valAt(1))
@@ -1057,14 +1043,20 @@ function evalFunctionCall(
       const colOffset = (Number(valAt(2)) || 1) - 1
       const exact = args[3] === undefined ? true : valAt(3).toLowerCase() !== 'true' && valAt(3) !== '1'
       if (!bounds || colOffset < 0 || bounds.minC + colOffset > bounds.maxC) return '#REF!'
+      let approxRow = -1
+      const keyNum = Number(key)
       for (let r = bounds.minR; r <= bounds.maxR; r++) {
         const candidate = evaluateCell(cellRef(r, bounds.minC), targetSheet, visited, definedNames, allSheets, cache)
-        const hit = exact
-          ? candidate.toLowerCase() === key.toLowerCase()
-          : Number(candidate) <= Number(key)
-        if (hit && exact) {
-          return evaluateCell(cellRef(r, bounds.minC + colOffset), targetSheet, visited, definedNames, allSheets, cache)
+        if (exact) {
+          if (candidate.toLowerCase() === key.toLowerCase()) {
+            return evaluateCell(cellRef(r, bounds.minC + colOffset), targetSheet, visited, definedNames, allSheets, cache)
+          }
+        } else if (candidate !== '' && Number.isFinite(Number(candidate)) && Number(candidate) <= keyNum) {
+          approxRow = r
         }
+      }
+      if (!exact && approxRow >= 0) {
+        return evaluateCell(cellRef(approxRow, bounds.minC + colOffset), targetSheet, visited, definedNames, allSheets, cache)
       }
       return '#N/A'
     }
@@ -1181,7 +1173,7 @@ function evaluateFormulaExpr(
 
   // Resolve cross-sheet cell references then local cell references.
   const withCrossRefs = expanded.replace(
-    /(?:'([^']+)'|([A-Za-z0-9_ .-]+))!(\$?[A-Z]{1,3}\$?\d+)\b/gi,
+    /(?:'([^']+)'|([A-Za-z0-9_.]+))!(\$?[A-Z]{1,3}\$?\d+)\b/gi,
     (_m, qName?: string, plainName?: string, cellId?: string) => {
       const name = (qName ?? plainName ?? '').trim().toLowerCase()
       const target = allSheets?.find((s) => s.name.toLowerCase() === name) ?? sheet

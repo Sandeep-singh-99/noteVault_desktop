@@ -3,6 +3,7 @@ import JSZip from 'jszip'
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { createWriteStream } from 'fs'
 import { posix } from 'node:path'
+import { colIndexToLetter, parseCellRef } from '../shared/xlsx-ref'
 import type {
   BorderEdge,
   CellFormat,
@@ -30,29 +31,6 @@ function fromArgb(argb?: string): string | undefined {
   if (clean.length === 8) return `#${clean.slice(2).toLowerCase()}`
   if (clean.length === 6) return `#${clean.toLowerCase()}`
   return undefined
-}
-
-function colIndexToLetter(index: number): string {
-  let n = index
-  let label = ''
-  while (n >= 0) {
-    label = String.fromCharCode((n % 26) + 65) + label
-    n = Math.floor(n / 26) - 1
-  }
-  return label
-}
-
-function parseCellRef(ref: string): { row: number; col: number } | null {
-  const match = /^\$?([A-Z]+)\$?(\d+)$/i.exec(ref.trim())
-  if (!match) return null
-  const letters = match[1].toUpperCase()
-  let col = 0
-  for (let i = 0; i < letters.length; i++) {
-    col = col * 26 + (letters.charCodeAt(i) - 64)
-  }
-  const row = Number(match[2]) - 1
-  if (row < 0 || col - 1 < 0) return null
-  return { row, col: col - 1 }
 }
 
 function mapNumFmtToExcel(numFmt?: string): string | undefined {

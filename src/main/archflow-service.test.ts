@@ -127,4 +127,34 @@ test('fetchArchFlowShare and openExternalUrl validate protocols and payloads', a
     assert.equal(badRes.ok, false)
     assert.equal(opened.length, 1)
   })
+
+  await t.test('rejects oversized share responses while streaming', async () => {
+    const bigHeader = await fetchArchFlowShare(
+      `${baseUrl}/api/share/ord_1`,
+      async () =>
+        new Response('x', {
+          status: 200,
+          headers: { 'content-length': String(21 * 1024 * 1024) }
+        })
+    )
+    assert.equal(bigHeader.ok, false)
+    if (!bigHeader.ok) assert.match(bigHeader.error, /20 MB limit/)
+
+    const bigStream = await fetchArchFlowShare(`${baseUrl}/api/share/ord_1`, async () => {
+      const chunk = new Uint8Array(6 * 1024 * 1024)
+      let sent = 0
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent >= 4) controller.close()
+          else {
+            sent++
+            controller.enqueue(chunk)
+          }
+        }
+      })
+      return new Response(body, { status: 200 })
+    })
+    assert.equal(bigStream.ok, false)
+    if (!bigStream.ok) assert.match(bigStream.error, /20 MB limit/)
+  })
 })

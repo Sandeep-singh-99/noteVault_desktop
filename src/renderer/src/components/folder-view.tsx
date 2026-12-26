@@ -25,6 +25,7 @@ import {
   type FileSortMode,
   type FileTypeFilter
 } from '@/components/all-files-view'
+import { formatBytes } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -85,13 +86,6 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   year: 'numeric'
 })
-
-function formatBytes(text: string): string {
-  const bytes = text.length
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
 
 export function FolderView({
   icons,

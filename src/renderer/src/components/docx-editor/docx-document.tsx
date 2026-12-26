@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import katex from 'katex'
-import mermaid from 'mermaid'
+import { MdxMermaidPreview } from '../mdx-editor/mdx-mermaid-preview'
 import { Color } from '@tiptap/extension-color'
 import { FontFamily } from '@tiptap/extension-font-family'
 import Highlight from '@tiptap/extension-highlight'
@@ -316,40 +316,31 @@ const ManualPageBreak = Node.create({
 function RichBlockView({ node }: { node: { attrs: Record<string, string> } }): JSX.Element {
   const kind = node.attrs.kind || 'math'
   const code = node.attrs.code || ''
-  const [svg, setSvg] = useState('')
   const mathHtml = useMemo(() => {
-    if (kind !== 'math') return ''
+    if (kind !== 'math') return null
     try {
-      return katex.renderToString(code, { displayMode: true, throwOnError: false })
+      return katex.renderToString(code, {
+        displayMode: true,
+        throwOnError: false,
+        trust: false,
+        maxSize: 20,
+        maxExpand: 500
+      })
     } catch {
-      return code
-    }
-  }, [kind, code])
-
-  useEffect(() => {
-    if (kind !== 'mermaid' || !code.trim()) return
-    let cancelled = false
-    mermaid
-      .render(`mmd-${Math.random().toString(36).slice(2, 8)}`, code)
-      .then((res) => {
-        if (!cancelled) setSvg(res.svg)
-      })
-      .catch(() => {
-        if (!cancelled) setSvg('')
-      })
-    return () => {
-      cancelled = true
+      return null
     }
   }, [kind, code])
 
   return (
     <NodeViewWrapper className="my-2 rounded border border-border bg-muted/30 p-2 text-center select-none" contentEditable={false}>
       {kind === 'math' ? (
-        <div dangerouslySetInnerHTML={{ __html: mathHtml }} />
-      ) : svg ? (
-        <div className="flex justify-center overflow-auto" dangerouslySetInnerHTML={{ __html: svg }} />
+        mathHtml !== null ? (
+          <div dangerouslySetInnerHTML={{ __html: mathHtml }} />
+        ) : (
+          <pre className="text-left text-xs text-muted-foreground">{code}</pre>
+        )
       ) : (
-        <pre className="text-left text-xs text-muted-foreground">{code}</pre>
+        <MdxMermaidPreview value={code} />
       )}
     </NodeViewWrapper>
   )

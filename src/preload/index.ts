@@ -40,15 +40,12 @@ const api = {
     exportSlides: (body: string, name: string) => ipcRenderer.invoke('pptx:export', body, name),
     openNoteFile: (noteId: string) => ipcRenderer.invoke('vault:open-note-file', noteId),
     load: () => ipcRenderer.invoke('vault:load'),
-    readNote: (noteId: string) => ipcRenderer.invoke('vault:read-note', noteId),
     saveNote: (payload: {
       vaultPath: string
       note: unknown
       folders: unknown[]
       vaultName?: string
     }) => ipcRenderer.invoke('vault:save-note', payload),
-    search: (query: string) => ipcRenderer.invoke('vault:search', query),
-    storeMediaData: (dataUrl: string) => ipcRenderer.invoke('vault:store-media-data', dataUrl),
     save: (payload: {
       vaultPath: string
       notes: unknown[]

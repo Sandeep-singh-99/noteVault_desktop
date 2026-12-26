@@ -95,7 +95,7 @@ function createWindow(): void {
     icon: windowIcon.isEmpty() ? windowIconPath : windowIcon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: true
     }
   })
   if (process.platform === 'win32') {
@@ -120,16 +120,25 @@ function createWindow(): void {
   mainWindow.on('maximize', emitMaximized)
   mainWindow.on('unmaximize', emitMaximized)
 
-  let waitingForExternalWrites = false
+  let waitingForCloseFlush = false
+  let closeFlushDone = false
   mainWindow.on('close', (event) => {
-    const pending = pendingExternalWrites()
-    if (!pending.length) return
+    if (closeFlushDone) return
     event.preventDefault()
-    if (waitingForExternalWrites) return
-    waitingForExternalWrites = true
-    void Promise.all(pending).then((results) => {
-      waitingForExternalWrites = false
-      if (results.every(({ ok }) => ok) && !mainWindow.isDestroyed()) mainWindow.close()
+    if (waitingForCloseFlush) return
+    waitingForCloseFlush = true
+    // Let renderer beforeunload queue any final save before draining both queues.
+    void Promise.resolve().then(() =>
+      Promise.all([
+        waitForVaultWrites().then(() => ({ ok: true as const })),
+        ...pendingExternalWrites()
+      ])
+    ).then((results) => {
+      waitingForCloseFlush = false
+      if (results.every(({ ok }) => ok) && !mainWindow.isDestroyed()) {
+        closeFlushDone = true
+        mainWindow.close()
+      }
     })
   })
 
@@ -222,8 +231,6 @@ if (!hasSingleInstanceLock) {
       optimizer.watchWindowShortcuts(window)
     })
 
-    // IPC test
-    ipcMain.on('ping', () => console.log('pong'))
     const getActiveWindow = (): BrowserWindow | null =>
       BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
     ipcMain.handle('window:material', (event, material: unknown) => {

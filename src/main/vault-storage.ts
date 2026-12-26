@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { pipeline } from 'node:stream/promises'
-import { PresentationMedia, mediaPath, storeMedia, storeMediaBuffer, mediaExtensions } from './pptx-media'
+import { PresentationMedia, mediaPath, storeMedia, mediaExtensions } from './pptx-media'
 import { existsSync, realpathSync, createWriteStream } from 'fs'
 import {
   copyFile,
@@ -31,7 +31,7 @@ import {
   importXlsxStreaming
 } from './xlsx-service'
 
-import { normalizePath } from '../shared/path-utils'
+import { isInsideFolder, isSamePath, normalizePath } from '../shared/path-utils'
 
 export interface VaultNoteRecord {
   id: string
@@ -82,11 +82,9 @@ async function hydrateVaultNotes(
   vaultPath: string,
   notes: VaultNoteRecord[]
 ): Promise<VaultNoteRecord[]> {
-  searchIndex.clear()
   return Promise.all(
     notes.map(async (note) => {
       const body = await resolveNoteBody(vaultPath, note)
-      indexNoteForSearch(note, body)
       return body === note.body ? note : { ...note, body }
     })
   )
@@ -334,24 +332,9 @@ async function inspectMedia(
   return { bodies, unused: await unusedMedia(root, keep) }
 }
 
-const searchIndex = new Map<
-  string,
-  { title: string; fileName: string; tags: string; bodyLower: string; trashed: boolean }
->()
-
 function logPerf(op: string, startedAt: number): void {
   if (process.env.NOTEVAULT_PROFILE !== '1') return
   console.debug(`[perf] ${op}: ${(performance.now() - startedAt).toFixed(1)}ms`)
-}
-
-function indexNoteForSearch(note: VaultNoteRecord, bodyText = note.body): void {
-  searchIndex.set(note.id, {
-    title: note.title.toLowerCase(),
-    fileName: (note.fileName ?? '').toLowerCase(),
-    tags: note.tags.join(' ').toLowerCase(),
-    bodyLower: bodyText.toLowerCase(),
-    trashed: !!note.trashed
-  })
 }
 
 function bodyFileName(noteId: string): string {
@@ -417,7 +400,8 @@ async function readStoredVault(vaultPath: string): Promise<StoredVault | null> {
   ) {
     throw new Error('The vault index is invalid and has been preserved.')
   }
-  cacheStoredVaultMeta(vaultPath, data)
+  const indexStat = await stat(indexPath).catch(() => null)
+  cacheStoredVaultMeta(vaultPath, data, indexStat?.mtimeMs ?? 0, indexStat?.size ?? 0)
   return data
 }
 
@@ -1140,6 +1124,7 @@ async function syncNoteFilesToDisk(
       continue
     }
     const dirSegments = note.trashed ? ['.trash'] : getFolderSegments(note.folder, foldersById)
+    const isMd = !!note.fileName?.toLowerCase().endsWith('.md')
     const isPptx = !!note.fileName?.toLowerCase().endsWith('.pptx')
     const isXlsx = !!note.fileName?.toLowerCase().endsWith('.xlsx')
     const isExcalidraw = !!note.fileName?.toLowerCase().endsWith('.excalidraw')
@@ -1149,7 +1134,7 @@ async function syncNoteFilesToDisk(
     )
     const rawBase = note.fileName
       ? note.fileName.replace(
-          /\.(?:mdx|pptx|xlsx|docx|excalidraw|archflow|json|yaml|yml|sql|csv|env)$/i,
+          /\.(?:md|mdx|pptx|xlsx|docx|excalidraw|archflow|json|yaml|yml|sql|csv|env)$/i,
           ''
         )
       : note.title || 'Untitled'
@@ -1165,9 +1150,11 @@ async function syncNoteFilesToDisk(
               ? '.docx'
               : plainExtMatch
                 ? `.${plainExtMatch[1].toLowerCase()}`
-                : note.fileName
-                  ? '.mdx'
-                  : '.md'
+                : isMd
+                  ? '.md'
+                  : note.fileName
+                    ? '.mdx'
+                    : '.md'
     const safeBase = sanitizeSegment(rawBase, 'Untitled')
 
     let candidateRel = join(...dirSegments, `${safeBase}${ext}`)
@@ -1344,10 +1331,25 @@ async function saveVaultToPath(
       createdFiles,
       createdFolders
     )
+    const storedNotes: VaultNoteRecord[] = []
+    for (const note of notes) {
+      if (note.body.length > 0) {
+        const bodyPath = await noteBodyFilePath(vaultPath, note.id)
+        const hadBody = existsSync(bodyPath)
+        await ensureDir(dirname(bodyPath), createdFolders)
+        await replaceFile(bodyPath, (temp) => writeFile(temp, note.body, 'utf-8'))
+        if (!hadBody) createdFiles.push(bodyPath)
+        storedNotes.push({ ...note, body: '', bodyLength: note.body.length })
+      } else if (note.bodyLength) {
+        storedNotes.push(note)
+      } else {
+        storedNotes.push({ ...note, body: '', bodyLength: 0 })
+      }
+    }
     const payload: StoredVault = {
       version: 1,
       vaultName,
-      notes,
+      notes: storedNotes,
       folders,
       tags: tags ?? cached.tags,
       exportedFiles,
@@ -1359,7 +1361,6 @@ async function saveVaultToPath(
     )
     const nextStat = await stat(indexPath).catch(() => null)
     cacheStoredVaultMeta(vaultPath, payload, nextStat?.mtimeMs ?? 0, nextStat?.size ?? 0)
-    notes.forEach((n) => indexNoteForSearch(n, n.body))
     const nextFiles = new Set(
       exportedFiles.filter(Boolean).map((file) => pathKey(resolve(vaultPath, file)))
     )
@@ -1384,7 +1385,6 @@ async function saveVaultToPath(
       await removeUnused(vaultPath, unused)
       const liveBodies = new Set(notes.map((note) => pathKey(bodyFileName(note.id))))
       for (const id of deleted) {
-        searchIndex.delete(id)
         if (!liveBodies.has(pathKey(bodyFileName(id))))
           await rm(await noteBodyFilePath(vaultPath, id), { force: true })
       }
@@ -1445,11 +1445,23 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
     return result.filePaths[0]
   })
 
-  ipcMain.handle('vault:open-folder', async (_event, targetPath?: string) => {
+  ipcMain.handle('vault:open-folder', async (event, targetPath?: string) => {
+    if (event.sender !== getMainWindow()?.webContents) return 'Invalid folder request.'
     const config = await getVaultConfig()
     const dir = targetPath?.trim() || config.vaultPath
-    if (!(await stat(dir)).isDirectory()) return 'Choose a folder to open.'
-    return shell.openPath(dir)
+    if (!(await stat(dir).catch(() => null))?.isDirectory()) return 'Choose a folder to open.'
+    const real = await realpath(dir).catch(() => null)
+    const allowedRoots = [config.vaultPath, ...(config.openedFolders ?? [])]
+    const resolvedRoots = await Promise.all(
+      allowedRoots.map((root) => realpath(root).catch(() => resolve(root)))
+    )
+    if (
+      !real ||
+      !resolvedRoots.some((root) => isSamePath(real, root) || isInsideFolder(real, root))
+    ) {
+      return 'Choose the active vault or an opened folder.'
+    }
+    return shell.openPath(real)
   })
 
   ipcMain.handle('pptx:pick-media', async (event) => {
@@ -1482,11 +1494,19 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
       filters: [{ name: 'PowerPoint', extensions: ['pptx'] }]
     })
     if (result.canceled || !result.filePath) return
-    const deck = JSON.parse(body)
+    let deck: { slides?: Array<{ media?: { src?: string; type?: string }; imageUrl?: string }> }
+    try {
+      deck = JSON.parse(body) as typeof deck
+    } catch {
+      throw Error('Could not export presentation: invalid deck data.')
+    }
+    if (!deck || !Array.isArray(deck.slides)) {
+      throw Error('Could not export presentation: no slides found.')
+    }
     for (const slide of deck.slides) {
       if (
         slide.media &&
-        !/^(data:|nv-media:)/.test(slide.media.src) &&
+        !/^(data:|nv-media:)/.test(slide.media.src ?? '') &&
         slide.media.type !== 'online'
       )
         delete slide.media
@@ -1509,7 +1529,6 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
     const config = await getVaultConfig()
     const stored = await readStoredVault(config.vaultPath)
     if (!stored) {
-      searchIndex.clear()
       logPerf('vault:load(empty)', started)
       return {
         exists: false,
@@ -1532,24 +1551,6 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
     }
   })
 
-  ipcMain.handle('vault:read-note', async (_event, noteId: string) => {
-    const started = performance.now()
-    try {
-      const config = await getVaultConfig()
-      const stored = await readStoredVault(config.vaultPath)
-      const note = stored?.notes.find((n) => n.id === noteId)
-      if (!note) return { ok: false, error: 'Note not found.' }
-      const body = await resolveNoteBody(config.vaultPath, note)
-      logPerf('vault:read-note', started)
-      return { ok: true, body }
-    } catch (error) {
-      return {
-        ok: false,
-        error: error instanceof Error ? error.message : 'Failed to read note'
-      }
-    }
-  })
-
   const pendingNoteSaves = new Map<
     string,
     { vaultPath: string; note: VaultNoteRecord; folders: VaultFolderRecord[]; vaultName?: string }
@@ -1566,21 +1567,25 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
         vaultName?: string
       }
     ) => {
-      if (payload?.note?.id) pendingNoteSaves.set(payload.note.id, payload)
+      const validRequest =
+        event.sender === getMainWindow()?.webContents &&
+        isAbsolute(payload?.vaultPath ?? '') &&
+        Boolean(payload?.note?.id)
+      if (!validRequest) {
+        return Promise.resolve({
+          ok: false,
+          vaultPath: payload?.vaultPath ?? '',
+          error: 'The save request does not identify the active vault.'
+        })
+      }
+      pendingNoteSaves.set(payload.note.id, payload)
       return enqueueVaultWrite(async () => {
         const started = performance.now()
-        const noteId = payload?.note?.id
-        const latest = noteId ? pendingNoteSaves.get(noteId) : payload
-        if (noteId) pendingNoteSaves.delete(noteId)
-        if (!latest) return { ok: true, vaultPath: payload?.vaultPath ?? '' }
+        const noteId = payload.note.id
+        const latest = pendingNoteSaves.get(noteId)
+        pendingNoteSaves.delete(noteId)
+        if (!latest) return { ok: true, vaultPath: payload.vaultPath }
         try {
-          if (
-            event.sender !== getMainWindow()?.webContents ||
-            !isAbsolute(latest?.vaultPath ?? '') ||
-            !latest.note?.id
-          ) {
-            throw new Error('The save request does not identify the active vault.')
-          }
           const config = await getVaultConfig()
           if (pathKey(resolve(config.vaultPath)) !== pathKey(resolve(latest.vaultPath))) {
             throw new Error('The active vault changed before this save. Reopen the original vault.')
@@ -1601,8 +1606,14 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
           if (!nextNotes.some((n) => n.id === latest.note.id)) {
             nextNotes.unshift({ ...latest.note, body: '', bodyLength: latest.note.body.length })
           }
-          const hydratedForExport = nextNotes.map((n) =>
-            n.id === latest.note.id ? latest.note : n
+          const hydratedForExport = await Promise.all(
+            nextNotes.map(async (n) =>
+              n.id === latest.note.id
+                ? latest.note
+                : !n.body && n.bodyLength
+                  ? { ...n, body: await resolveNoteBody(config.vaultPath, n) }
+                  : n
+            )
           )
           const indexPath = await vaultFilePath(
             config.vaultPath,
@@ -1644,7 +1655,12 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
             nextStat?.mtimeMs ?? 0,
             nextStat?.size ?? 0
           )
-          indexNoteForSearch(latest.note, latest.note.body)
+          const nextFiles = new Set(
+            exportedFiles.filter(Boolean).map((file) => pathKey(resolve(config.vaultPath, file)))
+          )
+          for (const file of prevFiles) {
+            if (!nextFiles.has(pathKey(file))) await rm(file, { force: true }).catch(() => undefined)
+          }
           releaseSavedImports(config.vaultPath, [latest.note])
           logPerf('vault:save-note', started)
           return { ok: true, vaultPath: config.vaultPath }
@@ -1658,54 +1674,6 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
       })
     }
   )
-
-  ipcMain.handle('vault:search', async (_event, rawQuery: string) => {
-    const started = performance.now()
-    const terms = (rawQuery ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
-    if (!terms.length) return []
-    const matches: Array<{ id: string; snippet?: string }> = []
-    for (const [id, entry] of searchIndex.entries()) {
-      if (entry.trashed) continue
-      const ok = terms.every(
-        (t) =>
-          entry.fileName.includes(t) ||
-          entry.title.includes(t) ||
-          entry.tags.includes(t) ||
-          entry.bodyLower.includes(t)
-      )
-      if (!ok) continue
-      const pos = entry.bodyLower.indexOf(terms[0])
-      const snippet =
-        pos >= 0
-          ? entry.bodyLower.slice(Math.max(0, pos - 30), pos + 80).replace(/\s+/g, ' ').trim()
-          : undefined
-      matches.push({ id, snippet })
-      if (matches.length >= 100) break
-    }
-    logPerf(`vault:search(${matches.length})`, started)
-    return matches
-  })
-
-  ipcMain.handle('vault:store-media-data', async (_event, dataUrl: string) => {
-    try {
-      const m = /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,(.+)$/i.exec(dataUrl ?? '')
-      if (!m) return { ok: false, error: 'Unsupported image data URL' }
-      const ext = m[1].toLowerCase() === 'svg+xml' ? 'svg' : m[1].toLowerCase()
-      const bytes = Buffer.from(m[2], 'base64')
-      const config = await getVaultConfig()
-      const src = await enqueueVaultWrite(async () => {
-        const imported = await storeMediaBuffer(config.vaultPath, bytes, ext)
-        protectImport(config.vaultPath, imported)
-        return imported
-      })
-      return { ok: true, src }
-    } catch (error) {
-      return {
-        ok: false,
-        error: error instanceof Error ? error.message : 'Failed to store media'
-      }
-    }
-  })
 
   ipcMain.handle(
     'vault:save',

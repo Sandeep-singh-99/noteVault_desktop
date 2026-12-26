@@ -230,7 +230,7 @@ const SKIP_DIRS = new Set([
 // Keyed by normalized original path so removal still clears stale entries after rename/delete.
 const approvedFolders = new Map<string, string>()
 
-function isInsideApprovedFolder(targetRealPath: string): boolean {
+export function isInsideApprovedFolder(targetRealPath: string): boolean {
   for (const root of approvedFolders.values()) {
     if (isInsideFolder(targetRealPath, root)) return true
   }
@@ -441,7 +441,8 @@ export function registerExternalFileIpc(
     }
   )
 
-  ipcMain.handle('external-folder:list', async (_event, folderPath?: unknown) => {
+  ipcMain.handle('external-folder:list', async (event, folderPath?: unknown) => {
+    if (event.sender !== getMainWindow()?.webContents) return []
     const config = await getVaultConfig()
     const paths = config.openedFolders ?? []
     if (typeof folderPath === 'string' && folderPath.trim()) {
@@ -567,6 +568,12 @@ export function registerExternalFileIpc(
     const resolved = resolve(folderPath)
     const info = await stat(resolved).catch(() => null)
     if (!info?.isDirectory()) return 'This folder is no longer available.'
-    return shell.openPath(resolved)
+    const real = await realpath(resolved).catch(() => null)
+    if (!real) return 'This folder is no longer available.'
+    const allowed = [...approvedFolders.values()].some(
+      (root) => isSamePath(real, root) || isInsideFolder(real, root)
+    )
+    if (!allowed) return 'This folder is outside the opened folders.'
+    return shell.openPath(real)
   })
 }

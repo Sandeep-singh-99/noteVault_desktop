@@ -47,9 +47,31 @@ export async function fetchArchFlowShare(
         lastError = `Share server returned ${response.status} ${response.statusText || 'error'}.`
         continue
       }
-      const text = await response.text()
-      if (Buffer.byteLength(text, 'utf8') > MAX_SHARE_RESPONSE_BYTES) {
+      const contentLength = Number(response.headers?.get('content-length'))
+      if (Number.isFinite(contentLength) && contentLength > MAX_SHARE_RESPONSE_BYTES) {
         return { ok: false, error: 'ArchFlow share response exceeds the 20 MB limit.' }
+      }
+      let text: string
+      if (response.body) {
+        const reader = response.body.getReader()
+        const chunks: Uint8Array[] = []
+        let totalBytes = 0
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          totalBytes += value.byteLength
+          if (totalBytes > MAX_SHARE_RESPONSE_BYTES) {
+            await reader.cancel().catch(() => undefined)
+            return { ok: false, error: 'ArchFlow share response exceeds the 20 MB limit.' }
+          }
+          chunks.push(value)
+        }
+        text = Buffer.concat(chunks, totalBytes).toString('utf8')
+      } else {
+        text = await response.text()
+        if (Buffer.byteLength(text, 'utf8') > MAX_SHARE_RESPONSE_BYTES) {
+          return { ok: false, error: 'ArchFlow share response exceeds the 20 MB limit.' }
+        }
       }
       const doc = parseArchFlowDocument(text)
       return {

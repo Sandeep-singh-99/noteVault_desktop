@@ -1503,16 +1503,25 @@ export function XlsxDocument({
                             ))}
                           </div>
                         ) : !isEditing && cell?.t === 'hyperlink' && cell.hyperlink ? (
-                          <a
-                            href={cell.hyperlink.hyperlink}
-                            target="_blank"
-                            rel="noreferrer"
-                            title={cell.hyperlink.tooltip || cell.hyperlink.hyperlink}
-                            className="block truncate px-1.5 text-[13px] text-blue-600 underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {cell.hyperlink.text || cell.hyperlink.hyperlink}
-                          </a>
+                          /^(?:https?:|mailto:)/i.test(cell.hyperlink.hyperlink.trim()) ? (
+                            <a
+                              href={cell.hyperlink.hyperlink}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={cell.hyperlink.tooltip || cell.hyperlink.hyperlink}
+                              className="block truncate px-1.5 text-[13px] text-blue-600 underline"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {cell.hyperlink.text || cell.hyperlink.hyperlink}
+                            </a>
+                          ) : (
+                            <span
+                              className="block truncate px-1.5 text-[13px] text-muted-foreground"
+                              title={cell.hyperlink.tooltip || cell.hyperlink.hyperlink}
+                            >
+                              {cell.hyperlink.text || cell.hyperlink.hyperlink}
+                            </span>
+                          )
                         ) : listOptions ? (
                           <CellDropdown
                             cellRefLabel={ref}

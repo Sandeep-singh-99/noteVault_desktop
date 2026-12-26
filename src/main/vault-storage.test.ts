@@ -395,10 +395,14 @@ test('vault and external file operations preserve existing data', async (t) => {
       const trash = await store('music', 'mp3')
       const version = await store('image', 'png')
       const unique = await store('unique', 'wav')
-      const pending = await handlers.get('vault:store-media-data')!(
-        { sender: window.webContents },
-        'data:image/png;base64,cGVuZGluZw=='
-      )
+      const pendingFile = join(root, 'pending.mp4')
+      await writeFile(pendingFile, 'pending')
+      Object.assign(dialog, {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [pendingFile] })
+      })
+      const pending = (await handlers.get('pptx:pick-media')!({
+        sender: window.webContents
+      })) as { src: string }
       const record = (id: string, body: string, trashed = false) => ({
         ...notes[0],
         id,
@@ -452,9 +456,9 @@ test('vault and external file operations preserve existing data', async (t) => {
       const before = await scan()
       assert.deepEqual(before.unused, { count: 2, bytes: 11 })
       assert.deepEqual(before.duplicates, { count: 2, bytes: 10 })
-      assert.equal(before.sizes.video, 16)
+      assert.equal(before.sizes.video, 23)
       assert.equal(before.sizes.audio, 5)
-      assert.equal(before.sizes.images, 17)
+      assert.equal(before.sizes.images, 10)
       assert.ok(before.sizes.documents > 0 && before.sizes.other > 0)
       assert.equal(
         before.total,
@@ -643,6 +647,63 @@ test('vault and external file operations preserve existing data', async (t) => {
       )
       assert.equal(removedGone.ok, true)
       assert.equal(removedGone.missing, true)
+
+      // .md filenames stay .md, vault:save offloads bodies, and vault:save-note preserves other offloaded notes.
+      const mdNote = {
+        id: 'md-one',
+        title: 'Notes',
+        fileName: 'notes.md',
+        body: 'Important body text',
+        folder: null,
+        tags: [],
+        updatedAt: 1
+      }
+      const secondNote = {
+        id: 'md-two',
+        title: 'Second',
+        fileName: 'second.md',
+        body: 'Second note body',
+        folder: null,
+        tags: [],
+        updatedAt: 1
+      }
+      const savedTwo = await invoke('vault:save', {
+        vaultPath: before.vaultPath,
+        notes: [mdNote, secondNote],
+        folders: []
+      })
+      assert.equal(savedTwo.ok, true, String(savedTwo.error))
+      assert.equal(await readFile(join(before.vaultPath, 'notes.md'), 'utf8'), 'Important body text')
+      const idxAfterFullSave = JSON.parse(
+        await readFile(join(before.vaultPath, '.notevault', 'vault.json'), 'utf8')
+      ) as { notes: Array<{ id: string; body: string; bodyLength: number }> }
+      assert.equal(idxAfterFullSave.notes.find((n) => n.id === 'md-one')?.body, '')
+      assert.equal(idxAfterFullSave.notes.find((n) => n.id === 'md-one')?.bodyLength, mdNote.body.length)
+
+      // Delete notes.md from disk, then save secondNote via vault:save-note.
+      await rm(join(before.vaultPath, 'notes.md'))
+      const singleSaveRes = await invoke('vault:save-note', {
+        vaultPath: before.vaultPath,
+        note: { ...secondNote, body: 'Updated second', updatedAt: 2 },
+        folders: []
+      })
+      assert.equal(singleSaveRes.ok, true, String(singleSaveRes.error))
+      assert.equal(await readFile(join(before.vaultPath, 'notes.md'), 'utf8'), 'Important body text')
+
+      // Invalid sender and unapproved paths are rejected.
+      assert.deepEqual(await handlers.get('external-folder:list')!({ sender: {} }), [])
+      assert.match(
+        String(await handlers.get('external-folder:reveal')!({ sender: window.webContents }, root)),
+        /outside/
+      )
+      assert.match(
+        String(await handlers.get('vault:open-folder')!({ sender: window.webContents }, root)),
+        /active vault/
+      )
+      await assert.rejects(
+        handlers.get('pptx:export')!({ sender: window.webContents }, '{bad', 'Demo'),
+        /invalid deck data/
+      )
     }
   )
 })

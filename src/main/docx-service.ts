@@ -1,4 +1,5 @@
 import { DOMParser } from '@xmldom/xmldom'
+import hljs from 'highlight.js'
 import { imageSize } from 'image-size'
 import {
   AlignmentType,
@@ -6,13 +7,18 @@ import {
   Document,
   ExternalHyperlink,
   Footer,
+  FootnoteReferenceRun,
   Header,
   HeadingLevel,
   ImageRun,
   ImportedXmlComponent,
   InternalHyperlink,
   LevelFormat,
+  NumberFormat,
   Packer,
+  PageBorderDisplay,
+  PageBorderOffsetFrom,
+  PageBorderZOrder,
   PageNumber,
   PageOrientation,
   Paragraph,
@@ -35,12 +41,29 @@ import { readDocxMetadata, restoreListStarts, type DocxImageExtent } from './doc
 
 export type DocxPaperSize = 'A4' | 'A3' | 'A5' | 'B5' | 'Letter' | 'Legal' | 'Executive' | 'Tabloid'
 
+export interface DocxMargins {
+  top?: number
+  right?: number
+  bottom?: number
+  left?: number
+}
+
 export interface DocxPageSetup {
   orientation?: 'portrait' | 'landscape'
   paperSize?: DocxPaperSize
   headerText?: string
   footerText?: string
   showPageNumbers?: boolean
+  theme?: string
+  margins?: DocxMargins
+  columns?: 1 | 2 | 3
+  watermark?: string
+  pageBorder?: boolean
+  differentFirstPage?: boolean
+  firstPageHeaderText?: string
+  firstPageFooterText?: string
+  pageNumberStyle?: 'plain' | 'page-of-total' | 'roman'
+  exportCodeColors?: boolean
 }
 
 const PAPER_TWIPS: Record<DocxPaperSize, [number, number]> = {
@@ -201,14 +224,101 @@ function alignment(value?: string | null): IParagraphOptions['alignment'] {
   return undefined
 }
 
+const CALLOUT_BORDER_COLORS: Record<string, string> = {
+  info: '6366F1',
+  note: '64748B',
+  tip: '10B981',
+  warning: 'F59E0B',
+  danger: 'EF4444'
+}
+
+function hljsClassColor(cls: string): string | undefined {
+  if (/hljs-(keyword|selector-tag|literal|operator)/.test(cls)) return '8250DF'
+  if (/hljs-(string|regexp|addition|doctag)/.test(cls)) return '116329'
+  if (/hljs-(comment|quote)/.test(cls)) return '6E7781'
+  if (/hljs-(title|section|name|built_in|type)/.test(cls)) return '0550AE'
+  if (/hljs-(number|symbol|attr|attribute|property)/.test(cls)) return '953800'
+  if (/hljs-(variable|template-variable|meta|deletion)/.test(cls)) return 'CF222E'
+  return undefined
+}
+
+function decodeHtmlText(text: string): string {
+  return text.replace(/&(amp|lt|gt|quot|#x([0-9a-fA-F]+)|#(\d+));/g, (m, ent: string, hex?: string, dec?: string) => {
+    if (ent === 'amp') return '&'
+    if (ent === 'lt') return '<'
+    if (ent === 'gt') return '>'
+    if (ent === 'quot') return '"'
+    if (hex) return String.fromCodePoint(parseInt(hex, 16))
+    if (dec) return String.fromCodePoint(parseInt(dec, 10))
+    return m
+  })
+}
+
+function coloredCodeRuns(code: string, language?: string | null): TextRun[] {
+  const norm = language?.trim().toLowerCase()
+  let html = ''
+  if (norm && norm !== 'plaintext' && norm !== 'text' && hljs.getLanguage(norm)) {
+    html = hljs.highlight(code, { language: norm, ignoreIllegals: true }).value
+  } else if (norm !== 'plaintext' && norm !== 'text' && code.trim()) {
+    html = hljs.highlightAuto(code).value
+  } else {
+    return code.split('\n').map(
+      (line, index) =>
+        new TextRun({
+          break: index ? 1 : undefined,
+          children: line.split('\t').flatMap((part, i) => (i ? [new Tab(), part] : [part]))
+        })
+    )
+  }
+
+  const runs: TextRun[] = []
+  const stack: Array<string | undefined> = []
+  const re = /<span class="([^"]+)">|<\/span>/g
+  let lastIndex = 0
+  let firstLine = true
+
+  const emitText = (rawChunk: string): void => {
+    if (!rawChunk) return
+    const decoded = decodeHtmlText(rawChunk)
+    const color = [...stack].reverse().find(Boolean)
+    const lines = decoded.split('\n')
+    lines.forEach((line, idx) => {
+      const needBreak = idx > 0
+      if (needBreak || line) {
+        runs.push(
+          new TextRun({
+            ...(needBreak && !firstLine ? { break: 1 } : needBreak ? { break: 1 } : {}),
+            ...(color ? { color } : {}),
+            children: line.split('\t').flatMap((part, i) => (i ? [new Tab(), part] : [part]))
+          })
+        )
+        firstLine = false
+      }
+    })
+  }
+
+  let match: RegExpExecArray | null
+  while ((match = re.exec(html)) !== null) {
+    if (match.index > lastIndex) emitText(html.slice(lastIndex, match.index))
+    if (match[1] !== undefined) stack.push(hljsClassColor(match[1]))
+    else stack.pop()
+    lastIndex = re.lastIndex
+  }
+  if (lastIndex < html.length) emitText(html.slice(lastIndex))
+  return runs.length ? runs : [new TextRun('')]
+}
+
 function htmlToDocx(
   html: string,
-  availableWidth: number
+  availableWidth: number,
+  options?: { exportCodeColors?: boolean }
 ): {
   children: Array<Paragraph | Table>
   numbering: INumberingOptions['config']
+  footnotes: Record<number, { children: Paragraph[] }>
 } {
   const numbering: Array<INumberingOptions['config'][number]> = []
+  const footnotes: Record<number, { children: Paragraph[] }> = {}
   const root = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').documentElement
 
   function inline(node: Node, style: IRunOptions = {}): ParagraphChild[] {
@@ -221,6 +331,10 @@ function htmlToDocx(
     if (tag === 'img') {
       const image = imageRun(element, availableWidth)
       return image ? [image] : []
+    }
+    if (tag === 'sup' && element.getAttribute('data-docx-footnote')) {
+      const num = Number(element.getAttribute('data-footnote-num')) || 1
+      return [new FootnoteReferenceRun(num)]
     }
     if (['script', 'style', 'input'].includes(tag)) return []
     const color = css(element, 'color')
@@ -245,7 +359,9 @@ function htmlToDocx(
               ? 'BE123C'
               : color && /^#[0-9a-f]{6}$/i.test(color)
                 ? color.slice(1)
-                : style.color,
+                : tag === 'a'
+                  ? '2563EB'
+                  : style.color,
         size:
           fontSize && /^\d+(?:\.\d+)?pt$/.test(fontSize)
             ? Math.round(parseFloat(fontSize) * 2)
@@ -326,7 +442,9 @@ function htmlToDocx(
         if (tag !== 'td' && tag !== 'th') return []
         const span = (name: string, limit: number): number =>
           Math.min(limit, Math.max(1, Math.floor(positiveNumber(cell.getAttribute(name)) ?? 1)))
-        const children = blocks(Array.from(cell.childNodes), depth)
+        const children = blocks(Array.from(cell.childNodes), depth, {
+          alignment: alignment(css(cell, 'text-align'))
+        })
         const bg = css(cell, 'background-color')
         const fill = bg && /^#[0-9a-f]{6}$/i.test(bg) ? bg.slice(1) : undefined
         return [
@@ -375,6 +493,14 @@ function htmlToDocx(
         flush()
         const lh = parseFloat(css(element, 'line-height') ?? '')
         const mb = parseFloat(css(element, 'margin-bottom') ?? '')
+        const indentAttr = Number(element.getAttribute('data-indent'))
+        const mlPx = parseFloat(css(element, 'margin-left') ?? '')
+        const indentLeft =
+          Number.isFinite(indentAttr) && indentAttr > 0
+            ? Math.round(indentAttr * 480)
+            : Number.isFinite(mlPx) && mlPx > 0
+              ? Math.round(mlPx * 15)
+              : 0
         const spacing =
           Number.isFinite(lh) || Number.isFinite(mb)
             ? {
@@ -386,24 +512,35 @@ function htmlToDocx(
           new Paragraph({
             ...inherited,
             ...(spacing ? { spacing } : {}),
+            ...(indentLeft > 0 ? { indent: { left: indentLeft } } : {}),
             heading:
               element.getAttribute('data-docx-style') === 'title'
                 ? HeadingLevel.TITLE
                 : headingLevels[Number(tag[1]) - 1],
-            alignment: alignment(css(element, 'text-align') ?? element.getAttribute('data-align')),
+            alignment:
+              alignment(css(element, 'text-align') ?? element.getAttribute('data-align')) ??
+              inherited.alignment,
             children: inline(node)
           })
         )
+      } else if (tag === 'div' && element.getAttribute('data-docx-footnote-def')) {
+        flush()
+        const num = Number(element.getAttribute('data-footnote-num')) || Object.keys(footnotes).length + 1
+        footnotes[num] = {
+          children: [new Paragraph({ children: inline(node) })]
+        }
       } else if (tag === 'div' && element.getAttribute('data-docx-page-break') === 'true') {
         flush()
         result.push(new Paragraph({ pageBreakBefore: true }))
       } else if (tag === 'div' && element.getAttribute('data-docx-callout')) {
         flush()
+        const tone = element.getAttribute('data-docx-callout') || 'info'
+        const borderColor = CALLOUT_BORDER_COLORS[tone] ?? CALLOUT_BORDER_COLORS.info
         result.push(
           ...blocks(Array.from(node.childNodes), depth, {
             ...inherited,
             indent: { left: 360 },
-            border: { left: { style: BorderStyle.SINGLE, size: 18, color: '6366F1' } }
+            border: { left: { style: BorderStyle.SINGLE, size: 18, color: borderColor } }
           })
         )
       } else if (tag === 'blockquote' || tag === 'div' || tag === 'section') {
@@ -417,19 +554,27 @@ function htmlToDocx(
         )
       } else if (tag === 'pre') {
         flush()
+        const codeChild = Array.from(element.childNodes).find(
+          (c) => c.nodeType === 1 && (c as Element).tagName.toLowerCase() === 'code'
+        ) as Element | undefined
+        const langClass = codeChild?.getAttribute('class') || ''
+        const langMatch = /language-([^\s]+)/.exec(langClass)
+        const rawCode = node.textContent ?? ''
         result.push(
           new Paragraph({
             ...inherited,
             style: 'CodeBlock',
-            children: (node.textContent ?? '').split('\n').map(
-              (line, index) =>
-                new TextRun({
-                  break: index ? 1 : undefined,
-                  children: line
-                    .split('\t')
-                    .flatMap((part, index) => (index ? [new Tab(), part] : [part]))
-                })
-            )
+            children: options?.exportCodeColors
+              ? coloredCodeRuns(rawCode, langMatch?.[1])
+              : rawCode.split('\n').map(
+                  (line, index) =>
+                    new TextRun({
+                      break: index ? 1 : undefined,
+                      children: line
+                        .split('\t')
+                        .flatMap((part, i) => (i ? [new Tab(), part] : [part]))
+                    })
+                )
           })
         )
       } else if (tag === 'hr') {
@@ -448,7 +593,28 @@ function htmlToDocx(
   }
 
   const children = blocks(Array.from(root.childNodes))
-  return { children: children.length ? children : [new Paragraph('')], numbering }
+  return { children: children.length ? children : [new Paragraph('')], numbering, footnotes }
+}
+
+function buildFooterRuns(text: string | undefined, pageSetup: DocxPageSetup | undefined): TextRun[] {
+  const runs: TextRun[] = []
+  if (text?.trim()) {
+    runs.push(new TextRun({ text: `${text.trim()}   `, size: 18, color: '666666' }))
+  }
+  if (pageSetup?.showPageNumbers) {
+    const style = pageSetup.pageNumberStyle ?? 'page-of-total'
+    if (style === 'plain' || style === 'roman') {
+      runs.push(new TextRun({ children: [PageNumber.CURRENT], size: 18, color: '666666' }))
+    } else {
+      runs.push(
+        new TextRun({ text: 'Page ', size: 18, color: '666666' }),
+        new TextRun({ children: [PageNumber.CURRENT], size: 18, color: '666666' }),
+        new TextRun({ text: ' of ', size: 18, color: '666666' }),
+        new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 18, color: '666666' })
+      )
+    }
+  }
+  return runs
 }
 
 export async function buildDocxBuffer(
@@ -461,29 +627,51 @@ export async function buildDocxBuffer(
     pageSetup?.paperSize && pageSetup.paperSize in PAPER_TWIPS ? pageSetup.paperSize : 'A4'
   const isLandscape = pageSetup?.orientation === 'landscape'
   const [pageW, pageH] = PAPER_TWIPS[paperKey]
-  const { children, numbering } = htmlToDocx(
+  const mTop = Math.round((pageSetup?.margins?.top ?? 0.75) * 1440)
+  const mRight = Math.round((pageSetup?.margins?.right ?? 0.75) * 1440)
+  const mBottom = Math.round((pageSetup?.margins?.bottom ?? 0.75) * 1440)
+  const mLeft = Math.round((pageSetup?.margins?.left ?? 0.75) * 1440)
+  const { children, numbering, footnotes } = htmlToDocx(
     html,
-    Math.round(((isLandscape ? pageH : pageW) - 2880) / 15)
+    Math.round(((isLandscape ? pageH : pageW) - mLeft - mRight) / 15),
+    { exportCodeColors: pageSetup?.exportCodeColors }
   )
 
-  const headerFooterRuns: TextRun[] = []
-  if (pageSetup?.footerText?.trim()) {
-    headerFooterRuns.push(
-      new TextRun({ text: `${pageSetup.footerText.trim()}   `, size: 18, color: '666666' })
-    )
+  const defaultFooterRuns = buildFooterRuns(pageSetup?.footerText, pageSetup)
+  const firstFooterRuns = buildFooterRuns(pageSetup?.firstPageFooterText, pageSetup)
+  const watermarkText = pageSetup?.watermark?.trim()
+
+  const buildHeaderChildren = (text?: string): Paragraph[] => {
+    const out: Paragraph[] = []
+    if (text?.trim()) {
+      out.push(
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          children: [new TextRun({ text: text.trim(), size: 18, color: '666666' })]
+        })
+      )
+    }
+    if (watermarkText) {
+      out.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new TextRun({ text: watermarkText, size: 18, color: 'CBD5E1', italics: true })]
+        })
+      )
+    }
+    return out
   }
-  if (pageSetup?.showPageNumbers) {
-    headerFooterRuns.push(
-      new TextRun({ text: 'Page ', size: 18, color: '666666' }),
-      new TextRun({ children: [PageNumber.CURRENT], size: 18, color: '666666' }),
-      new TextRun({ text: ' of ', size: 18, color: '666666' }),
-      new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 18, color: '666666' })
-    )
-  }
+
+  const defaultHeaderChildren = buildHeaderChildren(pageSetup?.headerText)
+  const firstHeaderChildren = buildHeaderChildren(pageSetup?.firstPageHeaderText)
+  const pageBorderSide = pageSetup?.pageBorder
+    ? { style: BorderStyle.SINGLE, size: 8, color: '94A3B8', space: 18 }
+    : undefined
 
   const doc = new Document({
     title: fallbackTitle,
     creator: 'NoteVault',
+    ...(Object.keys(footnotes).length > 0 ? { footnotes } : {}),
     styles: {
       paragraphStyles: [
         {
@@ -501,45 +689,66 @@ export async function buildDocxBuffer(
     sections: [
       {
         properties: {
+          titlePage: pageSetup?.differentFirstPage ? true : undefined,
+          ...(pageSetup?.columns && pageSetup.columns > 1
+            ? { column: { count: pageSetup.columns, space: 720 } }
+            : {}),
           page: {
             size: {
               width: pageW,
               height: pageH,
               orientation: isLandscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT
-            }
+            },
+            margin: { top: mTop, right: mRight, bottom: mBottom, left: mLeft },
+            ...(pageSetup?.pageNumberStyle === 'roman'
+              ? { pageNumbers: { formatType: NumberFormat.LOWER_ROMAN } }
+              : {}),
+            ...(pageBorderSide
+              ? {
+                  borders: {
+                    pageBorders: {
+                      display: PageBorderDisplay.ALL_PAGES,
+                      offsetFrom: PageBorderOffsetFrom.PAGE,
+                      zOrder: PageBorderZOrder.BACK
+                    },
+                    pageBorderTop: pageBorderSide,
+                    pageBorderRight: pageBorderSide,
+                    pageBorderBottom: pageBorderSide,
+                    pageBorderLeft: pageBorderSide
+                  }
+                }
+              : {})
           }
         },
-        ...(pageSetup?.headerText?.trim()
+        ...(defaultHeaderChildren.length || (pageSetup?.differentFirstPage && firstHeaderChildren.length)
           ? {
               headers: {
-                default: new Header({
-                  children: [
-                    new Paragraph({
-                      alignment: AlignmentType.RIGHT,
-                      children: [
-                        new TextRun({
-                          text: pageSetup.headerText.trim(),
-                          size: 18,
-                          color: '666666'
-                        })
-                      ]
-                    })
-                  ]
-                })
+                ...(defaultHeaderChildren.length
+                  ? { default: new Header({ children: defaultHeaderChildren }) }
+                  : {}),
+                ...(pageSetup?.differentFirstPage && firstHeaderChildren.length
+                  ? { first: new Header({ children: firstHeaderChildren }) }
+                  : {})
               }
             }
           : {}),
-        ...(headerFooterRuns.length
+        ...(defaultFooterRuns.length || (pageSetup?.differentFirstPage && firstFooterRuns.length)
           ? {
               footers: {
-                default: new Footer({
-                  children: [
-                    new Paragraph({
-                      alignment: AlignmentType.CENTER,
-                      children: headerFooterRuns
-                    })
-                  ]
-                })
+                ...(defaultFooterRuns.length
+                  ? {
+                      default: new Footer({
+                        children: [new Paragraph({ alignment: AlignmentType.CENTER, children: defaultFooterRuns })]
+                      })
+                    }
+                  : {}),
+                ...(pageSetup?.differentFirstPage && firstFooterRuns.length
+                  ? {
+                      first: new Footer({
+                        children: [new Paragraph({ alignment: AlignmentType.CENTER, children: firstFooterRuns })]
+                      })
+                    }
+                  : {})
               }
             }
           : {}),

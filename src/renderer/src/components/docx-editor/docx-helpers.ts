@@ -139,3 +139,82 @@ export function computeLineDiff(
   }
   return out
 }
+
+export type DocxCalloutTone = 'info' | 'warning' | 'tip' | 'note' | 'danger'
+
+export const DOCX_CALLOUT_TONES: ReadonlyArray<{ value: DocxCalloutTone; label: string }> = [
+  { value: 'info', label: 'Info' },
+  { value: 'note', label: 'Note' },
+  { value: 'tip', label: 'Tip' },
+  { value: 'warning', label: 'Warning' },
+  { value: 'danger', label: 'Danger' }
+]
+
+export type DocxMarginPreset = 'normal' | 'narrow' | 'wide' | 'custom'
+
+export const DOCX_MARGIN_PRESETS: Record<
+  Exclude<DocxMarginPreset, 'custom'>,
+  { top: number; right: number; bottom: number; left: number; label: string }
+> = {
+  normal: { top: 0.75, right: 0.75, bottom: 0.75, left: 0.75, label: 'Normal (0.75")' },
+  narrow: { top: 0.5, right: 0.5, bottom: 0.5, left: 0.5, label: 'Narrow (0.5")' },
+  wide: { top: 1, right: 1.5, bottom: 1, left: 1.5, label: 'Wide (1" / 1.5")' }
+}
+
+export const DOCX_SYMBOLS: ReadonlyArray<string> = [
+  '©', '®', '™', '§', '¶', '•', '—', '…', '→', '←', '↔', '↑', '↓',
+  '≤', '≥', '≠', '±', '×', '÷', '°', '∞', '√', 'π', '€', '£', '₹', '¥',
+  '✅', '⚠️', '💡', '📌', '📝', '🔥', '🚀', '⭐', '❓', 'ℹ️', '🎯', '📎'
+]
+
+export function transformTextCase(
+  text: string,
+  mode: 'upper' | 'lower' | 'title'
+): string {
+  if (mode === 'upper') return text.toUpperCase()
+  if (mode === 'lower') return text.toLowerCase()
+  return text
+    .replace(/\b\p{L}/gu, (ch) => ch.toUpperCase())
+    .replace(/\B\p{L}+/gu, (rest) => rest.toLowerCase())
+}
+
+export function toRoman(num: number): string {
+  if (!Number.isFinite(num) || num <= 0) return String(num)
+  const table: Array<[number, string]> = [
+    [1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'],
+    [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'],
+    [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']
+  ]
+  let n = Math.floor(num)
+  let out = ''
+  for (const [val, sym] of table) {
+    while (n >= val) {
+      out += sym
+      n -= val
+    }
+  }
+  return out
+}
+
+export function slugifyHeading(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .trim()
+      .replace(/[^\p{L}\p{N}\s-]/gu, '')
+      .replace(/\s+/g, '-')
+      .slice(0, 64) || 'section'
+  )
+}
+
+export function formatDocxDate(
+  kind: 'iso' | 'long' | 'datetime' | 'time',
+  now = new Date()
+): string {
+  if (kind === 'iso') return now.toISOString().slice(0, 10)
+  if (kind === 'time') return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  if (kind === 'datetime') {
+    return `${now.toISOString().slice(0, 10)} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+  }
+  return now.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+}

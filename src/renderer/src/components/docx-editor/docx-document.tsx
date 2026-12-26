@@ -4,13 +4,9 @@ import mermaid from 'mermaid'
 import { Color } from '@tiptap/extension-color'
 import { FontFamily } from '@tiptap/extension-font-family'
 import Highlight from '@tiptap/extension-highlight'
-import Image from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
 import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
-import { Table } from '@tiptap/extension-table'
-import { TableCell } from '@tiptap/extension-table-cell'
-import { TableHeader } from '@tiptap/extension-table-header'
 import { TableRow } from '@tiptap/extension-table-row'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
@@ -23,11 +19,37 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { findTextRanges } from './docx-find'
 import { DocxCodeHighlight, codeLanguageLabel, docxCodeLanguages } from './docx-code-highlight'
 import {
+  DocxBookmark,
+  DocxCallout,
+  DocxCodeBlock,
+  DocxDeletion,
+  DocxFindHighlight,
+  DocxFoldExtension,
+  DocxFootnoteDef,
+  DocxFootnoteRef,
+  DocxIndent,
+  DocxInsertion,
+  FIND_HIGHLIGHT_PLUGIN_KEY,
+  FOLD_PLUGIN_KEY,
+  ResizableImage,
+  StyledTable,
+  StyledTableCell,
+  StyledTableHeader
+} from './docx-extensions'
+import {
+  DOCX_CALLOUT_TONES,
+  DOCX_MARGIN_PRESETS,
+  DOCX_SYMBOLS,
   computeDocStats,
   computeLineDiff,
+  formatDocxDate,
   getDocxTemplateHtml,
   htmlToMarkdown,
   markdownToHtml,
+  slugifyHeading,
+  toRoman,
+  transformTextCase,
+  type DocxMarginPreset,
   type DocxTemplateKey
 } from './docx-helpers'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
@@ -40,6 +62,8 @@ import {
   AlignRight,
   BarChart2,
   Bold,
+  Bookmark,
+  CalendarDays,
   Check,
   CheckSquare,
   ChevronDown,
@@ -49,7 +73,10 @@ import {
   FileText,
   GitCompareArrows,
   Highlighter,
+  History,
   ImagePlus,
+  IndentDecrease,
+  IndentIncrease,
   Italic,
   Link2,
   List,
@@ -66,6 +93,8 @@ import {
   ScissorsLineDashed,
   Search,
   Settings2,
+  Smile,
+  SpellCheck,
   Strikethrough,
   Subscript as SubscriptIcon,
   Superscript as SuperscriptIcon,
@@ -99,6 +128,13 @@ import { HintTooltip } from '@/components/ui/tooltip'
 
 export type DocxPaperSize = 'A4' | 'A3' | 'A5' | 'B5' | 'Letter' | 'Legal' | 'Executive' | 'Tabloid'
 
+export interface DocxMargins {
+  top?: number
+  right?: number
+  bottom?: number
+  left?: number
+}
+
 export interface DocxPageSetup {
   orientation?: 'portrait' | 'landscape'
   paperSize?: DocxPaperSize
@@ -106,6 +142,15 @@ export interface DocxPageSetup {
   footerText?: string
   showPageNumbers?: boolean
   theme?: 'default' | 'serif' | 'sans' | 'academic' | 'compact'
+  margins?: DocxMargins
+  columns?: 1 | 2 | 3
+  watermark?: string
+  pageBorder?: boolean
+  differentFirstPage?: boolean
+  firstPageHeaderText?: string
+  firstPageFooterText?: string
+  pageNumberStyle?: 'plain' | 'page-of-total' | 'roman'
+  exportCodeColors?: boolean
 }
 
 const PAPER_DIMENSIONS: Record<DocxPaperSize, { label: string; w: number; h: number }> = {
@@ -156,84 +201,58 @@ export function createDefaultDocxBody(_fileName: string): string {
   })
 }
 
+export interface DocxCommentReply {
+  id: string
+  text: string
+  author?: string
+  createdAt?: string
+}
+
 export interface DocxCommentItem {
   id: string
   quote: string
   text: string
   resolved?: boolean
+  author?: string
+  createdAt?: string
+  replies?: DocxCommentReply[]
+}
+
+export interface DocxSnapshot {
+  id: string
+  label: string
+  createdAt: string
+  html: string
 }
 
 function parseDocxPayload(raw: string): {
   html: string
   pageSetup: DocxPageSetup
   comments: DocxCommentItem[]
+  snapshots: DocxSnapshot[]
 } {
   const trimmed = raw.trim()
-  if (!trimmed) return { html: '<p></p>', pageSetup: {}, comments: [] }
+  if (!trimmed) return { html: '<p></p>', pageSetup: {}, comments: [], snapshots: [] }
   try {
     const parsed = JSON.parse(trimmed) as {
       html?: unknown
       pageSetup?: DocxPageSetup
       comments?: DocxCommentItem[]
+      snapshots?: DocxSnapshot[]
     }
     if (parsed && typeof parsed.html === 'string') {
       return {
         html: parsed.html || '<p></p>',
         pageSetup: parsed.pageSetup ?? {},
-        comments: Array.isArray(parsed.comments) ? parsed.comments : []
+        comments: Array.isArray(parsed.comments) ? parsed.comments : [],
+        snapshots: Array.isArray(parsed.snapshots) ? parsed.snapshots : []
       }
     }
   } catch {
     // Fallback to raw HTML
   }
-  return { html: trimmed, pageSetup: {}, comments: [] }
+  return { html: trimmed, pageSetup: {}, comments: [], snapshots: [] }
 }
-
-const ResizableImage = Image.extend({
-  addAttributes() {
-    return {
-      ...this.parent?.(),
-      width: {
-        default: null,
-        parseHTML: (el) => {
-          const width = el.getAttribute('width')
-          return el.style.width || (width && /^\d+(?:\.\d+)?$/.test(width) ? `${width}px` : width)
-        },
-        renderHTML: (attrs) => (attrs.width ? { style: `width: ${attrs.width}` } : {})
-      },
-      imageWidth: {
-        default: null,
-        parseHTML: (el) => Number(el.getAttribute('data-image-width')) || null,
-        renderHTML: (attrs) => attrs.imageWidth ? { 'data-image-width': attrs.imageWidth } : {}
-      },
-      imageHeight: {
-        default: null,
-        parseHTML: (el) => Number(el.getAttribute('data-image-height')) || null,
-        renderHTML: (attrs) => attrs.imageHeight ? { 'data-image-height': attrs.imageHeight } : {}
-      },
-      align: {
-        default: 'left',
-        parseHTML: (el) =>
-          el.getAttribute('data-align') ||
-          (el.style.marginLeft === 'auto' && el.style.marginRight === 'auto'
-            ? 'center'
-            : el.style.marginLeft === 'auto'
-              ? 'right'
-              : 'left'),
-        renderHTML: (attrs) => {
-          const align = attrs.align || 'left'
-          const margin =
-            align === 'center'
-              ? 'display: block; margin-left: auto; margin-right: auto;'
-              : align === 'right'
-                ? 'display: block; margin-left: auto; margin-right: 0;'
-                : 'display: block; margin-left: 0; margin-right: auto;'
-          return { 'data-align': align, style: margin }
-        }
-      }
-    }
-  }
-})
 
 const DocxTitleStyle = Extension.create({
   name: 'docxTitleStyle',
@@ -287,44 +306,6 @@ const ManualPageBreak = Node.create({
       class: 'my-4 border-t-2 border-dashed border-muted-foreground/40 pt-1 text-center text-[10px] text-muted-foreground select-none'
     },
     'Page Break'
-  ]
-})
-
-const DocxInsertion = Mark.create({
-  name: 'docxInsertion',
-  parseHTML: () => [{ tag: 'ins[data-track-change="true"]' }],
-  renderHTML: () => [
-    'ins',
-    { 'data-track-change': 'true', class: 'bg-emerald-500/20 underline decoration-emerald-600' },
-    0
-  ]
-})
-
-const DocxDeletion = Mark.create({
-  name: 'docxDeletion',
-  parseHTML: () => [{ tag: 'del[data-track-change="true"]' }],
-  renderHTML: () => [
-    'del',
-    { 'data-track-change': 'true', class: 'bg-rose-500/20 line-through text-rose-700' },
-    0
-  ]
-})
-
-const DocxCallout = Node.create({
-  name: 'docxCallout',
-  group: 'block',
-  content: 'block+',
-  addAttributes: () => ({
-    tone: { default: 'info', parseHTML: (el) => el.getAttribute('data-docx-callout') || 'info' }
-  }),
-  parseHTML: () => [{ tag: 'div[data-docx-callout]' }],
-  renderHTML: ({ HTMLAttributes }) => [
-    'div',
-    {
-      'data-docx-callout': HTMLAttributes.tone || 'info',
-      class: 'my-2 rounded-r border-l-4 border-indigo-500 bg-indigo-500/10 px-3 py-2 text-sm'
-    },
-    0
   ]
 })
 
@@ -387,20 +368,6 @@ const DocxRichBlock = Node.create({
   addNodeView: () => ReactNodeViewRenderer(RichBlockView)
 })
 
-const StyledTableCell = TableCell.extend({
-  addAttributes() {
-    return {
-      ...this.parent?.(),
-      backgroundColor: {
-        default: null,
-        parseHTML: (el) => el.style.backgroundColor || null,
-        renderHTML: (attrs) =>
-          attrs.backgroundColor ? { style: `background-color: ${attrs.backgroundColor}` } : {}
-      }
-    }
-  }
-})
-
 const DocxCommentMark = Mark.create({
   name: 'docxComment',
   addAttributes: () => ({
@@ -424,7 +391,16 @@ interface BreakSpec {
   totalPages: number
   headerText?: string
   footerText?: string
+  differentFirstPage?: boolean
+  firstPageFooterText?: string
   showPageNumbers?: boolean
+  pageNumberStyle?: 'plain' | 'page-of-total' | 'roman'
+}
+
+function formatPageLabel(pageNum: number, totalPages: number, style?: 'plain' | 'page-of-total' | 'roman'): string {
+  if (style === 'roman') return toRoman(pageNum)
+  if (style === 'plain') return String(pageNum)
+  return `Page ${pageNum} of ${totalPages}`
 }
 
 function createBreakWidget(spec: BreakSpec): HTMLElement {
@@ -434,13 +410,15 @@ function createBreakWidget(spec: BreakSpec): HTMLElement {
   wrap.style.height = `${spec.height}px`
 
   const footerTop = Math.max(8, spec.gapOffset - 30)
-  if (spec.footerText?.trim() || spec.showPageNumbers) {
+  const effectiveFooter =
+    spec.pageNum === 1 && spec.differentFirstPage ? spec.firstPageFooterText : spec.footerText
+  if (effectiveFooter?.trim() || spec.showPageNumbers) {
     const footer = document.createElement('div')
     footer.className = 'vault-docx-break-footer'
     footer.style.top = `${footerTop}px`
     const parts: string[] = []
-    if (spec.footerText?.trim()) parts.push(spec.footerText.trim())
-    if (spec.showPageNumbers) parts.push(`Page ${spec.pageNum} of ${spec.totalPages}`)
+    if (effectiveFooter?.trim()) parts.push(effectiveFooter.trim())
+    if (spec.showPageNumbers) parts.push(formatPageLabel(spec.pageNum, spec.totalPages, spec.pageNumberStyle))
     footer.textContent = parts.join(' · ')
     wrap.appendChild(footer)
   }
@@ -575,6 +553,20 @@ export function DocxDocument({
   const [compareText, setCompareText] = useState('')
   const [slashOpen, setSlashOpen] = useState(false)
   const [codeLangQuery, setCodeLangQuery] = useState('')
+  const [tableGridHover, setTableGridHover] = useState<{ r: number; c: number }>({ r: 3, c: 3 })
+  const [tableMenuOpen, setTableMenuOpen] = useState(false)
+  const [commentFilter, setCommentFilter] = useState<'all' | 'open' | 'resolved'>('all')
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({})
+  const [changesOpen, setChangesOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [snapshotLabel, setSnapshotLabel] = useState('')
+  const [previewSnapshotId, setPreviewSnapshotId] = useState<string | null>(null)
+  const [linkModalOpen, setLinkModalOpen] = useState(false)
+  const [linkUrlInput, setLinkUrlInput] = useState('')
+  const [collapsedHeadings, setCollapsedHeadings] = useState<number[]>([])
+  const [spellcheckEnabled, setSpellcheckEnabled] = useState(true)
+  const [spellcheckLang, setSpellcheckLang] = useState('en-US')
+  const [availableSpellLangs, setAvailableSpellLangs] = useState<string[]>(['en-US'])
   const [findMatchCase, setFindMatchCase] = useState(false)
   const [findWholeWord, setFindWholeWord] = useState(false)
   const [findRegex, setFindRegex] = useState(false)
@@ -617,22 +609,40 @@ export function DocxDocument({
   const [initialPayload] = useState(() => parseDocxPayload(value))
   const [pageSetup, setPageSetup] = useState<DocxPageSetup>(initialPayload.pageSetup)
   const [comments, setComments] = useState<DocxCommentItem[]>(initialPayload.comments)
+  const [snapshots, setSnapshots] = useState<DocxSnapshot[]>(initialPayload.snapshots)
   const paperKey: DocxPaperSize =
     pageSetup.paperSize && pageSetup.paperSize in PAPER_DIMENSIONS ? pageSetup.paperSize : 'A4'
   const baseDims = PAPER_DIMENSIONS[paperKey]
   const pageW = pageSetup.orientation === 'landscape' ? baseDims.h : baseDims.w
   const pageH = pageSetup.orientation === 'landscape' ? baseDims.w : baseDims.h
+  const marginTopPx = Math.round((pageSetup.margins?.top ?? 0.75) * 96)
+  const marginRightPx = Math.round((pageSetup.margins?.right ?? 0.75) * 96)
+  const marginBottomPx = Math.round((pageSetup.margins?.bottom ?? 0.75) * 96)
+  const marginLeftPx = Math.round((pageSetup.margins?.left ?? 0.75) * 96)
 
-  const serializeDoc = (html: string, ps: DocxPageSetup, nextComments = comments) =>
-    JSON.stringify({ version: 1, html, pageSetup: ps, comments: nextComments })
+  const serializeDoc = (
+    html: string,
+    ps: DocxPageSetup,
+    nextComments = comments,
+    nextSnapshots = snapshots
+  ) =>
+    JSON.stringify({
+      version: 1,
+      html,
+      pageSetup: ps,
+      comments: nextComments,
+      ...(nextSnapshots.length ? { snapshots: nextSnapshots } : {})
+    })
 
   const updateTimerRef = useRef<number | null>(null)
   const pageSetupRef = useRef(pageSetup)
   const commentsRef = useRef(comments)
+  const snapshotsRef = useRef(snapshots)
   const onChangeRef = useRef(onChange)
   const readOnlyRef = useRef(readOnly)
   pageSetupRef.current = pageSetup
   commentsRef.current = comments
+  snapshotsRef.current = snapshots
   onChangeRef.current = onChange
   readOnlyRef.current = readOnly
 
@@ -659,7 +669,12 @@ export function DocxDocument({
     setHeadings(nextHeadings)
 
     if (readOnlyRef.current) return
-    const serialized = serializeDoc(ed.getHTML(), pageSetupRef.current, commentsRef.current)
+    const serialized = serializeDoc(
+      ed.getHTML(),
+      pageSetupRef.current,
+      commentsRef.current,
+      snapshotsRef.current
+    )
     if (serialized !== lastSerializedRef.current) {
       lastSerializedRef.current = serialized
       onChangeRef.current(serialized)
@@ -669,15 +684,20 @@ export function DocxDocument({
   const editor = useEditor({
     editable: !readOnly,
     extensions: [
-      StarterKit,
+      StarterKit.configure({ codeBlock: false }),
+      DocxCodeBlock,
       DocxTitleStyle,
       DocxParagraphSpacing,
+      DocxIndent,
       ManualPageBreak,
       DocxInsertion,
       DocxDeletion,
       DocxCallout,
       DocxRichBlock,
       DocxCommentMark,
+      DocxFootnoteRef,
+      DocxFootnoteDef,
+      DocxBookmark,
       Underline,
       TextStyle,
       FontFamily,
@@ -687,15 +707,17 @@ export function DocxDocument({
       Superscript,
       Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      Table.configure({ resizable: true }),
+      StyledTable.configure({ resizable: true }),
       TableRow,
-      TableHeader,
+      StyledTableHeader,
       StyledTableCell,
       Link.configure({ openOnClick: false }),
       ResizableImage.configure({ allowBase64: true }),
       TaskList,
       TaskItem.configure({ nested: true }),
       DocxCodeHighlight,
+      DocxFindHighlight,
+      DocxFoldExtension,
       PageBreakExtension
     ],
     editorProps: {
@@ -719,7 +741,11 @@ export function DocxDocument({
         }
         if (trackChangesRef.current && (event.key === 'Backspace' || event.key === 'Delete')) {
           const { from, to } = view.state.selection
-          const delMark = view.state.schema.marks.docxDeletion?.create()
+          const delMark = view.state.schema.marks.docxDeletion?.create({
+            changeId: crypto.randomUUID(),
+            author: 'You',
+            timestamp: new Date().toISOString()
+          })
           if (!delMark) return false
           const dFrom = from === to ? (event.key === 'Backspace' ? Math.max(1, from - 1) : from) : from
           const dTo = from === to ? (event.key === 'Backspace' ? from : Math.min(view.state.doc.content.size, to + 1)) : to
@@ -733,11 +759,93 @@ export function DocxDocument({
       },
       handleTextInput(view, from, to, text) {
         if (!trackChangesRef.current) return false
-        const mark = view.state.schema.marks.docxInsertion?.create()
+        const mark = view.state.schema.marks.docxInsertion?.create({
+          changeId: crypto.randomUUID(),
+          author: 'You',
+          timestamp: new Date().toISOString()
+        })
         if (!mark) return false
         const tr = view.state.tr.insertText(text, from, to).addMark(from, from + text.length, mark)
         view.dispatch(tr)
         return true
+      },
+      handleDrop(view, event) {
+        if (readOnlyRef.current) return false
+        const files = Array.from(event.dataTransfer?.files ?? []).filter((f) =>
+          f.type.startsWith('image/')
+        )
+        if (!files.length) return false
+        event.preventDefault()
+        for (const file of files) {
+          const reader = new FileReader()
+          reader.onload = () => {
+            const src = String(reader.result ?? '')
+            if (src && !view.isDestroyed) {
+              const imgNode = view.state.schema.nodes.image?.create({ src })
+              if (imgNode) view.dispatch(view.state.tr.replaceSelectionWith(imgNode))
+            }
+          }
+          reader.readAsDataURL(file)
+        }
+        return true
+      },
+      handlePaste(view, event) {
+        if (readOnlyRef.current) return false
+        const items = Array.from(event.clipboardData?.items ?? [])
+        const imageItem = items.find((item) => item.type.startsWith('image/'))
+        const file = imageItem?.getAsFile()
+        if (!file) return false
+        event.preventDefault()
+        const reader = new FileReader()
+        reader.onload = () => {
+          const src = String(reader.result ?? '')
+          if (src && !view.isDestroyed) {
+            const imgNode = view.state.schema.nodes.image?.create({ src })
+            if (imgNode) view.dispatch(view.state.tr.replaceSelectionWith(imgNode))
+          }
+        }
+        reader.readAsDataURL(file)
+        return true
+      },
+      handleClick(view, _pos, event) {
+        const target = event.target as HTMLElement | null
+        const fnRef = target?.closest('sup[data-docx-footnote]') as HTMLElement | null
+        if (fnRef) {
+          const id = fnRef.getAttribute('data-docx-footnote')
+          const dest = view.dom.querySelector(`div[data-docx-footnote-def="${id}"]`)
+          if (dest) dest.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          return true
+        }
+        const fnDef = target?.closest('div[data-docx-footnote-def]') as HTMLElement | null
+        if (fnDef && (event.ctrlKey || event.metaKey || event.offsetX < 28)) {
+          const id = fnDef.getAttribute('data-docx-footnote-def')
+          const src = view.dom.querySelector(`sup[data-docx-footnote="${id}"]`)
+          if (src) src.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          return true
+        }
+        const anchor = target?.closest('a[href^="#"]') as HTMLAnchorElement | null
+        if (anchor) {
+          const slug = (anchor.getAttribute('href') || '').slice(1)
+          const bm = view.dom.querySelector(`span[data-docx-bookmark="${CSS.escape(slug)}"]`)
+          if (bm) {
+            bm.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            return true
+          }
+          let foundPos: number | null = null
+          view.state.doc.descendants((node, p) => {
+            if (foundPos === null && node.type.name === 'heading' && slugifyHeading(node.textContent) === slug) {
+              foundPos = p + 1
+            }
+          })
+          if (foundPos !== null) {
+            view.dispatch(view.state.tr.scrollIntoView())
+            const domAt = view.domAtPos(foundPos).node
+            const el = domAt instanceof HTMLElement ? domAt : domAt.parentElement
+            el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            return true
+          }
+        }
+        return false
       }
     },
     content: initialPayload.html,
@@ -771,16 +879,29 @@ export function DocxDocument({
             : heading >= 1 && heading <= 3 && editor?.isActive('heading') ? `h${heading}` : 'p',
         codeLanguage: editor?.isActive('codeBlock')
           ? ((editor.getAttributes('codeBlock').language as string | null) ?? null)
-          : undefined
+          : undefined,
+        selectedText:
+          editor && !editor.state.selection.empty
+            ? editor.state.doc.textBetween(
+                editor.state.selection.from,
+                editor.state.selection.to,
+                ' '
+              )
+            : '',
+        tableStyle: editor?.isActive('table')
+          ? ((editor.getAttributes('table').tableStyle as string) || 'bordered')
+          : 'bordered'
       }
     }
   })
   const selectedImage = selectionStyle?.image
 
-  const PAGE_PAD_Y = 64
+  const PAGE_PAD_TOP = Math.max(24, marginTopPx)
+  const PAGE_PAD_BOTTOM = Math.max(24, marginBottomPx)
   const PAGE_GAP = 24
   const pageStride = pageH + PAGE_GAP
-  const footerReserve = pageSetup.footerText?.trim() || pageSetup.showPageNumbers ? 32 : 0
+  const footerReserve =
+    pageSetup.footerText?.trim() || pageSetup.firstPageFooterText?.trim() || pageSetup.showPageNumbers ? 32 : 0
   const headerReserve = pageSetup.headerText?.trim() ? 28 : 0
 
   useEffect(() => {
@@ -837,7 +958,7 @@ export function DocxDocument({
           }
           return sum
         }
-        const maxBlockH = pageH - PAGE_PAD_Y * 2 - footerReserve - headerReserve
+        const maxBlockH = pageH - PAGE_PAD_TOP - PAGE_PAD_BOTTOM - footerReserve - headerReserve
         const rawBreaks: Array<Omit<BreakSpec, 'totalPages'>> = []
         let pushedOffset = 0
         let currentPage = 0
@@ -898,7 +1019,7 @@ export function DocxDocument({
           const top = block.top + pushedOffset
           const height = block.height
           const p = Math.max(currentPage, Math.floor(top / pageStride))
-          const usableBottom = p * pageStride + pageH - PAGE_PAD_Y - footerReserve
+          const usableBottom = p * pageStride + pageH - PAGE_PAD_BOTTOM - footerReserve
 
           if (block.el.hasAttribute('data-docx-page-break')) {
             forceNextPage = true
@@ -909,7 +1030,7 @@ export function DocxDocument({
           forceNextPage = false
 
           if (height <= maxBlockH) {
-            const nextStart = (p + 1) * pageStride + PAGE_PAD_Y + headerReserve
+            const nextStart = (p + 1) * pageStride + PAGE_PAD_TOP + headerReserve
             const push = Math.ceil(nextStart - top)
             if (push > 0) {
               const docPos = Math.max(0, editor.view.posAtDOM(block.el, 0) - 1)
@@ -920,6 +1041,8 @@ export function DocxDocument({
                 pageNum: p + 1,
                 headerText: pageSetup.headerText,
                 footerText: pageSetup.footerText,
+                differentFirstPage: pageSetup.differentFirstPage,
+                firstPageFooterText: pageSetup.firstPageFooterText,
                 showPageNumbers: pageSetup.showPageNumbers
               })
               pushedOffset += push
@@ -929,7 +1052,7 @@ export function DocxDocument({
             // Tall paragraph/block: split at the first text line crossing usableBottom
             const lineHit = findTextLineBreak(block.el, usableBottom)
             if (lineHit) {
-              const nextStart = (p + 1) * pageStride + PAGE_PAD_Y + headerReserve
+              const nextStart = (p + 1) * pageStride + PAGE_PAD_TOP + headerReserve
               const push = Math.ceil(nextStart - lineHit.lineTop)
               if (push > 0) {
                 rawBreaks.push({
@@ -939,6 +1062,8 @@ export function DocxDocument({
                   pageNum: p + 1,
                   headerText: pageSetup.headerText,
                   footerText: pageSetup.footerText,
+                  differentFirstPage: pageSetup.differentFirstPage,
+                  firstPageFooterText: pageSetup.firstPageFooterText,
                   showPageNumbers: pageSetup.showPageNumbers
                 })
                 pushedOffset += push
@@ -949,13 +1074,17 @@ export function DocxDocument({
         }
 
         const lastBlock = rawBlocks[rawBlocks.length - 1]
-        const lastBottom = lastBlock ? lastBlock.top + lastBlock.height + pushedOffset : PAGE_PAD_Y
+        const lastBottom = lastBlock ? lastBlock.top + lastBlock.height + pushedOffset : PAGE_PAD_TOP
         const overflowCount =
           lastBlock && lastBlock.height > maxBlockH
-            ? Math.ceil((lastBottom + PAGE_PAD_Y + footerReserve) / pageStride)
+            ? Math.ceil((lastBottom + PAGE_PAD_BOTTOM + footerReserve) / pageStride)
             : 1
         const nextCount = Math.max(1, currentPage + 1, overflowCount)
-        const specs: BreakSpec[] = rawBreaks.map((b) => ({ ...b, totalPages: nextCount }))
+    const specs: BreakSpec[] = rawBreaks.map((b) => ({
+          ...b,
+          totalPages: nextCount,
+          pageNumberStyle: pageSetup.pageNumberStyle
+        }))
 
         const nextSpecsSig = JSON.stringify(specs)
         if (nextSpecsSig !== lastSpecsSig) {
@@ -998,7 +1127,7 @@ export function DocxDocument({
       observer.disconnect()
       editor.off('update', schedulePaginate)
     }
-  }, [editor, pageH, pageStride, zoomScale, noteId, footerReserve, headerReserve, pageSetup.headerText, pageSetup.footerText, pageSetup.showPageNumbers])
+  }, [editor, pageH, pageStride, zoomScale, noteId, footerReserve, headerReserve, marginTopPx, marginBottomPx, pageSetup.headerText, pageSetup.footerText, pageSetup.differentFirstPage, pageSetup.firstPageFooterText, pageSetup.showPageNumbers, pageSetup.pageNumberStyle])
 
   useEffect(() => {
     if (!editor) return
@@ -1055,10 +1184,61 @@ export function DocxDocument({
   }, [editor, readOnly])
 
   useEffect(() => {
+    const sc = window.api?.spellcheck
+    if (!sc) return
+    void sc.getState().then((st) => {
+      setSpellcheckEnabled(st.enabled)
+      if (st.languages?.[0]) setSpellcheckLang(st.languages[0])
+      if (st.availableLanguages?.length) setAvailableSpellLangs(st.availableLanguages)
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    editor.view.dom.setAttribute('spellcheck', String(spellcheckEnabled))
+  }, [editor, spellcheckEnabled])
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    const toggle = (pos: number): void => {
+      setCollapsedHeadings((prev) =>
+        prev.includes(pos) ? prev.filter((p) => p !== pos) : [...prev, pos]
+      )
+    }
+    const tr = editor.state.tr
+      .setMeta(FOLD_PLUGIN_KEY, { collapsedPositions: collapsedHeadings, onToggle: toggle })
+      .setMeta('addToHistory', false)
+      .setMeta('preventUpdate', true)
+    editor.view.dispatch(tr)
+  }, [editor, collapsedHeadings, headings])
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    const ranges =
+      showFind && findText
+        ? findTextRanges(editor.state.doc, findText, {
+            matchCase: findMatchCase,
+            wholeWord: findWholeWord,
+            regex: findRegex
+          })
+        : []
+    const tr = editor.state.tr
+      .setMeta(FIND_HIGHLIGHT_PLUGIN_KEY, {
+        ranges,
+        activeIndex: ranges.length ? findIndex % ranges.length : -1
+      })
+      .setMeta('addToHistory', false)
+      .setMeta('preventUpdate', true)
+    editor.view.dispatch(tr)
+  }, [editor, showFind, findText, findMatchCase, findWholeWord, findRegex, findIndex, editor?.state.doc])
+
+  useEffect(() => {
     if (!editor || value === lastSerializedRef.current) return
     lastSerializedRef.current = value
     const next = parseDocxPayload(value)
     setPageSetup(next.pageSetup)
+    setComments(next.comments)
+    setSnapshots(next.snapshots)
     editor.commands.setContent(next.html, { emitUpdate: false })
   }, [editor, value])
 
@@ -1139,10 +1319,106 @@ export function DocxDocument({
   function handleInsertLink(): void {
     if (!editor) return
     const prev = (editor.getAttributes('link').href as string | undefined) || 'https://'
-    openPromptModal('Insert Link', 'https://example.com or note://...', prev, (url) => {
-      if (!url.trim()) editor.chain().focus().unsetLink().run()
-      else editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run()
+    setLinkUrlInput(prev)
+    setLinkModalOpen(true)
+  }
+
+  function applyLink(rawUrl: string): void {
+    if (!editor) return
+    const url = rawUrl.trim()
+    if (!url) editor.chain().focus().unsetLink().run()
+    else editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
+    setLinkModalOpen(false)
+  }
+
+  function handleInsertBookmark(): void {
+    if (!editor || readOnly) return
+    openPromptModal('Insert Bookmark', 'e.g. summary-section', '', (raw) => {
+      const name = slugifyHeading(raw)
+      if (!name) return
+      editor.chain().focus().insertContent({ type: 'docxBookmark', attrs: { name } }).run()
+      toast.success(`Inserted bookmark #${name}`)
     })
+  }
+
+  function handleTransformCase(mode: 'upper' | 'lower' | 'title'): void {
+    if (!editor || readOnly) return
+    const { from, to, empty } = editor.state.selection
+    if (empty) {
+      toast.info('Select text first to change case')
+      return
+    }
+    const text = editor.state.doc.textBetween(from, to, '\n', '\n')
+    const next = transformTextCase(text, mode)
+    editor.view.dispatch(editor.state.tr.insertText(next, from, to))
+  }
+
+  function persistSnapshots(nextSnapshots: DocxSnapshot[]): void {
+    setSnapshots(nextSnapshots)
+    if (!editor || readOnly) return
+    const serialized = serializeDoc(editor.getHTML(), pageSetup, comments, nextSnapshots)
+    lastSerializedRef.current = serialized
+    onChange(serialized)
+  }
+
+  function handleSaveSnapshot(): void {
+    if (!editor || readOnly) return
+    const label = snapshotLabel.trim() || `Snapshot ${snapshots.length + 1}`
+    const snap: DocxSnapshot = {
+      id: crypto.randomUUID(),
+      label,
+      createdAt: new Date().toISOString(),
+      html: editor.getHTML()
+    }
+    persistSnapshots([snap, ...snapshots])
+    setSnapshotLabel('')
+    toast.success(`Saved "${label}"`)
+  }
+
+  function handleRestoreSnapshot(snap: DocxSnapshot): void {
+    if (!editor || readOnly) return
+    editor.commands.setContent(snap.html)
+    setHistoryOpen(false)
+    toast.success(`Restored "${snap.label}"`)
+  }
+
+  function jumpToComment(commentId: string): void {
+    if (!editor) return
+    let found: { from: number; to: number } | null = null
+    editor.state.doc.descendants((node, pos) => {
+      if (found) return
+      if (node.isText && node.marks.some((m) => m.type.name === 'docxComment' && m.attrs.commentId === commentId)) {
+        found = { from: pos, to: pos + node.nodeSize }
+      }
+    })
+    if (found) {
+      editor.chain().focus().setTextSelection(found).scrollIntoView().run()
+    } else {
+      toast.info('Comment anchor not found in document')
+    }
+  }
+
+  function handleReplyComment(commentId: string): void {
+    const text = (replyDrafts[commentId] ?? '').trim()
+    if (!text) return
+    const next = comments.map((c) =>
+      c.id === commentId
+        ? {
+            ...c,
+            replies: [
+              ...(c.replies ?? []),
+              {
+                id: crypto.randomUUID(),
+                text,
+                author: 'You',
+                createdAt: new Date().toISOString()
+              }
+            ]
+          }
+        : c
+    )
+    persistComments(next)
+    setReplyDrafts((prev) => ({ ...prev, [commentId]: '' }))
   }
 
   function handleImageFile(file: File): void {
@@ -1250,7 +1526,7 @@ export function DocxDocument({
   function persistComments(nextComments: DocxCommentItem[]): void {
     setComments(nextComments)
     if (!editor || readOnly) return
-    const serialized = serializeDoc(editor.getHTML(), pageSetup, nextComments)
+    const serialized = serializeDoc(editor.getHTML(), pageSetup, nextComments, snapshots)
     lastSerializedRef.current = serialized
     onChange(serialized)
   }
@@ -1265,9 +1541,37 @@ export function DocxDocument({
       if (from < to) {
         editor.chain().focus().setTextSelection({ from, to }).setMark('docxComment', { commentId: id }).run()
       }
-      persistComments([...comments, { id, quote: quote || '(Document note)', text: text.trim() }])
+      persistComments([
+        ...comments,
+        {
+          id,
+          quote: quote || '(Document note)',
+          text: text.trim(),
+          author: 'You',
+          createdAt: new Date().toISOString(),
+          replies: []
+        }
+      ])
       setShowComments(true)
     })
+  }
+
+  function handleResolveSingleChange(
+    kind: 'ins' | 'del',
+    action: 'accept' | 'reject',
+    from: number,
+    to: number
+  ): void {
+    if (!editor || readOnly) return
+    const { tr, schema } = editor.state
+    const mark = kind === 'ins' ? schema.marks.docxInsertion : schema.marks.docxDeletion
+    const keepText = (kind === 'ins' && action === 'accept') || (kind === 'del' && action === 'reject')
+    if (keepText) {
+      if (mark) tr.removeMark(from, to, mark)
+    } else {
+      tr.delete(from, to)
+    }
+    editor.view.dispatch(tr)
   }
 
   function handleAcceptAllChanges(): void {
@@ -1375,6 +1679,49 @@ export function DocxDocument({
   const wordCount = docStats.words
   const charCount = docStats.chars
   const readMins = docStats.readingMinutes
+  const selectedText = selectionStyle?.selectedText ?? ''
+  const selectedWords = selectedText.trim() ? selectedText.trim().split(/\s+/).length : 0
+  const selectedChars = selectedText.length
+  const trackedChanges = useMemo(() => {
+    if (!editor) return []
+    const items: Array<{
+      key: string
+      kind: 'ins' | 'del'
+      text: string
+      author: string
+      timestamp?: string
+      from: number
+      to: number
+    }> = []
+    editor.state.doc.descendants((node, pos) => {
+      if (!node.isText) return
+      for (const mark of node.marks) {
+        if (mark.type.name === 'docxInsertion' || mark.type.name === 'docxDeletion') {
+          items.push({
+            key: `${mark.attrs.changeId || pos}-${pos}`,
+            kind: mark.type.name === 'docxInsertion' ? 'ins' : 'del',
+            text: node.text || '',
+            author: (mark.attrs.author as string) || 'You',
+            timestamp: (mark.attrs.timestamp as string) || undefined,
+            from: pos,
+            to: pos + node.nodeSize
+          })
+        }
+      }
+    })
+    return items
+  }, [editor, editor?.state.doc])
+  const docBookmarks = useMemo(() => {
+    if (!editor) return []
+    const names: string[] = []
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'docxBookmark' && node.attrs.name) {
+        const n = String(node.attrs.name)
+        if (!names.includes(n)) names.push(n)
+      }
+    })
+    return names
+  }, [editor, editor?.state.doc])
   const searchDoc = editor?.state.doc
   const findMatches = useMemo(
     () =>
@@ -1389,12 +1736,13 @@ export function DocxDocument({
   )
   const matchCount = findMatches.length
 
-  function jumpToMatch(delta: 1 | -1): void {
+  function jumpToMatch(delta: 1 | -1, keepInputFocus = false): void {
     if (!editor || findMatches.length === 0) return
     const nextIdx = (findIndex + delta + findMatches.length) % findMatches.length
     setFindIndex(nextIdx)
     const hit = findMatches[nextIdx]
-    editor.chain().focus().setTextSelection(hit).scrollIntoView().run()
+    const chain = keepInputFocus ? editor.chain() : editor.chain().focus()
+    chain.setTextSelection(hit).scrollIntoView().run()
   }
 
   return (
@@ -1804,6 +2152,27 @@ export function DocxDocument({
                 <RemoveFormatting size={14} />
               </Button>
             </HintTooltip>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 cursor-pointer px-1.5 text-xs font-medium"
+                    title="Change text case"
+                    aria-label="Change text case"
+                  />
+                }
+              >
+                Aa
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-36">
+                <DropdownMenuItem onClick={() => handleTransformCase('upper')}>UPPERCASE</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleTransformCase('lower')}>lowercase</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleTransformCase('title')}>Title Case</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
           <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
@@ -1865,6 +2234,44 @@ export function DocxDocument({
                 onClick={() => editor.chain().focus().toggleTaskList().run()}
               >
                 <CheckSquare size={14} />
+              </Button>
+            </HintTooltip>
+            <HintTooltip label="Decrease indent (Shift+Tab)">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Decrease indent"
+                onClick={() => {
+                  if (editor.isActive('listItem')) editor.chain().focus().liftListItem('listItem').run()
+                  else if (editor.isActive('taskItem')) editor.chain().focus().liftListItem('taskItem').run()
+                  else {
+                    const typeName = editor.isActive('heading') ? 'heading' : 'paragraph'
+                    const cur = Number(editor.getAttributes(typeName).indent) || 0
+                    editor.chain().focus().updateAttributes(typeName, { indent: Math.max(0, cur - 1) }).run()
+                  }
+                }}
+              >
+                <IndentDecrease size={14} />
+              </Button>
+            </HintTooltip>
+            <HintTooltip label="Increase indent (Tab)">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Increase indent"
+                onClick={() => {
+                  if (editor.isActive('listItem')) editor.chain().focus().sinkListItem('listItem').run()
+                  else if (editor.isActive('taskItem')) editor.chain().focus().sinkListItem('taskItem').run()
+                  else {
+                    const typeName = editor.isActive('heading') ? 'heading' : 'paragraph'
+                    const cur = Number(editor.getAttributes(typeName).indent) || 0
+                    editor.chain().focus().updateAttributes(typeName, { indent: Math.min(8, cur + 1) }).run()
+                  }
+                }}
+              >
+                <IndentIncrease size={14} />
               </Button>
             </HintTooltip>
           </div>
@@ -1980,12 +2387,22 @@ export function DocxDocument({
                 onClick={() => {
                   openPromptModal('Insert Footnote', 'Footnote text…', '', (note) => {
                     if (!note.trim()) return
-                    const num = (editor.getText().match(/\[\^\d+\]/g)?.length ?? 0) + 1
-                    editor.chain().focus().insertContent(`<sup>[^${num}]</sup>`).run()
-                    editor.commands.insertContentAt(
-                      editor.state.doc.content.size,
-                      `<p>[^${num}]: ${note.trim()}</p>`
-                    )
+                    let count = 0
+                    editor.state.doc.descendants((node) => {
+                      if (node.type.name === 'docxFootnoteRef') count++
+                    })
+                    const num = count + 1
+                    const id = `fn-${Date.now().toString(36)}-${num}`
+                    editor
+                      .chain()
+                      .focus()
+                      .insertContent({ type: 'docxFootnoteRef', attrs: { id, num } })
+                      .run()
+                    editor.commands.insertContentAt(editor.state.doc.content.size, {
+                      type: 'docxFootnoteDef',
+                      attrs: { id, num },
+                      content: [{ type: 'text', text: note.trim() }]
+                    })
                   })
                 }}
               >
@@ -1997,17 +2414,110 @@ export function DocxDocument({
                 TOC
               </Button>
             </HintTooltip>
-            <HintTooltip label="Insert Callout Box">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 cursor-pointer gap-1 px-2 text-xs"
+                    title="Insert Callout Box"
+                  />
+                }
+              >
+                Callout <ChevronDown size={11} className="opacity-60" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-36">
+                {DOCX_CALLOUT_TONES.map(({ value: tone, label }) => (
+                  <DropdownMenuItem
+                    key={tone}
+                    onClick={() =>
+                      editor
+                        .chain()
+                        .focus()
+                        .insertContent(`<div data-docx-callout="${tone}"><p>${label} note…</p></div>`)
+                        .run()
+                    }
+                  >
+                    {label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <HintTooltip label="Insert Bookmark">
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={() => editor.chain().focus().insertContent('<div data-docx-callout="info"><p>Callout note…</p></div>').run()}
+                size="icon-sm"
+                aria-label="Insert bookmark"
+                onClick={handleInsertBookmark}
               >
-                Callout
+                <Bookmark size={14} />
               </Button>
             </HintTooltip>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    title="Insert Date / Time"
+                    aria-label="Insert date or time"
+                  />
+                }
+              >
+                <CalendarDays size={14} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                {(
+                  [
+                    ['iso', 'ISO Date'],
+                    ['long', 'Long Date'],
+                    ['datetime', 'Date & Time'],
+                    ['time', 'Time']
+                  ] as const
+                ).map(([kind, label]) => (
+                  <DropdownMenuItem
+                    key={kind}
+                    onClick={() => editor.chain().focus().insertContent(formatDocxDate(kind)).run()}
+                  >
+                    <span>{label}</span>
+                    <span className="ml-auto text-[10px] text-muted-foreground">{formatDocxDate(kind)}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    title="Insert Symbol / Emoji"
+                    aria-label="Insert symbol or emoji"
+                  />
+                }
+              >
+                <Smile size={14} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-60 p-1.5">
+                <div className="grid grid-cols-8 gap-0.5">
+                  {DOCX_SYMBOLS.map((sym) => (
+                    <button
+                      key={sym}
+                      type="button"
+                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-sm hover:bg-accent"
+                      onClick={() => editor.chain().focus().insertContent(sym).run()}
+                    >
+                      {sym}
+                    </button>
+                  ))}
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <HintTooltip label="Insert Math (KaTeX)">
               <Button
                 type="button"
@@ -2042,18 +2552,48 @@ export function DocxDocument({
                 Diagram
               </Button>
             </HintTooltip>
-            <HintTooltip label="Insert 3×3 Table">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() =>
-                  editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+            <DropdownMenu open={tableMenuOpen} onOpenChange={setTableMenuOpen}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    title="Insert Table"
+                    aria-label="Insert table"
+                  />
                 }
               >
                 <Table2 size={14} />
-              </Button>
-            </HintTooltip>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48 p-2">
+                <div className="mb-1.5 text-center text-[11px] font-medium text-muted-foreground">
+                  {tableGridHover.r} × {tableGridHover.c} Table
+                </div>
+                <div className="grid grid-cols-8 gap-0.5">
+                  {Array.from({ length: 64 }, (_, idx) => {
+                    const r = Math.floor(idx / 8) + 1
+                    const c = (idx % 8) + 1
+                    const active = r <= tableGridHover.r && c <= tableGridHover.c
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        aria-label={`Insert ${r} by ${c} table`}
+                        className={`h-4 w-4 cursor-pointer rounded-[2px] border ${
+                          active ? 'border-primary bg-primary/25' : 'border-border bg-background'
+                        }`}
+                        onMouseEnter={() => setTableGridHover({ r, c })}
+                        onClick={() => {
+                          editor.chain().focus().insertTable({ rows: r, cols: c, withHeaderRow: true }).run()
+                          setTableMenuOpen(false)
+                        }}
+                      />
+                    )
+                  })}
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <HintTooltip label="Insert link (web or note://)">
               <Button
                 type="button"
@@ -2145,6 +2685,16 @@ export function DocxDocument({
               ]}
               onChange={(theme) => updatePageSetup({ ...pageSetup, theme })}
             />
+            <SelectMenu
+              label="Columns"
+              value={String(pageSetup.columns ?? 1)}
+              options={[
+                { value: '1', label: '1 Column' },
+                { value: '2', label: '2 Columns' },
+                { value: '3', label: '3 Columns' }
+              ]}
+              onChange={(cols) => updatePageSetup({ ...pageSetup, columns: Number(cols) as 1 | 2 | 3 })}
+            />
             <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => setPageSetupOpen(true)}>
               <Settings2 size={13} /> Page Setup
             </Button>
@@ -2186,7 +2736,62 @@ export function DocxDocument({
             <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={handleRejectAllChanges}>
               Reject All
             </Button>
+            <Button
+              type="button"
+              variant={changesOpen ? 'secondary' : 'ghost'}
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => setChangesOpen((v) => !v)}
+            >
+              Changes ({trackedChanges.length})
+            </Button>
             <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
+            <Button
+              type="button"
+              variant={spellcheckEnabled ? 'secondary' : 'ghost'}
+              size="sm"
+              className="h-7 gap-1 px-2 text-xs"
+              aria-pressed={spellcheckEnabled}
+              onClick={() => {
+                const next = !spellcheckEnabled
+                setSpellcheckEnabled(next)
+                void window.api?.spellcheck?.setEnabled(next)
+              }}
+            >
+              <SpellCheck size={13} /> Spellcheck
+            </Button>
+            {availableSpellLangs.length > 0 && (
+              <SelectMenu
+                label="Spellcheck language"
+                value={spellcheckLang}
+                options={availableSpellLangs.slice(0, 30).map((l) => ({ value: l, label: l }))}
+                onChange={(lang) => {
+                  setSpellcheckLang(lang)
+                  void window.api?.spellcheck?.setLanguages([lang])
+                }}
+              />
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => {
+                openPromptModal('Add Word to Dictionary', 'Word to allow…', selectedText.trim(), (word) => {
+                  if (!word.trim()) return
+                  if (window.api?.spellcheck?.addWord) {
+                    void window.api.spellcheck.addWord(word.trim())
+                  }
+                  toast.success(`Added "${word.trim()}" to dictionary`)
+                })
+              }}
+            >
+              + Word
+            </Button>
+            <span className="vault-pptx-ribbon-sep" aria-hidden="true" />
+            <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => setHistoryOpen(true)}>
+              <History size={13} /> History ({snapshots.length})
+            </Button>
             <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => setCompareOpen(true)}>
               Compare
             </Button>
@@ -2283,6 +2888,32 @@ export function DocxDocument({
           <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => editor.chain().focus().addColumnAfter().run()}>+Col Right</Button>
           <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => editor.chain().focus().deleteColumn().run()}>-Col</Button>
           <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => editor.chain().focus().mergeOrSplit().run()}>Merge/Split</Button>
+          <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => editor.chain().focus().toggleHeaderRow().run()}>Hdr Row</Button>
+          <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => editor.chain().focus().toggleHeaderColumn().run()}>Hdr Col</Button>
+          <SelectMenu
+            label="Table style"
+            keepEditorFocus
+            className="h-6"
+            value={selectionStyle?.tableStyle ?? 'bordered'}
+            options={[
+              { value: 'bordered', label: 'Bordered' },
+              { value: 'striped', label: 'Striped' },
+              { value: 'borderless', label: 'Minimal' }
+            ]}
+            onChange={(style) => editor.chain().focus().updateAttributes('table', { tableStyle: style }).run()}
+          />
+          {(['left', 'center', 'right'] as const).map((a) => (
+            <Button
+              key={a}
+              size="icon-sm"
+              variant="ghost"
+              className="h-6 w-6"
+              aria-label={`Align cell ${a}`}
+              onClick={() => editor.chain().focus().setCellAttribute('textAlign', a).run()}
+            >
+              {a === 'left' ? <AlignLeft size={12} /> : a === 'center' ? <AlignCenter size={12} /> : <AlignRight size={12} />}
+            </Button>
+          ))}
           <label className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
             Cell Fill
             <input
@@ -2301,17 +2932,28 @@ export function DocxDocument({
       {showFind && (
         <div className="vault-xlsx-ribbon py-1.5">
           <Input
+            autoFocus
             placeholder="Find text…"
             value={findText}
             onChange={(e) => {
               setFindText(e.target.value)
               setFindIndex(0)
             }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                jumpToMatch(e.shiftKey ? -1 : 1, true)
+              } else if (e.key === 'Escape') {
+                setShowFind(false)
+              }
+            }}
             className="h-7 w-40 text-xs"
           />
           <Button size="sm" variant="ghost" className="h-7 px-1.5 text-xs" onClick={() => jumpToMatch(-1)}>Prev</Button>
           <Button size="sm" variant="ghost" className="h-7 px-1.5 text-xs" onClick={() => jumpToMatch(1)}>Next</Button>
-          <span className="text-xs text-muted-foreground">{matchCount} matches</span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {matchCount > 0 ? `${(findIndex % matchCount) + 1} / ${matchCount}` : '0 matches'}
+          </span>
           <Button size="sm" variant={findMatchCase ? 'secondary' : 'ghost'} className="h-7 px-1.5 text-xs" onClick={() => setFindMatchCase((v) => !v)}>Aa</Button>
           <Button size="sm" variant={findWholeWord ? 'secondary' : 'ghost'} className="h-7 px-1.5 text-xs" onClick={() => setFindWholeWord((v) => !v)}>Word</Button>
           <Button size="sm" variant={findRegex ? 'secondary' : 'ghost'} className="h-7 px-1.5 text-xs" onClick={() => setFindRegex((v) => !v)}>.*</Button>
@@ -2382,6 +3024,9 @@ export function DocxDocument({
               width: `${pageW}px`,
               maxWidth: `${pageW}px`,
               minHeight: `${pageCount * pageH + (pageCount - 1) * PAGE_GAP}px`,
+              padding: `${marginTopPx}px ${marginRightPx}px ${marginBottomPx}px ${marginLeftPx}px`,
+              outline: pageSetup.pageBorder ? '1px solid #94a3b8' : undefined,
+              outlineOffset: pageSetup.pageBorder ? '-18px' : undefined,
               zoom: zoomScale !== 100 ? `${zoomScale}%` : undefined,
               fontFamily:
                 pageSetup.theme === 'serif' || pageSetup.theme === 'academic'
@@ -2392,6 +3037,11 @@ export function DocxDocument({
               fontSize: pageSetup.theme === 'compact' ? '13px' : undefined
             }}
           >
+            {pageSetup.watermark?.trim() && (
+              <div className="vault-docx-watermark" aria-hidden="true">
+                {pageSetup.watermark.trim()}
+              </div>
+            )}
             {slashOpen && editor && (
               <div className="absolute left-12 top-14 z-30 w-52 rounded-md border border-border bg-popover p-1 shadow-lg">
                 {(
@@ -2419,60 +3069,71 @@ export function DocxDocument({
                 ))}
               </div>
             )}
-            {pageSetup.headerText?.trim() && (
+            {(pageSetup.differentFirstPage ? pageSetup.firstPageHeaderText : pageSetup.headerText)?.trim() && (
               <div className="mb-6 shrink-0 border-b border-border/60 pb-1.5 text-right text-xs text-muted-foreground">
-                {pageSetup.headerText}
+                {pageSetup.differentFirstPage ? pageSetup.firstPageHeaderText : pageSetup.headerText}
               </div>
             )}
-            <div ref={proseWrapRef} className={`min-h-0 flex-1 ${focusMode ? 'opacity-90 [&_.tiptap>*]:opacity-40 [&_.tiptap>*:focus-within]:opacity-100 [&_.tiptap>*:hover]:opacity-85' : ''}`}>
+            <div
+              ref={proseWrapRef}
+              className={`min-h-0 flex-1 ${focusMode ? 'opacity-90 [&_.tiptap>*]:opacity-40 [&_.tiptap>*:focus-within]:opacity-100 [&_.tiptap>*:hover]:opacity-85' : ''}`}
+              style={
+                pageSetup.columns && pageSetup.columns > 1
+                  ? { columnCount: pageSetup.columns, columnGap: '2rem' }
+                  : undefined
+              }
+            >
               <EditorContent editor={editor} className="vault-docx-prose" />
             </div>
-            {(pageSetup.footerText?.trim() || pageSetup.showPageNumbers) && (
+            {((pageCount === 1 && pageSetup.differentFirstPage ? pageSetup.firstPageFooterText : pageSetup.footerText)?.trim() || pageSetup.showPageNumbers) && (
               <div className="mt-auto shrink-0 border-t border-border/60 pt-2.5 text-center text-xs text-muted-foreground">
-                {pageSetup.footerText?.trim()}
-                {pageSetup.footerText?.trim() && pageSetup.showPageNumbers ? ' · ' : ''}
-                {pageSetup.showPageNumbers ? `Page ${pageCount} of ${pageCount}` : ''}
+                {(pageCount === 1 && pageSetup.differentFirstPage ? pageSetup.firstPageFooterText : pageSetup.footerText)?.trim()}
+                {(pageCount === 1 && pageSetup.differentFirstPage ? pageSetup.firstPageFooterText : pageSetup.footerText)?.trim() && pageSetup.showPageNumbers ? ' · ' : ''}
+                {pageSetup.showPageNumbers ? formatPageLabel(pageCount, pageCount, pageSetup.pageNumberStyle) : ''}
               </div>
             )}
           </div>
         </div>
 
-        {showComments && (
+        {changesOpen && (
           <aside className="w-60 shrink-0 overflow-auto rounded-lg border border-border bg-card p-2.5">
             <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <span>Comments ({comments.length})</span>
-              <Button type="button" size="icon-sm" variant="ghost" className="h-5 w-5" onClick={() => setShowComments(false)}>
+              <span>Tracked Changes ({trackedChanges.length})</span>
+              <Button type="button" size="icon-sm" variant="ghost" className="h-5 w-5" onClick={() => setChangesOpen(false)}>
                 <X size={12} />
               </Button>
             </div>
-            {comments.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Select text and click Add Comment.</p>
+            {trackedChanges.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No pending tracked changes.</p>
             ) : (
               <div className="space-y-2">
-                {comments.map((c) => (
-                  <div key={c.id} className="rounded border border-border p-2 text-xs">
-                    <div className="mb-1 truncate text-[10px] italic text-muted-foreground">“{c.quote}”</div>
-                    <p className={c.resolved ? 'line-through opacity-60' : ''}>{c.text}</p>
+                {trackedChanges.map((ch) => (
+                  <div key={ch.key} className="rounded border border-border p-2 text-xs">
+                    <div className="mb-0.5 flex items-center justify-between text-[10px] text-muted-foreground">
+                      <span className={ch.kind === 'ins' ? 'font-medium text-emerald-600' : 'font-medium text-rose-600'}>
+                        {ch.kind === 'ins' ? 'Inserted' : 'Deleted'} · {ch.author}
+                      </span>
+                      {ch.timestamp && <span>{new Date(ch.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+                    </div>
+                    <p className={`truncate ${ch.kind === 'del' ? 'line-through opacity-75' : ''}`}>{ch.text}</p>
                     <div className="mt-1.5 flex gap-1">
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="h-5 px-1.5 text-[10px]"
-                        onClick={() =>
-                          persistComments(comments.map((x) => (x.id === c.id ? { ...x, resolved: !x.resolved } : x)))
-                        }
+                        className="h-5 px-1.5 text-[10px] text-emerald-600"
+                        onClick={() => handleResolveSingleChange(ch.kind, 'accept', ch.from, ch.to)}
                       >
-                        {c.resolved ? 'Reopen' : 'Resolve'}
+                        Accept
                       </Button>
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
                         className="h-5 px-1.5 text-[10px] text-destructive"
-                        onClick={() => persistComments(comments.filter((x) => x.id !== c.id))}
+                        onClick={() => handleResolveSingleChange(ch.kind, 'reject', ch.from, ch.to)}
                       >
-                        Delete
+                        Reject
                       </Button>
                     </div>
                   </div>
@@ -2481,10 +3142,114 @@ export function DocxDocument({
             )}
           </aside>
         )}
+
+        {showComments && (
+          <aside className="w-64 shrink-0 overflow-auto rounded-lg border border-border bg-card p-2.5">
+            <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span>Comments ({comments.length})</span>
+              <Button type="button" size="icon-sm" variant="ghost" className="h-5 w-5" onClick={() => setShowComments(false)}>
+                <X size={12} />
+              </Button>
+            </div>
+            <div className="mb-2 flex gap-1">
+              {(['all', 'open', 'resolved'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  className={`cursor-pointer rounded px-1.5 py-0.5 text-[10px] capitalize ${
+                    commentFilter === f ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/50'
+                  }`}
+                  onClick={() => setCommentFilter(f)}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+            {comments.length === 0 ? (
+              <p className="text-xs text-muted-foreground">Select text and click Add Comment.</p>
+            ) : (
+              <div className="space-y-2">
+                {comments
+                  .filter((c) => (commentFilter === 'all' ? true : commentFilter === 'resolved' ? !!c.resolved : !c.resolved))
+                  .map((c) => (
+                    <div key={c.id} className="rounded border border-border p-2 text-xs">
+                      <button
+                        type="button"
+                        className="mb-1 block w-full cursor-pointer truncate text-left text-[10px] italic text-muted-foreground hover:underline"
+                        title="Jump to comment in document"
+                        onClick={() => jumpToComment(c.id)}
+                      >
+                        “{c.quote}”
+                      </button>
+                      <p className={c.resolved ? 'line-through opacity-60' : ''}>{c.text}</p>
+                      {(c.author || c.createdAt) && (
+                        <div className="mt-0.5 text-[9.5px] text-muted-foreground">
+                          {c.author ?? 'You'}
+                          {c.createdAt ? ` · ${new Date(c.createdAt).toLocaleDateString()}` : ''}
+                        </div>
+                      )}
+                      {c.replies && c.replies.length > 0 && (
+                        <div className="mt-1.5 space-y-1 border-l-2 border-border pl-2">
+                          {c.replies.map((rep) => (
+                            <div key={rep.id} className="text-[11px]">
+                              <span className="font-medium">{rep.author ?? 'You'}: </span>
+                              <span>{rep.text}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <form
+                        className="mt-1.5 flex gap-1"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          handleReplyComment(c.id)
+                        }}
+                      >
+                        <Input
+                          value={replyDrafts[c.id] ?? ''}
+                          onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                          placeholder="Reply…"
+                          className="h-6 flex-1 px-1.5 text-[11px]"
+                        />
+                        <Button type="submit" size="sm" variant="outline" className="h-6 px-1.5 text-[10px]">
+                          Reply
+                        </Button>
+                      </form>
+                      <div className="mt-1.5 flex gap-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-5 px-1.5 text-[10px]"
+                          onClick={() =>
+                            persistComments(comments.map((x) => (x.id === c.id ? { ...x, resolved: !x.resolved } : x)))
+                          }
+                        >
+                          {c.resolved ? 'Reopen' : 'Resolve'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-5 px-1.5 text-[10px] text-destructive"
+                          onClick={() => persistComments(comments.filter((x) => x.id !== c.id))}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </aside>
+        )}
       </div>
 
       <div className="vault-xlsx-footer-bar text-xs text-muted-foreground">
         <span>
+          {selectedWords > 0
+            ? `Selected: ${selectedWords} ${selectedWords === 1 ? 'word' : 'words'} · ${selectedChars} chars | `
+            : ''}
           {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {wordCount} words · {charCount} characters · ~{readMins} min read
         </span>
         <div className="flex items-center gap-2">
@@ -2553,7 +3318,7 @@ export function DocxDocument({
       </Dialog>
 
       <Dialog open={pageSetupOpen} onOpenChange={setPageSetupOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Page Setup & Headers/Footers</DialogTitle>
             <DialogDescription>Configure page layout for preview and .docx export.</DialogDescription>
@@ -2595,6 +3360,75 @@ export function DocxDocument({
                 }
               />
             </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Margin Preset</Label>
+              <SelectMenu
+                label="Margin Preset"
+                value={
+                  (Object.entries(DOCX_MARGIN_PRESETS).find(
+                    ([, p]) =>
+                      p.top === (pageSetup.margins?.top ?? 0.75) &&
+                      p.right === (pageSetup.margins?.right ?? 0.75) &&
+                      p.bottom === (pageSetup.margins?.bottom ?? 0.75) &&
+                      p.left === (pageSetup.margins?.left ?? 0.75)
+                  )?.[0] as DocxMarginPreset | undefined) ?? 'custom'
+                }
+                className="h-8 w-full"
+                options={[
+                  { value: 'normal', label: DOCX_MARGIN_PRESETS.normal.label },
+                  { value: 'narrow', label: DOCX_MARGIN_PRESETS.narrow.label },
+                  { value: 'wide', label: DOCX_MARGIN_PRESETS.wide.label },
+                  { value: 'custom', label: 'Custom' }
+                ]}
+                onChange={(preset) => {
+                  if (preset === 'custom') return
+                  const m = DOCX_MARGIN_PRESETS[preset]
+                  updatePageSetup({ ...pageSetup, margins: { top: m.top, right: m.right, bottom: m.bottom, left: m.left } })
+                }}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Columns</Label>
+              <SelectMenu
+                label="Columns"
+                value={String(pageSetup.columns ?? 1)}
+                className="h-8 w-full"
+                options={[
+                  { value: '1', label: '1 Column' },
+                  { value: '2', label: '2 Columns' },
+                  { value: '3', label: '3 Columns' }
+                ]}
+                onChange={(c) => updatePageSetup({ ...pageSetup, columns: Number(c) as 1 | 2 | 3 })}
+              />
+            </div>
+            <div className="col-span-2 grid grid-cols-4 gap-2">
+              {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
+                <div key={side} className="space-y-1">
+                  <Label className="text-[11px] capitalize">{side} (in)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min="0.25"
+                    max="3"
+                    value={pageSetup.margins?.[side] ?? 0.75}
+                    onChange={(e) => {
+                      const val = Math.max(0.25, Math.min(3, Number(e.target.value) || 0.75))
+                      updatePageSetup({ ...pageSetup, margins: { ...pageSetup.margins, [side]: val } })
+                    }}
+                    className="h-7 text-xs"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="col-span-2 space-y-1">
+              <Label className="text-xs">Watermark Text</Label>
+              <Input
+                value={pageSetup.watermark ?? ''}
+                placeholder="e.g. DRAFT or CONFIDENTIAL"
+                onChange={(e) => updatePageSetup({ ...pageSetup, watermark: e.target.value })}
+                className="h-8 text-xs"
+              />
+            </div>
             <div className="col-span-2 space-y-1">
               <Label className="text-xs">Header Text</Label>
               <Input
@@ -2615,16 +3449,221 @@ export function DocxDocument({
             </div>
             <label className="col-span-2 flex items-center gap-2 text-xs">
               <Checkbox
+                checked={!!pageSetup.differentFirstPage}
+                onCheckedChange={(v) => updatePageSetup({ ...pageSetup, differentFirstPage: Boolean(v) })}
+              />
+              Different first-page header/footer
+            </label>
+            {pageSetup.differentFirstPage && (
+              <>
+                <div className="space-y-1">
+                  <Label className="text-xs">First Page Header</Label>
+                  <Input
+                    value={pageSetup.firstPageHeaderText ?? ''}
+                    onChange={(e) => updatePageSetup({ ...pageSetup, firstPageHeaderText: e.target.value })}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">First Page Footer</Label>
+                  <Input
+                    value={pageSetup.firstPageFooterText ?? ''}
+                    onChange={(e) => updatePageSetup({ ...pageSetup, firstPageFooterText: e.target.value })}
+                    className="h-8 text-xs"
+                  />
+                </div>
+              </>
+            )}
+            <label className="flex items-center gap-2 text-xs">
+              <Checkbox
                 checked={!!pageSetup.showPageNumbers}
                 onCheckedChange={(v) => updatePageSetup({ ...pageSetup, showPageNumbers: Boolean(v) })}
               />
-              Show page numbers in footer
+              Show page numbers
+            </label>
+            <div className="space-y-1">
+              <SelectMenu
+                label="Page number style"
+                value={pageSetup.pageNumberStyle ?? 'page-of-total'}
+                disabled={!pageSetup.showPageNumbers}
+                className="h-8 w-full"
+                options={[
+                  { value: 'page-of-total', label: 'Page 1 of N' },
+                  { value: 'plain', label: '1, 2, 3' },
+                  { value: 'roman', label: 'i, ii, iii' }
+                ]}
+                onChange={(style) => updatePageSetup({ ...pageSetup, pageNumberStyle: style })}
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs">
+              <Checkbox
+                checked={!!pageSetup.pageBorder}
+                onCheckedChange={(v) => updatePageSetup({ ...pageSetup, pageBorder: Boolean(v) })}
+              />
+              Show page border
+            </label>
+            <label className="flex items-center gap-2 text-xs">
+              <Checkbox
+                checked={!!pageSetup.exportCodeColors}
+                onCheckedChange={(v) => updatePageSetup({ ...pageSetup, exportCodeColors: Boolean(v) })}
+              />
+              Export code colors (.docx)
             </label>
           </div>
           <DialogFooter>
             <Button size="sm" onClick={() => setPageSetupOpen(false)}>
               Done
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={linkModalOpen} onOpenChange={setLinkModalOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Insert Link</DialogTitle>
+            <DialogDescription>Link to a URL, note://, heading, or bookmark.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              applyLink(linkUrlInput)
+            }}
+          >
+            <Input
+              autoFocus
+              placeholder="https://example.com or #section"
+              value={linkUrlInput}
+              onChange={(e) => setLinkUrlInput(e.target.value)}
+            />
+            {(headings.length > 0 || docBookmarks.length > 0) && (
+              <div className="max-h-40 space-y-1 overflow-auto rounded border border-border p-1.5">
+                {docBookmarks.map((bm) => (
+                  <button
+                    key={`bm-${bm}`}
+                    type="button"
+                    className="block w-full cursor-pointer truncate rounded px-2 py-1 text-left text-xs hover:bg-accent"
+                    onClick={() => applyLink(`#${bm}`)}
+                  >
+                    Bookmark: #{bm}
+                  </button>
+                ))}
+                {headings.map((h, i) => (
+                  <button
+                    key={`hd-${h.pos}-${i}`}
+                    type="button"
+                    className="block w-full cursor-pointer truncate rounded px-2 py-1 text-left text-xs hover:bg-accent"
+                    style={{ paddingLeft: `${(h.level - 1) * 8 + 8}px` }}
+                    onClick={() => applyLink(`#${slugifyHeading(h.text)}`)}
+                  >
+                    H{h.level}: {h.text}
+                  </button>
+                ))}
+              </div>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" size="sm" onClick={() => setLinkModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm">Apply</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Version History Snapshots</DialogTitle>
+            <DialogDescription>Saved locally inside this document in .notevault.</DialogDescription>
+          </DialogHeader>
+          {!readOnly && (
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleSaveSnapshot()
+              }}
+            >
+              <Input
+                placeholder="Snapshot label (optional)…"
+                value={snapshotLabel}
+                onChange={(e) => setSnapshotLabel(e.target.value)}
+                className="h-8 text-xs"
+              />
+              <Button type="submit" size="sm">Save Snapshot</Button>
+            </form>
+          )}
+          <div className="max-h-60 space-y-2 overflow-auto py-1">
+            {snapshots.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No snapshots saved yet.</p>
+            ) : (
+              snapshots.map((snap) => (
+                <div key={snap.id} className="rounded border border-border p-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-medium">{snap.label}</div>
+                      <div className="text-[10px] text-muted-foreground">{new Date(snap.createdAt).toLocaleString()}</div>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => setPreviewSnapshotId((id) => (id === snap.id ? null : snap.id))}
+                      >
+                        {previewSnapshotId === snap.id ? 'Hide Diff' : 'Diff'}
+                      </Button>
+                      {!readOnly && (
+                        <>
+                          <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => handleRestoreSnapshot(snap)}>
+                            Restore
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 px-1.5 text-[11px] text-destructive"
+                            onClick={() => persistSnapshots(snapshots.filter((x) => x.id !== snap.id))}
+                          >
+                            Delete
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {previewSnapshotId === snap.id && (
+                    <div className="mt-2 max-h-36 overflow-auto rounded border border-border p-1.5 font-mono text-[10px]">
+                      {computeLineDiff(
+                        snap.html.replace(/<[^>]+>/g, '\n'),
+                        (editor?.getHTML() ?? '').replace(/<[^>]+>/g, '\n')
+                      )
+                        .filter((r) => r.text.trim())
+                        .map((row, idx) => (
+                          <div
+                            key={idx}
+                            className={
+                              row.kind === 'add'
+                                ? 'bg-emerald-500/15 text-emerald-700'
+                                : row.kind === 'del'
+                                  ? 'bg-rose-500/15 text-rose-700 line-through'
+                                  : 'text-muted-foreground'
+                            }
+                          >
+                            {row.kind === 'add' ? '+ ' : row.kind === 'del' ? '- ' : '  '}
+                            {row.text}
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+          <DialogFooter>
+            <Button size="sm" onClick={() => setHistoryOpen(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

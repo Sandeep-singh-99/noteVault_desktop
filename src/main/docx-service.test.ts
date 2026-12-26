@@ -166,3 +166,41 @@ test('imports web image relationships from an external DOCX while ignoring local
   assert.match(imported.html, /<img src="https:\/\/example\.invalid\/photo"/)
   assert.doesNotMatch(imported.html, /private\.png/)
 })
+
+test('exports margins, columns, border, watermark, first-page header/footer, roman pages, footnotes, callouts, and colored code', async () => {
+  const payload = JSON.stringify({
+    version: 1,
+    html: [
+      '<p data-indent="2">Indented<sup data-docx-footnote="fn-1" data-footnote-num="1">[1]</sup></p>',
+      '<div data-docx-callout="warning"><p>Watch out</p></div>',
+      '<pre><code class="language-javascript">const x = 1;</code></pre>',
+      '<div data-docx-footnote-def="fn-1" data-footnote-num="1">Footnote body</div>'
+    ].join(''),
+    pageSetup: {
+      paperSize: 'A4',
+      orientation: 'portrait',
+      margins: { top: 0.5, right: 0.5, bottom: 0.5, left: 0.5 },
+      columns: 2,
+      watermark: 'DRAFT',
+      pageBorder: true,
+      differentFirstPage: true,
+      firstPageHeaderText: 'Cover',
+      firstPageFooterText: 'Page 1',
+      headerText: 'Body Header',
+      footerText: 'NoteVault',
+      showPageNumbers: true,
+      pageNumberStyle: 'roman',
+      exportCodeColors: true
+    }
+  })
+  const buf = await buildDocxBuffer(payload, 'Enhanced')
+  const zip = await JSZip.loadAsync(buf)
+  const docXml = await zip.file('word/document.xml')!.async('string')
+  const footnotesXml = await zip.file('word/footnotes.xml')?.async('string')
+  assert.match(docXml, /w:cols[^>]*w:num="2"/)
+  assert.match(docXml, /w:pgBorders/)
+  assert.match(docXml, /w:pgNumType[^>]*lowerRoman/)
+  assert.match(docXml, /w:titlePg/)
+  assert.match(docXml, /w:color w:val="8250DF"/)
+  assert.ok(footnotesXml && footnotesXml.includes('Footnote body'))
+})

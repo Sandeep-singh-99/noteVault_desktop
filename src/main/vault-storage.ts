@@ -1975,4 +1975,42 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
       }
     }
   )
+
+  ipcMain.handle('spellcheck:get-state', () => {
+    const win = getMainWindow()
+    if (!win || win.isDestroyed()) {
+      return { enabled: true, languages: [], availableLanguages: [] }
+    }
+    const ses = win.webContents.session
+    return {
+      enabled: ses.isSpellCheckerEnabled(),
+      languages: ses.getSpellCheckerLanguages(),
+      availableLanguages: ses.availableSpellCheckerLanguages
+    }
+  })
+
+  ipcMain.handle('spellcheck:set-enabled', (_event, enabled: boolean) => {
+    const win = getMainWindow()
+    if (win && !win.isDestroyed()) win.webContents.session.setSpellCheckerEnabled(Boolean(enabled))
+    return true
+  })
+
+  ipcMain.handle('spellcheck:set-languages', (_event, languages: string[]) => {
+    const win = getMainWindow()
+    if (win && !win.isDestroyed() && Array.isArray(languages)) {
+      win.webContents.session.setSpellCheckerLanguages(
+        languages.filter((l): l is string => typeof l === 'string' && !!l.trim())
+      )
+    }
+    return true
+  })
+
+  ipcMain.handle('spellcheck:add-word', (_event, word: string) => {
+    const win = getMainWindow()
+    const clean = typeof word === 'string' ? word.trim() : ''
+    if (win && !win.isDestroyed() && clean) {
+      return win.webContents.session.addWordToSpellCheckerDictionary(clean)
+    }
+    return false
+  })
 }

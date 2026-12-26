@@ -89,6 +89,12 @@ const api = {
     exportPdf: (payload: { defaultName?: string }) =>
       ipcRenderer.invoke('docx:export-pdf', payload)
   },
+  spellcheck: {
+    getState: () => ipcRenderer.invoke('spellcheck:get-state'),
+    setEnabled: (enabled: boolean) => ipcRenderer.invoke('spellcheck:set-enabled', enabled),
+    setLanguages: (languages: string[]) => ipcRenderer.invoke('spellcheck:set-languages', languages),
+    addWord: (word: string) => ipcRenderer.invoke('spellcheck:add-word', word)
+  },
   externalFile: {
     consumePending: () => ipcRenderer.invoke('external-file:consume-pending'),
     openDialog: () => ipcRenderer.invoke('external-file:open-dialog'),

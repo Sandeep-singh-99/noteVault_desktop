@@ -196,6 +196,16 @@ export interface NoteVaultAPI {
       defaultName?: string
     }) => Promise<{ canceled?: boolean; ok?: boolean; filePath?: string; error?: string }>
   }
+  spellcheck?: {
+    getState: () => Promise<{
+      enabled: boolean
+      languages: string[]
+      availableLanguages: string[]
+    }>
+    setEnabled: (enabled: boolean) => Promise<boolean>
+    setLanguages: (languages: string[]) => Promise<boolean>
+    addWord: (word: string) => Promise<boolean>
+  }
   externalFile?: {
     consumePending: () => Promise<ExternalFilePayload | null>
     openDialog: () => Promise<{ canceled: true } | ExternalFilePayload>

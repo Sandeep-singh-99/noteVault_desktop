@@ -31,6 +31,16 @@ const api = {
   vault: {
     storage: (vaultPath: string, clean = false) =>
       ipcRenderer.invoke('vault:storage', { vaultPath, clean }),
+    exportBackup: (payload: {
+      vaultPath: string
+      mode: 'full' | 'selected'
+      includeTrash?: boolean
+      folderIds?: string[]
+      noteIds?: string[]
+    }) => ipcRenderer.invoke('vault:export-backup', payload),
+    inspectBackup: () => ipcRenderer.invoke('vault:inspect-backup'),
+    restoreBackup: (payload: { vaultPath: string; filePath: string }) =>
+      ipcRenderer.invoke('vault:restore-backup', payload),
     getConfig: () => ipcRenderer.invoke('vault:get-config'),
     pickFolder: () => ipcRenderer.invoke('vault:pick-folder'),
     openFolder: (targetPath?: string) => ipcRenderer.invoke('vault:open-folder', targetPath),

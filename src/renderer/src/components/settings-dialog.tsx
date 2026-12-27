@@ -322,8 +322,8 @@ export function SettingsDialog({
           value={activeTab}
           onValueChange={setActiveTab}
           orientation={isMobile ? 'horizontal' : 'vertical'}
-          className={`flex min-h-0 flex-col md:flex-row ${
-            activeTab === 'appearance'
+          className={`flex min-h-0 min-w-0 w-full flex-col md:flex-row ${
+            activeTab === 'appearance' || activeTab === 'storage'
               ? 'h-[min(41rem,calc(100dvh-2rem))]'
               : 'h-[min(29rem,calc(100dvh-2rem))]'
           }`}
@@ -353,7 +353,7 @@ export function SettingsDialog({
 
           {/* Right Content Area */}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="vault-settings-content min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+            <div className="vault-settings-content min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6">
               <Tabs.Panel value="general" className="space-y-5">
                 <div>
                   <h3 className="text-base font-semibold text-foreground">General</h3>
@@ -628,9 +628,17 @@ export function SettingsDialog({
                 )}
               </Tabs.Panel>
 
-              <Tabs.Panel value="storage">
+              <Tabs.Panel value="storage" className="min-w-0">
                 {open && activeTab === 'storage' && (
-                  <StorageManagement key={initialVaultPath} path={initialVaultPath} flush={flushVault} />
+                  <StorageManagement
+                    key={initialVaultPath}
+                    path={initialVaultPath}
+                    flush={flushVault}
+                    notes={notes}
+                    folders={folders}
+                    tags={tags}
+                    onVaultChanged={onVaultChanged}
+                  />
                 )}
               </Tabs.Panel>
 

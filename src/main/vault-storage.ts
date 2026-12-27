@@ -19,6 +19,13 @@ import JSZip from 'jszip'
 import PptxGenJS from 'pptxgenjs'
 import { vaultFilePath } from './vault-path'
 import { mediaReferences, removeUnused, storageReport, unusedMedia } from './vault-media'
+import {
+  buildBackupZipBuffer,
+  mergeBackupIntoVault,
+  readBackupZip,
+  restoreMediaFromZip,
+  selectBackupItems
+} from './vault-backup'
 import { replaceFile } from './atomic-file'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
 import { executeSqlQuery } from './sql-service'
@@ -1426,6 +1433,196 @@ export function registerVaultIpc(getMainWindow: () => BrowserWindow | null): voi
       return storageReport(snapshot.root, snapshot.bodies, snapshot.unused, snapshot.removed)
     }
   )
+  ipcMain.handle(
+    'vault:export-backup',
+    async (
+      event,
+      payload: {
+        vaultPath: string
+        mode: 'full' | 'selected'
+        includeTrash?: boolean
+        folderIds?: string[]
+        noteIds?: string[]
+      }
+    ) => {
+      try {
+        const { vaultPath: root, vaultName } = await getVaultConfig()
+        if (event.sender !== getMainWindow()?.webContents || payload?.vaultPath !== root) {
+          throw new Error('Reopen Storage Management for the active vault.')
+        }
+        const win = getMainWindow()
+        const dateStamp = new Date().toISOString().slice(0, 10)
+        const safeName =
+          vaultName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '') || 'vault'
+        const options: Electron.SaveDialogOptions = {
+          title: 'Save Vault Backup',
+          defaultPath: `${safeName}-backup-${dateStamp}.zip`,
+          filters: [{ name: 'ZIP Archive', extensions: ['zip'] }]
+        }
+        const saveResult = win
+          ? await dialog.showSaveDialog(win, options)
+          : await dialog.showSaveDialog(options)
+        if (saveResult.canceled || !saveResult.filePath) {
+          return { ok: false, canceled: true }
+        }
+        const targetPath = saveResult.filePath.toLowerCase().endsWith('.zip')
+          ? saveResult.filePath
+          : `${saveResult.filePath}.zip`
+
+        const snapshot = await enqueueVaultWrite(async () => {
+          const stored = await readStoredVault(root)
+          if (!stored) throw new Error('Save the vault before creating a backup.')
+          const hydratedNotes = await hydrateVaultNotes(root, stored.notes)
+          return {
+            vaultName: stored.vaultName || vaultName,
+            notes: hydratedNotes,
+            folders: stored.folders,
+            tags: stored.tags ?? []
+          }
+        })
+
+        const selected = selectBackupItems({
+          notes: snapshot.notes,
+          folders: snapshot.folders,
+          tags: snapshot.tags,
+          mode: payload.mode === 'selected' ? 'selected' : 'full',
+          includeTrash: !!payload.includeTrash,
+          folderIds: payload.folderIds,
+          noteIds: payload.noteIds
+        })
+        if (selected.notes.length === 0 && selected.folders.length === 0) {
+          return { ok: false, error: 'Select at least one file or folder to back up.' }
+        }
+
+        const built = await buildBackupZipBuffer({
+          vaultPath: root,
+          vaultName: snapshot.vaultName,
+          notes: selected.notes,
+          folders: selected.folders,
+          tags: selected.tags,
+          mode: payload.mode === 'selected' ? 'selected' : 'full'
+        })
+        await replaceFile(targetPath, (tmp) => writeFile(tmp, built.buffer))
+        return {
+          ok: true,
+          filePath: targetPath,
+          noteCount: built.noteCount,
+          folderCount: built.folderCount,
+          mediaCount: built.mediaCount,
+          sizeBytes: built.buffer.length
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : 'Could not create backup ZIP.'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle('vault:inspect-backup', async (event) => {
+    try {
+      if (event.sender !== getMainWindow()?.webContents) {
+        throw new Error('Unauthorized backup request.')
+      }
+      const win = getMainWindow()
+      const options: Electron.OpenDialogOptions = {
+        title: 'Choose NoteVault Backup ZIP',
+        properties: ['openFile'],
+        filters: [{ name: 'ZIP Archive', extensions: ['zip'] }]
+      }
+      const openResult = win
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options)
+      if (openResult.canceled || openResult.filePaths.length === 0) {
+        return { ok: false, canceled: true }
+      }
+      const filePath = openResult.filePaths[0]
+      const buf = await readFile(filePath)
+      const { manifest, mediaNames } = await readBackupZip(buf)
+      return {
+        ok: true,
+        preview: {
+          filePath,
+          vaultName: manifest.vaultName,
+          createdAt: manifest.createdAt,
+          mode: manifest.mode,
+          noteCount: manifest.notes.length,
+          folderCount: manifest.folders.length,
+          tagCount: manifest.tags.length,
+          mediaCount: mediaNames.length
+        }
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Could not read backup ZIP.'
+      }
+    }
+  })
+
+  ipcMain.handle(
+    'vault:restore-backup',
+    async (event, payload: { vaultPath: string; filePath: string }) =>
+      enqueueVaultWrite(async () => {
+        try {
+          const config = await getVaultConfig()
+          if (
+            event.sender !== getMainWindow()?.webContents ||
+            !isAbsolute(payload?.vaultPath ?? '') ||
+            pathKey(resolve(config.vaultPath)) !== pathKey(resolve(payload.vaultPath))
+          ) {
+            throw new Error('Reopen Storage Management for the active vault.')
+          }
+          if (!isAbsolute(payload?.filePath ?? '')) {
+            throw new Error('Select a valid backup ZIP file.')
+          }
+          const buf = await readFile(payload.filePath)
+          const { manifest, zip, mediaNames } = await readBackupZip(buf)
+          const restoredMedia = await restoreMediaFromZip(config.vaultPath, zip, mediaNames)
+
+          const stored = await readStoredVault(config.vaultPath)
+          const existingNotes = stored ? await hydrateVaultNotes(config.vaultPath, stored.notes) : []
+          const existingFolders = stored?.folders ?? []
+          const existingTags = stored?.tags ?? []
+          const vaultName = stored?.vaultName || config.vaultName
+
+          const merged = mergeBackupIntoVault({
+            existingNotes,
+            existingFolders,
+            existingTags,
+            backup: manifest
+          })
+          await saveVaultToPath(
+            config.vaultPath,
+            vaultName,
+            merged.notes,
+            merged.folders,
+            merged.tags
+          )
+          return {
+            ok: true,
+            vaultName,
+            vaultPath: config.vaultPath,
+            notes: merged.notes,
+            folders: merged.folders,
+            tags: merged.tags,
+            restoredNotes: merged.restoredNotes,
+            restoredFolders: merged.restoredFolders,
+            restoredMedia
+          }
+        } catch (error) {
+          return {
+            ok: false,
+            error: error instanceof Error ? error.message : 'Could not restore backup ZIP.'
+          }
+        }
+      })
+  )
+
   ipcMain.handle('vault:get-config', async () => getVaultConfig())
 
   ipcMain.handle('vault:pick-folder', async () => {

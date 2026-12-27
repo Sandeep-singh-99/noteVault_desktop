@@ -14,6 +14,48 @@ export interface StorageReport {
   removed: { count: number; bytes: number }
 }
 
+export interface VaultBackupPreview {
+  filePath: string
+  vaultName: string
+  createdAt: number
+  mode: 'full' | 'selected'
+  noteCount: number
+  folderCount: number
+  tagCount: number
+  mediaCount: number
+}
+
+export interface VaultBackupExportResult {
+  ok: boolean
+  canceled?: boolean
+  filePath?: string
+  noteCount?: number
+  folderCount?: number
+  mediaCount?: number
+  sizeBytes?: number
+  error?: string
+}
+
+export interface VaultBackupInspectResult {
+  ok: boolean
+  canceled?: boolean
+  preview?: VaultBackupPreview
+  error?: string
+}
+
+export interface VaultBackupRestoreResult {
+  ok: boolean
+  vaultName?: string
+  vaultPath?: string
+  notes?: unknown[]
+  folders?: unknown[]
+  tags?: string[]
+  restoredNotes?: number
+  restoredFolders?: number
+  restoredMedia?: number
+  error?: string
+}
+
 export interface VaultLoadResult {
   exists: boolean
   vaultPath: string
@@ -98,6 +140,18 @@ export interface NoteVaultAPI {
   }
   vault: {
     storage: (vaultPath: string, clean?: boolean) => Promise<StorageReport>
+    exportBackup?: (payload: {
+      vaultPath: string
+      mode: 'full' | 'selected'
+      includeTrash?: boolean
+      folderIds?: string[]
+      noteIds?: string[]
+    }) => Promise<VaultBackupExportResult>
+    inspectBackup?: () => Promise<VaultBackupInspectResult>
+    restoreBackup?: (payload: {
+      vaultPath: string
+      filePath: string
+    }) => Promise<VaultBackupRestoreResult>
     getConfig: () => Promise<VaultConfigDTO>
     pickFolder: () => Promise<string | null>
     openFolder: (targetPath?: string) => Promise<string>

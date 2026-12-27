@@ -1,5 +1,5 @@
 import { folderIcons as iconChoices } from '@/pages/dashboard/desktop-session'
-import { memo, useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
+import { memo, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
 import {
   ChevronRight,
   ChevronsDownUp,
@@ -111,6 +111,11 @@ interface AppSidebarProps {
   onToggleFavorite: (note: Note) => void
   onToggleNoteTag: (note: Note, tag: string) => void
   onDeleteNote: (note: Note) => void
+  onDeleteItems?: (notes: Note[], folders: Folder[]) => void
+  onToggleFavoriteNotes?: (notes: Note[], favorite: boolean) => void
+  onToggleNotesTag?: (notes: Note[], tag: string, add: boolean) => void
+  onPinFolders?: (folderIds: string[], pin: boolean) => void
+  onSetFoldersIcon?: (folderIds: string[], icon: string) => void
   onCreateTag: (tag: string) => void
   onDeleteTag: (tag: string) => void
   onSettings: () => void
@@ -145,6 +150,11 @@ export const AppSidebar = memo(function AppSidebar({
   onToggleFavorite,
   onToggleNoteTag,
   onDeleteNote,
+  onDeleteItems,
+  onToggleFavoriteNotes,
+  onToggleNotesTag,
+  onPinFolders,
+  onSetFoldersIcon,
   onCreateTag,
   onDeleteTag,
   onSettings,
@@ -165,11 +175,195 @@ export const AppSidebar = memo(function AppSidebar({
   const [newTagName, setNewTagName] = useState('')
   const [tagError, setTagError] = useState('')
   const [propertiesNote, setPropertiesNote] = useState<Note | null>(null)
+  const [selectedItems, setSelectedItems] = useState<Set<string>>(() => new Set())
+  const suppressFolderToggleRef = useRef<string | null>(null)
   const [dragItem, setDragItem] = useState<
     { kind: 'file'; id: string } | { kind: 'folder'; id: Folder['id'] } | null
   >(null)
   const [dropTarget, setDropTarget] = useState<Folder['id'] | 'root' | null>(null)
   const hasExpandedFolders = Object.values(expandedFolders).some(Boolean)
+
+  const { selectedNotes, selectedFolders, selectedCount } = useMemo(() => {
+    if (selectedItems.size === 0) {
+      return { selectedNotes: [] as Note[], selectedFolders: [] as Folder[], selectedCount: 0 }
+    }
+    const sNotes = notes.filter((n) => !n.trashed && selectedItems.has(`file:${n.id}`))
+    const sFolders = folders.filter((f) => !f.trashed && selectedItems.has(`folder:${f.id}`))
+    return {
+      selectedNotes: sNotes,
+      selectedFolders: sFolders,
+      selectedCount: sNotes.length + sFolders.length
+    }
+  }, [selectedItems, notes, folders])
+
+  function clearSelection(): void {
+    setSelectedItems((prev) => (prev.size === 0 ? prev : new Set()))
+  }
+
+  function toggleSelection(key: string): void {
+    setSelectedItems((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  function handleItemContextMenu(key: string): void {
+    if (!selectedItems.has(key)) {
+      clearSelection()
+    }
+  }
+
+  function renderSelectionSummary(): string {
+    const parts: string[] = []
+    if (selectedNotes.length > 0) {
+      parts.push(`${selectedNotes.length} ${selectedNotes.length === 1 ? 'file' : 'files'}`)
+    }
+    if (selectedFolders.length > 0) {
+      parts.push(`${selectedFolders.length} ${selectedFolders.length === 1 ? 'folder' : 'folders'}`)
+    }
+    return `${parts.join(', ')} selected`
+  }
+
+  function renderMultiContextMenuContent(): JSX.Element {
+    const allNotesFavorite =
+      selectedNotes.length > 0 && selectedNotes.every((n) => n.favorite)
+    const allFoldersPinned =
+      selectedFolders.length > 0 && selectedFolders.every((f) => folderPins.includes(f.id))
+    const anyFolderHasIcon = selectedFolders.some((f) => !!folderIcons[f.id])
+    const folderIds = selectedFolders.map((f) => f.id)
+
+    return (
+      <ContextMenuContent className="vault-sidebar-menu w-56">
+        <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+          {renderSelectionSummary()}
+        </div>
+        <ContextMenuSeparator />
+        {selectedNotes.length > 0 && (
+          <>
+            <ContextMenuItem
+              onClick={() => {
+                if (onToggleFavoriteNotes) {
+                  onToggleFavoriteNotes(selectedNotes, !allNotesFavorite)
+                } else {
+                  for (const n of selectedNotes) {
+                    if (n.favorite === allNotesFavorite) onToggleFavorite(n)
+                  }
+                }
+              }}
+            >
+              <Star className={allNotesFavorite ? 'fill-amber-400 text-amber-400' : ''} />
+              {allNotesFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+            </ContextMenuItem>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <Tags />
+                Tags
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent className="vault-sidebar-menu w-44 shadow-lg">
+                {tags.length === 0 ? (
+                  <ContextMenuItem disabled>No tags yet</ContextMenuItem>
+                ) : (
+                  tags.map((tag) => {
+                    const allHave = selectedNotes.every((n) => n.tags.includes(tag))
+                    return (
+                      <ContextMenuCheckboxItem
+                        key={tag}
+                        checked={allHave}
+                        onCheckedChange={() => {
+                          if (onToggleNotesTag) {
+                            onToggleNotesTag(selectedNotes, tag, !allHave)
+                          } else {
+                            for (const n of selectedNotes) {
+                              if (n.tags.includes(tag) === allHave) onToggleNoteTag(n, tag)
+                            }
+                          }
+                        }}
+                      >
+                        #{tag}
+                      </ContextMenuCheckboxItem>
+                    )
+                  })
+                )}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+          </>
+        )}
+        {selectedFolders.length > 0 && (
+          <>
+            {selectedNotes.length > 0 && <ContextMenuSeparator />}
+            <ContextMenuItem
+              onClick={() => {
+                if (onPinFolders) {
+                  onPinFolders(folderIds, !allFoldersPinned)
+                } else {
+                  for (const f of selectedFolders) {
+                    if (folderPins.includes(f.id) === allFoldersPinned) onPinFolder(f.id)
+                  }
+                }
+              }}
+            >
+              <Star className={allFoldersPinned ? 'fill-amber-400 text-amber-400' : ''} />
+              {allFoldersPinned ? 'Unpin folders' : 'Pin folders'}
+            </ContextMenuItem>
+            <div className="px-2 pt-1 text-xs text-muted-foreground">Folder icon</div>
+            <div className="grid grid-cols-5">
+              {iconChoices.map((icon) => (
+                <ContextMenuItem
+                  key={icon}
+                  aria-label={'Use ' + icon}
+                  className="justify-center"
+                  onClick={() => {
+                    if (onSetFoldersIcon) {
+                      onSetFoldersIcon(folderIds, icon)
+                    } else {
+                      for (const f of selectedFolders) onFolderIcon(f.id, icon)
+                    }
+                  }}
+                >
+                  {icon}
+                </ContextMenuItem>
+              ))}
+            </div>
+            {anyFolderHasIcon && (
+              <ContextMenuItem
+                onClick={() => {
+                  if (onSetFoldersIcon) {
+                    onSetFoldersIcon(folderIds, '')
+                  } else {
+                    for (const f of selectedFolders) onFolderIcon(f.id, '')
+                  }
+                }}
+              >
+                Reset icon
+              </ContextMenuItem>
+            )}
+          </>
+        )}
+        <ContextMenuSeparator />
+        <ContextMenuItem onClick={clearSelection}>
+          <X />
+          Clear selection
+        </ContextMenuItem>
+        <ContextMenuItem
+          variant="destructive"
+          onClick={() => {
+            if (onDeleteItems) {
+              onDeleteItems(selectedNotes, selectedFolders)
+            } else {
+              for (const n of selectedNotes) onDeleteNote(n)
+              for (const f of selectedFolders) onFolderAction('delete', f)
+            }
+            clearSelection()
+          }}
+        >
+          <Trash2 />
+          Delete {selectedCount} items
+        </ContextMenuItem>
+      </ContextMenuContent>
+    )
+  }
 
   const { notesByFolder, rootFiles, tagCounts, viewCounts, trashedFolderCount } = useMemo(() => {
     const openedRoots = openedFolders.map((f) => f.path)
@@ -300,7 +494,10 @@ export const AppSidebar = memo(function AppSidebar({
   }
 
   function renderFileNode(note: Note, depth: number, activeView: View): JSX.Element {
+    const selectionKey = `file:${note.id}`
+    const isMultiSelected = selectedItems.has(selectionKey)
     const isCurrent = view === activeView && selectedNoteId === note.id
+    const showMultiMenu = isMultiSelected && selectedCount > 1
     const title = note.fileName ?? (note.title.trim() || 'Untitled note')
     return (
       <li key={note.id} className="vault-tree-node">
@@ -311,10 +508,13 @@ export const AppSidebar = memo(function AppSidebar({
                 className="vault-tree-row"
                 style={{ '--tree-depth': depth } as CSSProperties}
                 data-active={isCurrent || undefined}
+                data-multi-selected={isMultiSelected || undefined}
+                aria-selected={isMultiSelected || undefined}
                 data-dragging={
                   dragItem?.kind === 'file' && dragItem.id === note.id ? 'true' : undefined
                 }
                 draggable
+                onContextMenu={() => handleItemContextMenu(selectionKey)}
                 onDragStart={(e) => {
                   e.stopPropagation()
                   e.dataTransfer.effectAllowed = 'move'
@@ -332,53 +532,66 @@ export const AppSidebar = memo(function AppSidebar({
               data-active={isCurrent || undefined}
               aria-current={isCurrent ? 'page' : undefined}
               title={title}
-              onClick={() => onOpenNote(note)}
+              onClick={(e) => {
+                if (e.ctrlKey || e.metaKey) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  toggleSelection(selectionKey)
+                  return
+                }
+                clearSelection()
+                onOpenNote(note)
+              }}
             >
               <span className="vault-tree-spacer" aria-hidden="true" />
               {renderFileIcon(note.fileName)}
               <span className="vault-tree-label">{title}</span>
             </Button>
           </ContextMenuTrigger>
-          <ContextMenuContent className="vault-sidebar-menu w-52">
-            <ContextMenuItem onClick={() => onRenameNote(note)}>
-              <Pencil />
-              Rename
-            </ContextMenuItem>
-            <ContextMenuItem onClick={() => onToggleFavorite(note)}>
-              <Star className={note.favorite ? 'fill-amber-400 text-amber-400' : ''} />
-              {note.favorite ? 'Remove from Favorites' : 'Add to Favorites'}
-            </ContextMenuItem>
-            <ContextMenuSub>
-              <ContextMenuSubTrigger>
-                <Tags />
-                Tags
-              </ContextMenuSubTrigger>
-              <ContextMenuSubContent className="vault-sidebar-menu w-44 shadow-lg">
-                {tags.length === 0 ? (
-                  <ContextMenuItem disabled>No tags yet</ContextMenuItem>
-                ) : (
-                  tags.map((tag) => (
-                    <ContextMenuCheckboxItem
-                      key={tag}
-                      checked={note.tags.includes(tag)}
-                      onCheckedChange={() => onToggleNoteTag(note, tag)}
-                    >
-                      #{tag}
-                    </ContextMenuCheckboxItem>
-                  ))
-                )}
-              </ContextMenuSubContent>
-            </ContextMenuSub>
-            <ContextMenuItem onClick={() => setPropertiesNote(note)}>
-              <Info />
-              Properties
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem variant="destructive" onClick={() => onDeleteNote(note)}>
-              <Trash2 />
-              Delete
-            </ContextMenuItem>
-          </ContextMenuContent>
+          {showMultiMenu ? (
+            renderMultiContextMenuContent()
+          ) : (
+            <ContextMenuContent className="vault-sidebar-menu w-52">
+              <ContextMenuItem onClick={() => onRenameNote(note)}>
+                <Pencil />
+                Rename
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => onToggleFavorite(note)}>
+                <Star className={note.favorite ? 'fill-amber-400 text-amber-400' : ''} />
+                {note.favorite ? 'Remove from Favorites' : 'Add to Favorites'}
+              </ContextMenuItem>
+              <ContextMenuSub>
+                <ContextMenuSubTrigger>
+                  <Tags />
+                  Tags
+                </ContextMenuSubTrigger>
+                <ContextMenuSubContent className="vault-sidebar-menu w-44 shadow-lg">
+                  {tags.length === 0 ? (
+                    <ContextMenuItem disabled>No tags yet</ContextMenuItem>
+                  ) : (
+                    tags.map((tag) => (
+                      <ContextMenuCheckboxItem
+                        key={tag}
+                        checked={note.tags.includes(tag)}
+                        onCheckedChange={() => onToggleNoteTag(note, tag)}
+                      >
+                        #{tag}
+                      </ContextMenuCheckboxItem>
+                    ))
+                  )}
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+              <ContextMenuItem onClick={() => setPropertiesNote(note)}>
+                <Info />
+                Properties
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+              <ContextMenuItem variant="destructive" onClick={() => onDeleteNote(note)}>
+                <Trash2 />
+                Delete
+              </ContextMenuItem>
+            </ContextMenuContent>
+          )}
         </ContextMenu>
       </li>
     )
@@ -617,11 +830,20 @@ export const AppSidebar = memo(function AppSidebar({
         const isExpanded = !!expandedFolders[folder.id]
         const isFolderActive = view === folder.id && !selectedNoteId
 
+        const selectionKey = `folder:${folder.id}`
+        const isMultiSelected = selectedItems.has(selectionKey)
+        const showMultiMenu = isMultiSelected && selectedCount > 1
+
         return (
           <li key={folder.id} className="vault-tree-node">
             <Collapsible
               open={isExpanded}
               onOpenChange={(open) => {
+                if (suppressFolderToggleRef.current === folder.id) {
+                  suppressFolderToggleRef.current = null
+                  return
+                }
+                clearSelection()
                 setExpandedFolders((prev) => ({ ...prev, [folder.id]: open }))
                 onNavigate(folder.id)
               }}
@@ -633,11 +855,14 @@ export const AppSidebar = memo(function AppSidebar({
                       className="vault-tree-row"
                       style={{ '--tree-depth': depth } as CSSProperties}
                       data-active={isFolderActive || undefined}
+                      data-multi-selected={isMultiSelected || undefined}
+                      aria-selected={isMultiSelected || undefined}
                       data-dragging={
                         dragItem?.kind === 'folder' && dragItem.id === folder.id ? 'true' : undefined
                       }
                       data-drop-target={dropTarget === folder.id ? 'true' : undefined}
                       draggable
+                      onContextMenu={() => handleItemContextMenu(selectionKey)}
                       onDragStart={(e) => {
                         e.stopPropagation()
                         e.dataTransfer.effectAllowed = 'move'
@@ -667,6 +892,14 @@ export const AppSidebar = memo(function AppSidebar({
                   }
                 >
                   <CollapsibleTrigger
+                    onClick={(e) => {
+                      if (e.ctrlKey || e.metaKey) {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        suppressFolderToggleRef.current = folder.id
+                        toggleSelection(selectionKey)
+                      }
+                    }}
                     render={
                       <Button
                         variant="ghost"
@@ -707,60 +940,64 @@ export const AppSidebar = memo(function AppSidebar({
                     <span className="vault-tree-label">{folder.title}</span>
                   </CollapsibleTrigger>
                 </ContextMenuTrigger>
-                <ContextMenuContent className="vault-sidebar-menu w-52">
-                  <ContextMenuItem
-                    onClick={() => {
-                      setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
-                      onFolderAction('create', folder)
-                    }}
-                  >
-                    <FolderPlus />
-                    New folder
-                  </ContextMenuItem>
-                  <ContextMenuItem
-                    onClick={() => {
-                      setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
-                      onFolderAction('file', folder)
-                    }}
-                  >
-                    <FilePlus />
-                    New file
-                  </ContextMenuItem>
-                  <ContextMenuItem onClick={() => onPinFolder(folder.id)}>
-                    <Star className={folderPins.includes(folder.id) ? 'fill-amber-400 text-amber-400' : ''} />
-                    {folderPins.includes(folder.id) ? 'Unpin folder' : 'Pin folder'}
-                  </ContextMenuItem>
-                  <div className="px-2 pt-1 text-xs text-muted-foreground">Folder icon</div>
-                  <div className="grid grid-cols-5">
-                    {iconChoices.map((icon) => (
-                      <ContextMenuItem
-                        key={icon}
-                        aria-label={'Use ' + icon}
-                        className="justify-center"
-                        onClick={() => onFolderIcon(folder.id, icon)}
-                      >
-                        {icon}
-                      </ContextMenuItem>
-                    ))}
-                  </div>
-                  {folderIcons[folder.id] && (
-                    <ContextMenuItem onClick={() => onFolderIcon(folder.id, '')}>
-                      Reset icon
+                {showMultiMenu ? (
+                  renderMultiContextMenuContent()
+                ) : (
+                  <ContextMenuContent className="vault-sidebar-menu w-52">
+                    <ContextMenuItem
+                      onClick={() => {
+                        setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
+                        onFolderAction('create', folder)
+                      }}
+                    >
+                      <FolderPlus />
+                      New folder
                     </ContextMenuItem>
-                  )}
-                  <ContextMenuSeparator />
-                  <ContextMenuItem onClick={() => onFolderAction('rename', folder)}>
-                    <Pencil />
-                    Rename
-                  </ContextMenuItem>
-                  <ContextMenuItem
-                    variant="destructive"
-                    onClick={() => onFolderAction('delete', folder)}
-                  >
-                    <Trash2 />
-                    Delete
-                  </ContextMenuItem>
-                </ContextMenuContent>
+                    <ContextMenuItem
+                      onClick={() => {
+                        setExpandedFolders((prev) => ({ ...prev, [folder.id]: true }))
+                        onFolderAction('file', folder)
+                      }}
+                    >
+                      <FilePlus />
+                      New file
+                    </ContextMenuItem>
+                    <ContextMenuItem onClick={() => onPinFolder(folder.id)}>
+                      <Star className={folderPins.includes(folder.id) ? 'fill-amber-400 text-amber-400' : ''} />
+                      {folderPins.includes(folder.id) ? 'Unpin folder' : 'Pin folder'}
+                    </ContextMenuItem>
+                    <div className="px-2 pt-1 text-xs text-muted-foreground">Folder icon</div>
+                    <div className="grid grid-cols-5">
+                      {iconChoices.map((icon) => (
+                        <ContextMenuItem
+                          key={icon}
+                          aria-label={'Use ' + icon}
+                          className="justify-center"
+                          onClick={() => onFolderIcon(folder.id, icon)}
+                        >
+                          {icon}
+                        </ContextMenuItem>
+                      ))}
+                    </div>
+                    {folderIcons[folder.id] && (
+                      <ContextMenuItem onClick={() => onFolderIcon(folder.id, '')}>
+                        Reset icon
+                      </ContextMenuItem>
+                    )}
+                    <ContextMenuSeparator />
+                    <ContextMenuItem onClick={() => onFolderAction('rename', folder)}>
+                      <Pencil />
+                      Rename
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      variant="destructive"
+                      onClick={() => onFolderAction('delete', folder)}
+                    >
+                      <Trash2 />
+                      Delete
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                )}
               </ContextMenu>
 
               {hasChildren && (
@@ -859,6 +1096,12 @@ export const AppSidebar = memo(function AppSidebar({
               className="vault-tree"
               aria-label="Files"
               data-drop-target={dropTarget === 'root' ? 'true' : undefined}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && selectedItems.size > 0) {
+                  e.stopPropagation()
+                  clearSelection()
+                }
+              }}
               onDragOver={(e) => {
                 if (!dragItem) return
                 e.preventDefault()

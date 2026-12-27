@@ -2271,6 +2271,78 @@ export default function Dashboard(): JSX.Element {
           if (openTabIds.includes(note.id)) closeTab(note.id)
           if (selected?.id === note.id) setSelectedId(undefined)
         }}
+        onDeleteItems={(targetNotes, targetFolders) => {
+          const now = currentTimestamp()
+          const subtreeIds = new Set<NoteFolder['id']>()
+          for (const folder of targetFolders) {
+            for (const id of collectFolderSubtree(folder.id, customFolders)) {
+              subtreeIds.add(id)
+            }
+          }
+          const noteIds = new Set(targetNotes.map((n) => n.id))
+          let foldersOk = true
+          if (subtreeIds.size > 0) {
+            const nextFolders = customFolders.map((item) =>
+              subtreeIds.has(item.id)
+                ? { ...item, trashed: true, trashedAt: item.trashedAt ?? now }
+                : item
+            )
+            foldersOk = saveFolders(nextFolders)
+          }
+          if (!foldersOk) return
+          const trashedNoteIds = new Set<string>()
+          const nextNotes = notes.map((note) => {
+            const shouldTrash =
+              !note.trashed &&
+              (noteIds.has(note.id) || (!!note.folder && subtreeIds.has(note.folder)))
+            if (shouldTrash) {
+              trashedNoteIds.add(note.id)
+              return { ...note, trashed: true, trashedAt: now }
+            }
+            return note
+          })
+          if (trashedNoteIds.size > 0) {
+            saveNotes(nextNotes)
+            for (const id of trashedNoteIds) {
+              if (openTabIds.includes(id)) closeTab(id)
+            }
+            if (selected?.id && trashedNoteIds.has(selected.id)) setSelectedId(undefined)
+          }
+          if (subtreeIds.has(view as NoteFolder['id'])) {
+            navigate('all')
+          }
+        }}
+        onToggleFavoriteNotes={(targetNotes, favorite) => {
+          const noteIds = new Set(targetNotes.map((n) => n.id))
+          saveNotes(notes.map((n) => (noteIds.has(n.id) ? { ...n, favorite } : n)))
+        }}
+        onToggleNotesTag={(targetNotes, tag, add) => {
+          const noteIds = new Set(targetNotes.map((n) => n.id))
+          saveNotes(
+            notes.map((n) => {
+              if (!noteIds.has(n.id)) return n
+              if (add) {
+                return n.tags.includes(tag) ? n : { ...n, tags: [...n.tags, tag] }
+              }
+              return n.tags.includes(tag) ? { ...n, tags: n.tags.filter((t) => t !== tag) } : n
+            })
+          )
+        }}
+        onPinFolders={(folderIds, pin) => {
+          const idSet = new Set(folderIds)
+          setFolderPins((prev) =>
+            pin
+              ? [...prev, ...folderIds.filter((id) => !prev.includes(id))]
+              : prev.filter((id) => !idSet.has(id))
+          )
+        }}
+        onSetFoldersIcon={(folderIds, icon) => {
+          setIcons((prev) => {
+            const next = { ...prev }
+            for (const id of folderIds) next[id] = icon
+            return next
+          })
+        }}
         onCreateTag={(tag) => createTag(tag)}
         onDeleteTag={deleteTag}
         shortcut={keys.Settings}

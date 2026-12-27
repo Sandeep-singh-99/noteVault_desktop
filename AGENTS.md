@@ -4,7 +4,7 @@
 
 NoteVault is a local-first desktop app built with Electron, Electron Vite, React, TypeScript, Tailwind CSS, and shadcn-style components. It organizes notes, folders, tags, favorites, and Trash in a vault on the user's drive. It also edits Markdown and MDX, Word documents, spreadsheets and CSV, presentations, Excalidraw boards, and text-based data files.
 
-The public repository is [Sandeep-singh-99/noteVault_desktop](https://github.com/Sandeep-singh-99/noteVault_desktop). The latest verified release at the time of this handoff was [v1.0.1](https://github.com/Sandeep-singh-99/noteVault_desktop/releases/tag/v1.0.1), built from commit `4aa3304`. Both v1.0.0 and v1.0.1 published Windows x64 and Fedora-compatible x64 downloads. Check the actual checkout, local and remote tags, and GitHub Releases before assuming which version is current.
+The public repository is [Sandeep-singh-99/noteVault_desktop](https://github.com/Sandeep-singh-99/noteVault_desktop). The latest verified release at the time of this handoff was [v1.6.2](https://github.com/Sandeep-singh-99/noteVault_desktop/releases/tag/v1.6.2), built from commit `debbb7a`. Releases through v1.6.2 published Windows x64 and Fedora-compatible x64 downloads. Check the actual checkout, local and remote tags, and GitHub Releases before assuming which version is current.
 
 ## Where to work
 
@@ -38,18 +38,18 @@ npm test
 npm run build
 ```
 
-Use `npm run dev` for interactive checks. An app build, a packaged installer, and an installed-app upgrade are separate checks. Report which ones passed. The 23-test suite, release assets, and update manifests were verified at v1.0.1. A live upgrade and the appearance of an existing pinned Windows icon were still unverified.
+Use `npm run dev` for interactive checks. An app build, a packaged installer, and an installed-app upgrade are separate checks. Report which ones passed. The 105-test suite (28 test files), release assets, and update manifests were verified at v1.6.2. A live upgrade and the appearance of an existing pinned Windows icon remain unverified.
 
 ## Commit and release
 
 1. Inspect `git status --short --branch`, the relevant diff, and recent commits. Preserve the user's changes and stage only the files that belong in the commit. Check `git diff --cached --check` and review the staged diff.
 2. Use a short commit subject that describes the change. A feature or fix branch is useful for organizing work. A normal push to `main` or a feature branch leaves the release workflow idle.
 3. Follow the user's requested scope for commits, pushes, and publication. For an authorized release, set the same version in `package.json` and the root entries of `package-lock.json`. Use the next suitable version, such as a patch bump for a fix. Review the version diff, run the checks, commit, and push the release commit. Check the remote tag before creating it.
-4. Push only the matching release tag. Pushing the tag starts **Release NoteVault** automatically and publishes after both platform jobs and asset checks succeed. For example, if the next release is 1.0.2:
+4. Push only the matching release tag. Pushing the tag starts **Release NoteVault** automatically and publishes after both platform jobs and asset checks succeed. For example, if the next release is 1.6.3:
 
    ```sh
-   git tag -a v1.0.2 -m "NoteVault v1.0.2"
-   git push origin refs/tags/v1.0.2
+   git tag -a v1.6.3 -m "NoteVault v1.6.3"
+   git push origin refs/tags/v1.6.3
    ```
 
 5. Follow the GitHub Actions run to completion. Verify the public release contains both installers, both manifests, and the Windows blockmap. Check that each manifest references the expected version, filename, and size. If an upload fails, the workflow can resume the draft. Use a new version for changes to an already published release.

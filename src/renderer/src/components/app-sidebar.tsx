@@ -1005,60 +1005,60 @@ export const AppSidebar = memo(function AppSidebar({
               </DialogTitle>
               <DialogDescription>Details for this workspace file.</DialogDescription>
               {propertiesNote && (
-                <dl className="divide-y divide-border/70 rounded-lg border border-border bg-muted/20 px-3.5 text-sm">
-                  <div className="flex items-center justify-between gap-4 py-2.5">
-                    <dt className="text-muted-foreground">Name</dt>
-                    <dd className="truncate font-medium text-foreground">
+                <dl className="min-w-0 divide-y divide-border/70 rounded-lg border border-border bg-muted/20 px-3.5 text-sm">
+                  <div className="flex min-w-0 items-start justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">Name</dt>
+                    <dd className="min-w-0 text-right font-medium text-foreground wrap-anywhere">
                       {propertiesNote.fileName ??
                         (propertiesNote.title.trim() || 'Untitled note')}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2.5">
-                    <dt className="text-muted-foreground">Type</dt>
+                  <div className="flex min-w-0 items-center justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">Type</dt>
                     <dd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-foreground">
                       {propertiesNote.fileName?.includes('.')
                         ? `.${propertiesNote.fileName.split('.').pop()?.toLowerCase()}`
                         : '.mdx'}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2.5">
-                    <dt className="text-muted-foreground">Folder</dt>
-                    <dd className="truncate text-foreground">
+                  <div className="flex min-w-0 items-start justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">Folder</dt>
+                    <dd className="min-w-0 text-right text-foreground wrap-anywhere">
                       {folders.find((f) => f.id === propertiesNote.folder)?.title ??
                         propertiesNote.folder ??
                         'Unfiled'}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2.5">
-                    <dt className="text-muted-foreground">Created</dt>
-                    <dd className="tabular-nums text-foreground">
+                  <div className="flex min-w-0 items-center justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">Created</dt>
+                    <dd className="text-right tabular-nums text-foreground">
                       {new Date(propertiesNote.createdAt ?? propertiesNote.updatedAt).toLocaleString()}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2.5">
-                    <dt className="text-muted-foreground">Modified</dt>
-                    <dd className="tabular-nums text-foreground">
+                  <div className="flex min-w-0 items-center justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">Modified</dt>
+                    <dd className="text-right tabular-nums text-foreground">
                       {new Date(propertiesNote.updatedAt).toLocaleString()}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2.5">
-                    <dt className="text-muted-foreground">Size</dt>
+                  <div className="flex min-w-0 items-center justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">Size</dt>
                     <dd className="tabular-nums text-foreground">
                       {new Blob([propertiesNote.body]).size.toLocaleString()} bytes
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-4 py-2.5">
-                    <dt className="text-muted-foreground">Favorite</dt>
+                  <div className="flex min-w-0 items-center justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">Favorite</dt>
                     <dd className="text-foreground">{propertiesNote.favorite ? 'Yes' : 'No'}</dd>
                   </div>
-                  <div className="flex items-start justify-between gap-4 py-2.5">
-                    <dt className="text-muted-foreground">Tags</dt>
-                    <dd className="flex flex-wrap justify-end gap-1 text-foreground">
+                  <div className="flex min-w-0 items-start justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">Tags</dt>
+                    <dd className="flex min-w-0 flex-wrap justify-end gap-1 text-foreground">
                       {propertiesNote.tags.length > 0 ? (
                         propertiesNote.tags.map((t) => (
                           <span
                             key={t}
-                            className="rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground"
+                            className="max-w-full rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground wrap-anywhere"
                           >
                             #{t}
                           </span>

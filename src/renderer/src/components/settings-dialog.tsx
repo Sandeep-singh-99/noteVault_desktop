@@ -135,7 +135,7 @@ export function SettingsDialog({
   const isMobile = useIsMobile()
   const installing = restarting || update?.status === 'installing'
   const unsavedSettings =
-    vaultName.trim() !== initialVaultName || vaultPath.trim() !== initialVaultPath
+    vaultName.trim() !== initialVaultName.trim() || vaultPath.trim() !== initialVaultPath.trim()
 
   useEffect(() => {
     const api = window.api?.updates
@@ -649,34 +649,57 @@ export function SettingsDialog({
             </div>
 
             {/* Footer */}
-            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-muted/30 px-4 py-3 md:px-6">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={saving || installing}
-                onClick={() => onOpenChange(false)}
-                className="vault-settings-cancel"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={saving || saved || installing}
-                className="vault-create vault-settings-save"
-              >
-                {saved ? (
-                  <span className="flex items-center gap-1.5">
-                    <Check className="size-3.5" />
-                    Saved
-                  </span>
-                ) : saving ? (
-                  'Saving…'
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-muted/30 px-4 py-3 md:px-6">
+              <p className="text-xs text-muted-foreground">
+                {saved
+                  ? 'Vault settings saved.'
+                  : unsavedSettings
+                    ? 'Unsaved vault changes.'
+                    : 'Other changes apply immediately.'}
+              </p>
+              <div className="flex items-center gap-2">
+                {unsavedSettings || saving || saved ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={saving || installing}
+                      onClick={() => onOpenChange(false)}
+                      className="vault-settings-cancel"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={saving || saved || installing || !unsavedSettings}
+                      className="vault-create vault-settings-save"
+                    >
+                      {saved ? (
+                        <span className="flex items-center gap-1.5">
+                          <Check className="size-3.5" />
+                          Saved
+                        </span>
+                      ) : saving ? (
+                        'Saving…'
+                      ) : (
+                        'Save Changes'
+                      )}
+                    </Button>
+                  </>
                 ) : (
-                  'Save Changes'
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={installing}
+                    onClick={() => onOpenChange(false)}
+                  >
+                    Done
+                  </Button>
                 )}
-              </Button>
+              </div>
             </div>
           </div>
         </Tabs.Root>

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { readPanels, writePanels } from './widget-parts'
 import { progressValue, treeLines } from './mdx-block-data'
+import { tokenizeTerminalLine } from './mdx-terminal-data'
 
 interface Props {
   language: string
@@ -305,7 +306,17 @@ export function DeveloperBlock({ language, value, onChange }: Props): JSX.Elemen
                   }
                 >
                   <span aria-hidden="true">{diff ? i + 1 : '$'}</span>
-                  {line || ' '}
+                  {diff
+                    ? line || ' '
+                    : tokenizeTerminalLine(line).map((token, t) =>
+                        token.kind === 'text' ? (
+                          token.text
+                        ) : (
+                          <span key={t} className="nv-tok" data-kind={token.kind}>
+                            {token.text}
+                          </span>
+                        )
+                      )}
                 </div>
               ))}
         </div>

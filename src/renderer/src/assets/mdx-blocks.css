@@ -437,6 +437,36 @@
   text-align: center;
   user-select: none;
 }
+.nv-command .nv-tok {
+  display: inline;
+  min-width: 0;
+  text-align: left;
+  user-select: text;
+}
+.nv-tok[data-kind='cmd'] {
+  color: light-dark(#1d4ed8, #78adff);
+  font-weight: 600;
+}
+.nv-tok[data-kind='flag'] {
+  color: light-dark(#0f766e, #5eead4);
+}
+.nv-tok[data-kind='string'] {
+  color: light-dark(#15803d, #86efac);
+}
+.nv-tok[data-kind='var'] {
+  color: light-dark(#7e22ce, #d8b4fe);
+}
+.nv-tok[data-kind='operator'] {
+  color: light-dark(#b45309, #fcd34d);
+  font-weight: 600;
+}
+.nv-tok[data-kind='number'] {
+  color: light-dark(#c2410c, #fdba74);
+}
+.nv-tok[data-kind='comment'] {
+  color: var(--muted-ink);
+  font-style: italic;
+}
 .nv-command[data-diff='add'] {
   --diff: light-dark(#146344, #8ae4b5);
 }

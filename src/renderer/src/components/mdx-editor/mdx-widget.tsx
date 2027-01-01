@@ -12,6 +12,9 @@ import { Video, Gallery } from './mdx-media-blocks'
 import { DateStamp } from './mdx-date'
 import { Flowchart } from './mdx-flowchart'
 import { ExcalidrawEmbed } from './mdx-excalidraw'
+import { NoteLinkEmbed } from './mdx-note-link'
+import { BookmarkBlock } from './mdx-bookmark'
+import { AttachmentBlock } from './mdx-attachment'
 import { tocEntries, readToc, readPanels, writePanels } from './widget-parts'
 import { slashCommands } from './slash-commands'
 import { lazy, Suspense, useContext, useState, type JSX } from 'react'
@@ -20,32 +23,6 @@ import 'katex/dist/katex.min.css'
 import { VaultContext, InsertContext } from './mdx-context'
 import { MdxCodeFrame } from './mdx-code-frame'
 import { markdownPreview } from './markdown-preview'
-
-function parseAttachment(value: string): { name: string; data: string } | undefined {
-  try {
-    const { name, data } = JSON.parse(value)
-    if (
-      typeof name === 'string' &&
-      typeof data === 'string' &&
-      /^[A-Za-z0-9+/]*={0,2}$/.test(data) &&
-      data.length % 4 === 0
-    )
-      return { name, data }
-  } catch {
-    /* A source edit may be incomplete. */
-  }
-  return undefined
-}
-function Attachment({ value }: { value: string }): JSX.Element {
-  const file = parseAttachment(value)
-  return file ? (
-    <a download={file.name} href={'data:application/octet-stream;base64,' + file.data}>
-      Download {file.name}
-    </a>
-  ) : (
-    <span>Invalid file attachment</span>
-  )
-}
 
 const Equation = lazy(() => import('./mdx-equation'))
 type Change = (value: string) => void
@@ -287,31 +264,17 @@ export function MdxWidget({
         )
       }
       case 'nv-file':
-        return <Attachment value={value} />
+        return <AttachmentBlock value={value} onEdit={edit} />
       case 'nv-excalidraw': {
         const note = notes.find((item) => item.id === value.trim() && !item.trashed)
         return <ExcalidrawEmbed note={note} onOpen={openNote} onEdit={edit} />
       }
       case 'nv-note': {
         const note = notes.find((item) => item.id === value.trim() && !item.trashed)
-        if (!note) return <span>Note unavailable</span>
-        return (
-          <button type="button" onClick={() => openNote(note)}>
-            ↗ {note.title || note.fileName || 'Untitled note'}
-          </button>
-        )
+        return <NoteLinkEmbed note={note} onOpen={openNote} onEdit={edit} />
       }
-      case 'nv-bookmark': {
-        const url = URL.parse(value.trim())
-        if (!url || !/^https?:$/.test(url.protocol)) return <span>Invalid web address</span>
-        return (
-          <a href={url.href} target="_blank" rel="noopener noreferrer">
-            <strong>{url.hostname}</strong>
-            <br />
-            {url.href}
-          </a>
-        )
-      }
+      case 'nv-bookmark':
+        return <BookmarkBlock value={value} onChange={onChange} />
       case 'mermaid':
         return <Flowchart value={value} onChange={onChange} />
       case 'math':
@@ -370,28 +333,26 @@ export function MdxWidget({
   return (
     <div className="vault-mdx-widget">
       {render()}
-      {picker && picker.id !== 'youtube' && picker.id !== 'excalidraw' && onChange && (
-        <div className="nv-tools">
-          <button
-            type="button"
-            onClick={() =>
-              choose(
-                picker,
-                (text) => {
+      {picker &&
+        picker.id !== 'youtube' &&
+        picker.id !== 'excalidraw' &&
+        picker.id !== 'note' &&
+        picker.id !== 'bookmark' &&
+        picker.id !== 'file' &&
+        onChange && (
+          <div className="nv-tools">
+            <button
+              type="button"
+              onClick={() =>
+                choose(picker, (text) => {
                   if (text !== undefined) onChange(text)
-                },
-                picker.id === 'bookmark' ? value : ''
-              )
-            }
-          >
-            {picker.id === 'note'
-              ? 'Change linked note'
-              : picker.id === 'file'
-                ? 'Replace attachment'
-                : 'Edit bookmark'}
-          </button>
-        </div>
-      )}
+                })
+              }
+            >
+              Edit
+            </button>
+          </div>
+        )}
     </div>
   )
 }

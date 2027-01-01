@@ -94,7 +94,8 @@ export const slashCommands = [
     title: 'Web bookmark',
     search: 'bookmark url website',
     prefix: '/bookmark',
-    language: 'nv-bookmark'
+    language: 'nv-bookmark',
+    body: ''
   },
   {
     id: 'codegroup',

@@ -1,15 +1,26 @@
-import { useMemo, useState, type JSX } from 'react'
+import { useMemo, useRef, useState, type JSX } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
   CirclePlay,
   ExternalLink,
+  ImagePlus,
   Images,
+  Link2,
   Plus,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { imageUrl, readMarkdownImage, writeMarkdownImage } from './markdown-media'
 import { youtubeId } from './mdx-block-data'
 
@@ -157,12 +168,26 @@ export function Video({ value, edit }: { value: string; edit?: () => void }): JS
   )
 }
 
-function readFile(file: File): Promise<string> {
+interface PendingImage {
+  id: string
+  name: string
+  url: string
+  markdown: string
+}
+
+function readFile(file: File): Promise<PendingImage> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {
       const url = imageUrl(String(reader.result))
-      if (url) resolve(writeMarkdownImage({ url, alt: file.name.replace(/\.[^.]+$/, '') }))
+      const alt = file.name.replace(/\.[^.]+$/, '')
+      if (url)
+        resolve({
+          id: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name,
+          url,
+          markdown: writeMarkdownImage({ url, alt })
+        })
       else reject(new Error('Invalid image'))
     }
     reader.onerror = () => reject(reader.error)
@@ -170,69 +195,344 @@ function readFile(file: File): Promise<string> {
   })
 }
 
+const allowedImageType = /^image\/(png|jpeg|webp|gif)$/
+
 function GalleryPicker({ add }: { add: (lines: string[]) => void }): JSX.Element {
+  const [mode, setMode] = useState<'upload' | 'url'>('upload')
   const [url, setUrl] = useState('')
   const [caption, setCaption] = useState('')
-  const [files, setFiles] = useState<string[]>([])
+  const [files, setFiles] = useState<PendingImage[]>([])
+  const [stagedUrls, setStagedUrls] = useState<PendingImage[]>([])
   const [busy, setBusy] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
-  const link = imageUrl(url)
+  const [previewFailedUrl, setPreviewFailedUrl] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const link = imageUrl(url.trim())
+
+  function stageCurrentUrl(): void {
+    const trimmed = url.trim()
+    if (!trimmed) return
+    const valid = imageUrl(trimmed)
+    if (!valid) {
+      setError('Enter a valid HTTP or HTTPS image URL.')
+      return
+    }
+    const cleanCaption = caption.trim()
+    setStagedUrls((prev) => [
+      ...prev,
+      {
+        id: `url-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: cleanCaption || valid,
+        url: valid,
+        markdown: writeMarkdownImage({ url: valid, alt: cleanCaption })
+      }
+    ])
+    setUrl('')
+    setCaption('')
+    setPreviewFailedUrl('')
+    setError('')
+  }
+
+  async function ingestFiles(selected: File[]): Promise<void> {
+    if (!selected.length) return
+    setError('')
+    const invalid = selected.some((file) => !allowedImageType.test(file.type))
+    if (invalid) {
+      setError('Choose PNG, JPEG, WebP, or GIF images.')
+      return
+    }
+    setBusy(true)
+    try {
+      const next = await Promise.all(selected.map(readFile))
+      setFiles((prev) => [...prev, ...next])
+    } catch {
+      setError('Could not read the selected images.')
+    } finally {
+      setBusy(false)
+      if (inputRef.current) inputRef.current.value = ''
+    }
+  }
+
+  const pendingUrlCount = stagedUrls.length + (link ? 1 : 0)
+  const totalReady = mode === 'upload' ? files.length : pendingUrlCount
+  const canSubmit = !busy && totalReady > 0 && !(mode === 'url' && url.trim() && !link)
+
+  const submitLabel = busy
+    ? 'Reading images…'
+    : totalReady > 1
+      ? `Add ${totalReady} images`
+      : 'Add image'
+
   return (
     <form
-      className="grid gap-3"
+      className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        if (busy || (!link && !files.length)) return
-        add(link ? [...files, writeMarkdownImage({ url: link, alt: caption })] : files)
+        if (!canSubmit) return
+        if (mode === 'upload') {
+          add(files.map((item) => item.markdown))
+          return
+        }
+        const items = [...stagedUrls.map((item) => item.markdown)]
+        if (link) items.push(writeMarkdownImage({ url: link, alt: caption.trim() }))
+        add(items)
       }}
     >
-      <label>
-        Choose images
-        <input
-          className="block w-full py-2"
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          multiple
-          disabled={busy}
-          onChange={async (e) => {
-            const selected = Array.from(e.target.files ?? [])
-            setFiles([])
+      <div className="flex rounded-lg bg-muted p-1" role="group" aria-label="Image source">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="flex-1 text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+          aria-pressed={mode === 'upload'}
+          onClick={() => {
+            setMode('upload')
             setError('')
-            if (selected.some((file) => !/^image\/(png|jpeg|webp|gif)$/.test(file.type))) {
-              setError('Choose PNG, JPEG, WebP or GIF images.')
-              return
-            }
-            setBusy(true)
-            try {
-              setFiles(await Promise.all(selected.map(readFile)))
-            } catch {
-              setError('Could not read the selected images.')
-            } finally {
-              setBusy(false)
-            }
           }}
-        />
-      </label>
-      <input
-        className="rounded border p-2"
-        placeholder="Or paste an image URL"
-        aria-label="Image URL"
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-      />
-      {url && (
-        <input
-          className="rounded border p-2"
-          placeholder="Caption"
-          aria-label="Caption"
-          value={caption}
-          onChange={(e) => setCaption(e.target.value)}
-        />
+        >
+          <ImagePlus size={14} aria-hidden="true" />
+          Upload files
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="flex-1 text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+          aria-pressed={mode === 'url'}
+          onClick={() => {
+            setMode('url')
+            setError('')
+          }}
+        >
+          <Link2 size={14} aria-hidden="true" />
+          Image URL
+        </Button>
+      </div>
+
+      {mode === 'upload' ? (
+        <div className="grid gap-3">
+          <div
+            className="nv-gallery-dropzone"
+            data-dragging={dragging ? 'true' : undefined}
+            data-busy={busy ? 'true' : undefined}
+            onDragOver={(e) => {
+              e.preventDefault()
+              if (!busy) setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragging(false)
+              if (busy) return
+              void ingestFiles(Array.from(e.dataTransfer.files))
+            }}
+          >
+            <input
+              ref={inputRef}
+              id="nv-gallery-file-input"
+              className="sr-only"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              multiple
+              disabled={busy}
+              onChange={(e) => {
+                void ingestFiles(Array.from(e.target.files ?? []))
+              }}
+            />
+            <span className="nv-gallery-dropzone-icon" aria-hidden="true">
+              <ImagePlus size={20} />
+            </span>
+            <div className="grid gap-0.5 text-center">
+              <p className="text-sm font-medium text-foreground">
+                {dragging ? 'Drop images here' : 'Drop images or browse'}
+              </p>
+              <p className="text-xs text-muted-foreground">PNG, JPEG, WebP, or GIF</p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => inputRef.current?.click()}
+            >
+              Choose files
+            </Button>
+          </div>
+
+          {files.length > 0 && (
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>
+                  {files.length} {files.length === 1 ? 'image' : 'images'} selected
+                </span>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                  onClick={() => setFiles([])}
+                >
+                  Clear all
+                </button>
+              </div>
+              <div className="grid max-h-48 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
+                {files.map((item) => (
+                  <div key={item.id} className="nv-gallery-staged">
+                    <img src={item.url} alt={item.name} />
+                    <button
+                      type="button"
+                      className="nv-gallery-staged-remove"
+                      aria-label={`Remove ${item.name}`}
+                      onClick={() => setFiles((prev) => prev.filter((f) => f.id !== item.id))}
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          <div className="grid gap-1.5">
+            <label htmlFor="nv-gallery-url" className="text-xs font-medium text-foreground">
+              Image address
+            </label>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Link2
+                  size={15}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  id="nv-gallery-url"
+                  autoFocus
+                  placeholder="https://example.com/image.png"
+                  value={url}
+                  onChange={(e) => {
+                    setUrl(e.target.value)
+                    setPreviewFailedUrl('')
+                    setError('')
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && url.trim()) {
+                      e.preventDefault()
+                      stageCurrentUrl()
+                    }
+                  }}
+                  className="pl-9 pr-8"
+                />
+                {url && (
+                  <button
+                    type="button"
+                    aria-label="Clear URL"
+                    onClick={() => {
+                      setUrl('')
+                      setPreviewFailedUrl('')
+                      setError('')
+                    }}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!link}
+                onClick={stageCurrentUrl}
+              >
+                <Plus size={14} aria-hidden="true" />
+                Add
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid gap-1.5">
+            <label htmlFor="nv-gallery-caption" className="text-xs font-medium text-foreground">
+              Caption <span className="font-normal text-muted-foreground">(optional)</span>
+            </label>
+            <Input
+              id="nv-gallery-caption"
+              placeholder="Describe this image…"
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && link) {
+                  e.preventDefault()
+                  stageCurrentUrl()
+                }
+              }}
+            />
+          </div>
+
+          {link && (
+            <div className="nv-gallery-url-preview">
+              {previewFailedUrl === link ? (
+                <span className="text-xs text-muted-foreground">
+                  Preview unavailable — you can still add this URL.
+                </span>
+              ) : (
+                <img
+                  src={link}
+                  alt={caption.trim() || 'URL preview'}
+                  referrerPolicy="no-referrer"
+                  onError={() => setPreviewFailedUrl(link)}
+                />
+              )}
+            </div>
+          )}
+
+          {stagedUrls.length > 0 && (
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>
+                  {stagedUrls.length} {stagedUrls.length === 1 ? 'URL' : 'URLs'} queued
+                </span>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                  onClick={() => setStagedUrls([])}
+                >
+                  Clear all
+                </button>
+              </div>
+              <div className="grid max-h-40 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
+                {stagedUrls.map((item) => (
+                  <div key={item.id} className="nv-gallery-staged">
+                    <img src={item.url} alt={item.name} referrerPolicy="no-referrer" />
+                    <button
+                      type="button"
+                      className="nv-gallery-staged-remove"
+                      aria-label={`Remove ${item.name}`}
+                      onClick={() => setStagedUrls((prev) => prev.filter((u) => u.id !== item.id))}
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
-      {(error || (url && !link)) && <p role="alert">{error || 'Enter a valid image URL.'}</p>}
-      <Button type="submit" disabled={busy || !!error || (url ? !link : !files.length)}>
-        {busy ? 'Reading images…' : 'Add images'}
-      </Button>
+
+      {(error || (mode === 'url' && url.trim() && !link)) && (
+        <p role="alert" className="text-xs font-medium text-destructive">
+          {error || 'Enter a valid HTTP or HTTPS image URL.'}
+        </p>
+      )}
+
+      <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+        <DialogClose render={<Button type="button" variant="ghost" size="sm" />}>
+          Cancel
+        </DialogClose>
+        <Button type="submit" size="sm" disabled={!canSubmit}>
+          {submitLabel}
+        </Button>
+      </div>
     </form>
   )
 }
@@ -406,8 +706,13 @@ export function Gallery({ value, onChange }: { value: string; onChange?: Finish 
 
       {adding && onChange && (
         <Dialog open onOpenChange={setAdding}>
-          <DialogContent>
-            <DialogTitle>Add to gallery</DialogTitle>
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader className="gap-1 pr-6">
+              <DialogTitle>Add to gallery</DialogTitle>
+              <DialogDescription>
+                Upload images from your device or paste an image link.
+              </DialogDescription>
+            </DialogHeader>
             <GalleryPicker
               add={(items) => {
                 onChange([...lines, ...items].join('\n'))

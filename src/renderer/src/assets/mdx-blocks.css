@@ -90,9 +90,48 @@
   background: var(--paper);
   padding: 16px;
 }
+.vault-mdx-widget:has(> .nv-structure[data-kind='nv-card']) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
 .nv-structure[data-kind='nv-card'] {
-  border-inline-start: 3px solid var(--accent-ink);
-  padding-left: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-inline-start: 4px solid var(--accent-ink);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--list) 60%, var(--paper));
+  transition: border-color 140ms ease;
+}
+.nv-structure[data-kind='nv-card']:hover,
+.nv-structure[data-kind='nv-card']:focus-within {
+  border-color: color-mix(in srgb, var(--accent-ink) 40%, var(--rule));
+  border-inline-start-color: var(--accent-ink);
+}
+.nv-structure[data-kind='nv-card'] .nv-entry-copy {
+  display: grid;
+  gap: 4px;
+}
+.nv-structure[data-kind='nv-card'] .nv-entry-copy :is(strong, .nv-heading) {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.nv-structure[data-kind='nv-card'] .nv-entry-copy :is(textarea, .nv-description) {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted-ink);
+}
+.nv-structure[data-kind='nv-card'] .nv-entry-copy :is(input.nv-heading, textarea):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv-structure[data-kind='nv-card'] {
+    transition: none;
+  }
 }
 .nv-entry {
   display: flex;
@@ -126,15 +165,145 @@
   font-size: 13px;
   font-weight: 650;
 }
-.nv-structure[data-kind='nv-timeline'] .nv-node {
-  width: 11px;
-  height: 11px;
-  margin: 6px 7px;
-  background: var(--accent-ink);
-  box-shadow: 0 0 0 4px var(--selection);
+.vault-mdx-widget:has(> .nv-structure[data-kind='nv-timeline']) {
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
 }
-.nv-structure[data-kind='nv-timeline'] .nv-entry::before {
-  top: 21px;
+.nv-timeline-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--list);
+  font-size: 13px;
+}
+.nv-timeline-header-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+.nv-timeline-header-title svg {
+  color: var(--accent-ink);
+}
+.nv-timeline-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-ink);
+}
+.nv-timeline-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink) !important;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nv-timeline-add:hover {
+  background: var(--hover);
+  text-decoration: none !important;
+}
+.nv-timeline-add:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+.nv-timeline-list {
+  padding: 14px 14px 14px 12px;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-entry {
+  gap: 10px;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-entry:has(+ .nv-entry) {
+  padding-bottom: 12px;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-node {
+  width: 12px;
+  height: 12px;
+  margin: 14px 6px 0;
+  background: var(--accent-ink);
+  border: 2px solid var(--paper);
+  box-shadow: 0 0 0 3px var(--selection);
+  z-index: 1;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-entry:has(+ .nv-entry)::before {
+  left: 11px;
+  top: 28px;
+  bottom: -14px;
+  width: 2px;
+  background: color-mix(in srgb, var(--selection-line) 75%, var(--rule));
+}
+.nv-structure[data-kind='nv-timeline'] .nv-entry-copy {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--list) 55%, var(--paper));
+  transition: border-color 140ms ease;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-entry:hover .nv-entry-copy,
+.nv-structure[data-kind='nv-timeline'] .nv-entry:focus-within .nv-entry-copy {
+  border-color: color-mix(in srgb, var(--accent-ink) 38%, var(--rule));
+}
+.nv-structure[data-kind='nv-timeline'] .nv-when {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--selection);
+  color: var(--accent-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.nv-structure[data-kind='nv-timeline'] input.nv-when {
+  min-width: 110px;
+  margin-bottom: 2px;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-entry-copy :is(input.nv-heading, textarea):focus-visible,
+.nv-structure[data-kind='nv-timeline'] input.nv-when:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-entry-tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-entry:is(:hover, :focus-within) .nv-entry-tools {
+  opacity: 1;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-entry-copy strong {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.nv-structure[data-kind='nv-timeline'] .nv-description {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv-structure[data-kind='nv-timeline'] .nv-entry-copy,
+  .nv-structure[data-kind='nv-timeline'] .nv-entry-tools {
+    transition: none;
+  }
 }
 .nv-entry-copy {
   flex: 1;

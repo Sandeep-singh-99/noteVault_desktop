@@ -10,7 +10,8 @@ import {
   Plus,
   X,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  CalendarClock
 } from 'lucide-react'
 import { readPanels, writePanels } from './widget-parts'
 import { progressValue, treeLines } from './mdx-block-data'
@@ -113,98 +114,117 @@ export function StructuredBlock({ language, value, onChange }: Props): JSX.Eleme
     next.splice(to, 0, ...next.splice(i, 1))
     save(next)
   }
+  function addEntry(): void {
+    save([...parts, timeline ? 'New date\nNew event\n' : 'New step\n'])
+  }
   return (
     <section className="nv-structure" data-kind={language}>
-      {parts.map((part, i) => {
-        const lines = part.split('\n')
-        const date = timeline ? (lines.shift() ?? '') : ''
-        const title = lines.shift() ?? ''
-        const body = lines.join('\n')
-        function update(heading: string, description: string, when = date): void {
-          const next = [...parts]
-          next[i] = (timeline ? when + '\n' : '') + heading + '\n' + description
-          save(next)
-        }
-        return (
-          <div className="nv-entry" key={i}>
-            {!card && (
-              <span className="nv-node" aria-hidden="true">
-                {!timeline && i + 1}
-              </span>
-            )}
-            <div className="nv-entry-copy">
-              {timeline &&
-                (onChange ? (
-                  <input
-                    className="nv-when"
-                    aria-label={'Event date ' + (i + 1)}
-                    placeholder="Date or milestone"
-                    value={date}
-                    onChange={(e) => update(title, body, e.target.value)}
-                  />
+      {timeline && (
+        <header className="nv-timeline-header">
+          <span className="nv-timeline-header-title">
+            <CalendarClock size={15} aria-hidden="true" />
+            <strong>Timeline</strong>
+            <span className="nv-timeline-count">
+              {parts.length} {parts.length === 1 ? 'event' : 'events'}
+            </span>
+          </span>
+          {onChange && (
+            <button type="button" className="nv-timeline-add" onClick={addEntry}>
+              <Plus size={13} aria-hidden="true" />
+              Add event
+            </button>
+          )}
+        </header>
+      )}
+      <div className={timeline ? 'nv-timeline-list' : undefined}>
+        {parts.map((part, i) => {
+          const lines = part.split('\n')
+          const date = timeline ? (lines.shift() ?? '') : ''
+          const title = lines.shift() ?? ''
+          const body = lines.join('\n')
+          function update(heading: string, description: string, when = date): void {
+            const next = [...parts]
+            next[i] = (timeline ? when + '\n' : '') + heading + '\n' + description
+            save(next)
+          }
+          return (
+            <div className="nv-entry" key={i}>
+              {!card && (
+                <span className="nv-node" aria-hidden="true">
+                  {!timeline && i + 1}
+                </span>
+              )}
+              <div className="nv-entry-copy">
+                {timeline &&
+                  (onChange ? (
+                    <input
+                      className="nv-when"
+                      aria-label={'Event date ' + (i + 1)}
+                      placeholder="Date or milestone"
+                      value={date}
+                      onChange={(e) => update(title, body, e.target.value)}
+                    />
+                  ) : (
+                    date.trim() && <span className="nv-when">{date}</span>
+                  ))}
+                {onChange ? (
+                  <>
+                    <input
+                      className="nv-heading"
+                      aria-label={noun + ' title ' + (i + 1)}
+                      placeholder={noun + ' title'}
+                      value={title}
+                      onChange={(e) => update(e.target.value, body)}
+                    />
+                    <textarea
+                      rows={1}
+                      aria-label={noun + ' description ' + (i + 1)}
+                      placeholder="Description"
+                      value={body}
+                      onChange={(e) => update(title, e.target.value)}
+                    />
+                  </>
                 ) : (
-                  <div className="nv-when">{date}</div>
-                ))}
-              {onChange ? (
-                <>
-                  <input
-                    className="nv-heading"
-                    aria-label={noun + ' title ' + (i + 1)}
-                    placeholder={noun + ' title'}
-                    value={title}
-                    onChange={(e) => update(e.target.value, body)}
-                  />
-                  <textarea
-                    rows={1}
-                    aria-label={noun + ' description ' + (i + 1)}
-                    placeholder="Description"
-                    value={body}
-                    onChange={(e) => update(title, e.target.value)}
-                  />
-                </>
-              ) : (
-                <>
-                  <strong>{title}</strong>
-                  <div className="nv-description">{body}</div>
-                </>
+                  <>
+                    <strong>{title}</strong>
+                    {body.trim() && <div className="nv-description">{body}</div>}
+                  </>
+                )}
+              </div>
+              {onChange && !card && parts.length > 1 && (
+                <div className="nv-entry-tools">
+                  <button
+                    type="button"
+                    disabled={!i}
+                    aria-label={'Move ' + noun + ' ' + (i + 1) + ' up'}
+                    onClick={() => move(i, i - 1)}
+                  >
+                    <ArrowUp size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={i === parts.length - 1}
+                    aria-label={'Move ' + noun + ' ' + (i + 1) + ' down'}
+                    onClick={() => move(i, i + 1)}
+                  >
+                    <ArrowDown size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={'Remove ' + noun + ' ' + (i + 1)}
+                    onClick={() => save(parts.filter((_, j) => j !== i))}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
               )}
             </div>
-            {onChange && !card && parts.length > 1 && (
-              <div className="nv-entry-tools">
-                <button
-                  type="button"
-                  disabled={!i}
-                  aria-label={'Move ' + noun + ' ' + (i + 1) + ' up'}
-                  onClick={() => move(i, i - 1)}
-                >
-                  <ArrowUp size={14} />
-                </button>
-                <button
-                  type="button"
-                  disabled={i === parts.length - 1}
-                  aria-label={'Move ' + noun + ' ' + (i + 1) + ' down'}
-                  onClick={() => move(i, i + 1)}
-                >
-                  <ArrowDown size={14} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={'Remove ' + noun + ' ' + (i + 1)}
-                  onClick={() => save(parts.filter((_, j) => j !== i))}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            )}
-          </div>
-        )
-      })}
-      {onChange && !card && (
+          )
+        })}
+      </div>
+      {onChange && !card && !timeline && (
         <div className="nv-tools">
-          <button
-            type="button"
-            onClick={() => save([...parts, timeline ? 'New date\nNew event\n' : 'New step\n'])}
-          >
+          <button type="button" onClick={addEntry}>
             <Plus size={14} />
             Add {noun.toLowerCase()}
           </button>

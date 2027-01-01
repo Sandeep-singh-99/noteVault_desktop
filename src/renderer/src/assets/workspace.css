@@ -2364,10 +2364,153 @@ input:focus-visible + .vault-folder-swatch {
 .vault-mdx-widget:has(> .nv-excalidraw-card),
 .vault-mdx-widget:has(> .nv-note-card),
 .vault-mdx-widget:has(> .nv-bookmark-card),
-.vault-mdx-widget:has(> .nv-file-card) {
+.vault-mdx-widget:has(> .nv-file-card),
+.vault-mdx-widget:has(> .nv-equation-card) {
   padding: 0;
   border: 0;
   background: transparent;
+}
+.nv-equation-card {
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.nv-equation-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--list);
+  font-size: 13px;
+}
+.nv-equation-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+.nv-equation-title svg {
+  color: var(--accent-ink);
+}
+.nv-equation-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nv-equation-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-ink) !important;
+  font-size: 12px;
+  font-weight: 500;
+}
+.nv-equation-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink) !important;
+  text-decoration: none !important;
+}
+.nv-equation-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.nv-equation-btn:focus-visible,
+.nv-equation-symbol:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+.nv-equation-symbols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--list) 55%, var(--paper));
+}
+.nv-equation-symbol {
+  display: inline-flex;
+  min-width: 28px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink) !important;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nv-equation-symbol:hover {
+  background: var(--selection);
+  border-color: color-mix(in srgb, var(--accent-ink) 45%, var(--rule));
+  color: var(--accent-ink) !important;
+  text-decoration: none !important;
+}
+.nv-equation {
+  padding: 14px 16px;
+}
+.nv-equation math-field {
+  display: block;
+  width: 100%;
+  min-height: 2.2em;
+  text-align: center;
+  font-size: 1.3em;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  outline: none;
+  --caret-color: var(--accent-ink);
+  --selection-background-color: var(--selection);
+  --selection-color: var(--ink);
+  --contains-highlight-background-color: color-mix(in srgb, var(--accent-ink) 12%, transparent);
+  --placeholder-color: var(--muted-ink);
+  --smart-fence-color: var(--muted-ink);
+}
+.nv-equation-latex {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.nv-equation-latex textarea {
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--list);
+  color: var(--ink);
+  font:
+    13px/1.5 Consolas,
+    monospace;
+  resize: vertical;
+}
+.nv-equation-latex textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  background: var(--paper);
+}
+.nv-equation-preview {
+  padding: 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--list) 45%, var(--paper));
+}
+.nv-equation-empty {
+  margin: 0;
+  padding: 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted-ink);
 }
 .nv-file-card {
   display: flex;

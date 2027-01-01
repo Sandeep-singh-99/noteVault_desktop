@@ -2361,6 +2361,255 @@ input:focus-visible + .vault-folder-swatch {
   overflow: hidden;
   background: var(--paper);
 }
+.vault-mdx-widget:has(> .nv-excalidraw-card) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.nv-excalidraw-card {
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.nv-excalidraw-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--list);
+}
+.nv-excalidraw-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+}
+.nv-excalidraw-icon {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--accent-ink);
+}
+.nv-excalidraw-title {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.nv-excalidraw-meta {
+  margin: 1px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted-ink);
+}
+.nv-excalidraw-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.nv-excalidraw-canvas {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 180px;
+  max-height: 360px;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border: 0;
+  background-color: var(--paper);
+  background-image: radial-gradient(color-mix(in srgb, var(--muted-ink) 26%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.nv-excalidraw-canvas:hover {
+  background-color: color-mix(in srgb, var(--hover) 45%, var(--paper));
+  text-decoration: none;
+}
+.nv-excalidraw-canvas:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.nv-excalidraw-canvas img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 6px;
+  object-fit: contain;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.nv-excalidraw-canvas-hint {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+  pointer-events: none;
+}
+.nv-excalidraw-canvas:is(:hover, :focus-visible) .nv-excalidraw-canvas-hint {
+  opacity: 1;
+  transform: translateY(0);
+}
+.nv-excalidraw-loading {
+  width: 100%;
+  height: 180px;
+}
+.nv-excalidraw-loading[data-compact='true'] {
+  height: 100%;
+}
+.nv-excalidraw-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--muted-ink);
+  font-size: 13px;
+}
+.nv-excalidraw-empty[data-compact='true'] {
+  font-size: 12px;
+  gap: 4px;
+}
+.nv-excalidraw-missing-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: var(--list);
+}
+.nv-excalidraw-option {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+.nv-excalidraw-option:hover {
+  border-color: color-mix(in srgb, var(--accent-ink) 55%, var(--rule));
+  background: color-mix(in srgb, var(--hover) 35%, var(--paper));
+}
+.nv-excalidraw-option:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.nv-excalidraw-option[data-selected='true'] {
+  border-color: var(--accent-ink);
+  background: var(--selection);
+}
+.nv-excalidraw-option-thumb {
+  position: relative;
+  display: flex;
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 8px;
+  border-bottom: 1px solid var(--rule);
+  background-color: var(--list);
+  background-image: radial-gradient(color-mix(in srgb, var(--muted-ink) 22%, transparent) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+.nv-excalidraw-option-thumb img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 4px;
+  object-fit: contain;
+}
+.nv-excalidraw-option-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 9999px;
+  background: var(--accent-ink);
+  color: var(--paper);
+}
+.nv-excalidraw-option-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.nv-excalidraw-option-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.nv-excalidraw-option-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--muted-ink);
+}
+.nv-excalidraw-picker-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 16px;
+  border: 1px dashed var(--rule);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--list) 60%, var(--paper));
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv-excalidraw-canvas,
+  .nv-excalidraw-canvas-hint,
+  .nv-excalidraw-option {
+    transition: none;
+  }
+}
 .nv-tab-bar,
 .nv-tab-bar [role='tablist'],
 .nv-tab-actions {

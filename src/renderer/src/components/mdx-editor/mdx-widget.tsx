@@ -11,51 +11,15 @@ import { LabelBlock, ProgressBlock, StructuredBlock, DeveloperBlock } from './md
 import { Video, Gallery } from './mdx-media-blocks'
 import { DateStamp } from './mdx-date'
 import { Flowchart } from './mdx-flowchart'
+import { ExcalidrawEmbed } from './mdx-excalidraw'
 import { tocEntries, readToc, readPanels, writePanels } from './widget-parts'
 import { slashCommands } from './slash-commands'
-import { lazy, Suspense, useContext, useState, useEffect, type JSX } from 'react'
+import { lazy, Suspense, useContext, useState, type JSX } from 'react'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { VaultContext, InsertContext } from './mdx-context'
 import { MdxCodeFrame } from './mdx-code-frame'
 import { markdownPreview } from './markdown-preview'
-
-function Drawing({ body }: { body: string }): JSX.Element {
-  const [src, setSrc] = useState<string>()
-  useEffect(() => {
-    let active = true
-    async function render(): Promise<void> {
-      const scene = JSON.parse(body || '{}')
-      if (!scene.elements?.some((el: { isDeleted: boolean }) => !el.isDeleted)) {
-        if (active) setSrc('')
-        return
-      }
-      const { exportToSvg, restore } = await import('@excalidraw/excalidraw')
-      const data = restore(scene, null, null)
-      const svg = await exportToSvg({
-        elements: data.elements,
-        files: data.files,
-        appState: { ...data.appState, exportBackground: true }
-      })
-      if (active)
-        setSrc(
-          'data:image/svg+xml;charset=utf-8,' +
-            encodeURIComponent(new XMLSerializer().serializeToString(svg))
-        )
-    }
-    render().catch(() => {
-      if (active) setSrc('')
-    })
-    return () => {
-      active = false
-    }
-  }, [body])
-  return src ? (
-    <img alt="Drawing preview" src={src} />
-  ) : (
-    <span>{src === undefined ? 'Loading drawing…' : 'Empty or unavailable drawing'}</span>
-  )
-}
 
 function parseAttachment(value: string): { name: string; data: string } | undefined {
   try {
@@ -324,16 +288,16 @@ export function MdxWidget({
       }
       case 'nv-file':
         return <Attachment value={value} />
-      case 'nv-note':
       case 'nv-excalidraw': {
         const note = notes.find((item) => item.id === value.trim() && !item.trashed)
-        const drawing = language === 'nv-excalidraw'
-        if (!note || (drawing && !note.fileName?.toLowerCase().endsWith('.excalidraw')))
-          return <span>{drawing ? 'Drawing' : 'Note'} unavailable</span>
+        return <ExcalidrawEmbed note={note} onOpen={openNote} onEdit={edit} />
+      }
+      case 'nv-note': {
+        const note = notes.find((item) => item.id === value.trim() && !item.trashed)
+        if (!note) return <span>Note unavailable</span>
         return (
           <button type="button" onClick={() => openNote(note)}>
-            {drawing && <Drawing body={note.body} />}↗{' '}
-            {note.title || note.fileName || 'Untitled note'}
+            ↗ {note.title || note.fileName || 'Untitled note'}
           </button>
         )
       }
@@ -406,7 +370,7 @@ export function MdxWidget({
   return (
     <div className="vault-mdx-widget">
       {render()}
-      {picker && picker.id !== 'youtube' && onChange && (
+      {picker && picker.id !== 'youtube' && picker.id !== 'excalidraw' && onChange && (
         <div className="nv-tools">
           <button
             type="button"
@@ -422,11 +386,9 @@ export function MdxWidget({
           >
             {picker.id === 'note'
               ? 'Change linked note'
-              : picker.id === 'excalidraw'
-                ? 'Change drawing'
-                : picker.id === 'file'
-                  ? 'Replace attachment'
-                  : 'Edit bookmark'}
+              : picker.id === 'file'
+                ? 'Replace attachment'
+                : 'Edit bookmark'}
           </button>
         </div>
       )}

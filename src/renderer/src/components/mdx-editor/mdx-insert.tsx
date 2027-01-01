@@ -1,7 +1,14 @@
 import { useState, type ReactNode, type JSX } from 'react'
 import { EmojiPicker, VideoPicker } from './mdx-media-blocks'
 import { DatePicker } from './mdx-date'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { ExcalidrawPicker } from './mdx-excalidraw'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import {
   VaultContext,
@@ -58,11 +65,10 @@ export function MdxInsert({
   }
   const id = request?.command.id
   const matches =
-    id === 'note' || id === 'excalidraw'
+    id === 'note'
       ? notes.filter(
           (note) =>
             !note.trashed &&
-            (id !== 'excalidraw' || note.fileName?.toLowerCase().endsWith('.excalidraw')) &&
             (note.title + ' ' + (note.fileName ?? '')).toLowerCase().includes(text.toLowerCase())
         )
       : []
@@ -77,14 +83,25 @@ export function MdxInsert({
               if (!open) setRequest(undefined)
             }}
           >
-            <DialogContent>
-              <DialogTitle>{request.command.title}</DialogTitle>
+            <DialogContent className={id === 'excalidraw' ? 'sm:max-w-xl' : undefined}>
+              <DialogHeader className={id === 'excalidraw' ? 'gap-1 pr-6' : undefined}>
+                <DialogTitle>
+                  {id === 'excalidraw' ? 'Embed Excalidraw drawing' : request.command.title}
+                </DialogTitle>
+                {id === 'excalidraw' && (
+                  <DialogDescription>
+                    Choose a drawing from your vault to preview inline in this note.
+                  </DialogDescription>
+                )}
+              </DialogHeader>
               {id === 'emoji' ? (
                 <EmojiPicker finish={finish} />
               ) : id === 'youtube' ? (
                 <VideoPicker initial={text} finish={finish} />
               ) : id === 'date' ? (
                 <DatePicker initial={text} finish={finish} />
+              ) : id === 'excalidraw' ? (
+                <ExcalidrawPicker notes={notes} selectedId={text.trim() || undefined} finish={finish} />
               ) : id === 'file' ? (
                 <>
                   <label>
@@ -171,9 +188,7 @@ export function MdxInsert({
                         </span>
                       </Button>
                     ))}
-                    {!matches.length && (
-                      <p>No matching {id === 'excalidraw' ? 'drawings' : 'notes'} in this vault.</p>
-                    )}
+                    {!matches.length && <p>No matching notes in this vault.</p>}
                   </div>
                 </>
               )}

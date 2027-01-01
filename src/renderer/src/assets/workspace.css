@@ -1409,39 +1409,124 @@ input:focus-visible + .vault-folder-swatch {
 }
 .vault-mdx-table {
   margin-block: 10px;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.vault-mdx-table-scroll {
   overflow-x: auto;
 }
 .vault-mdx-table table,
 .vault-mdx-preview table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 13.5px;
+}
+.vault-mdx-preview table {
+  margin-block: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  overflow: hidden;
 }
 :is(.vault-mdx-table, .vault-mdx-preview) :is(th, td) {
-  min-width: 6rem;
-  border: 1px solid var(--rule);
+  min-width: 6.5rem;
+  border-bottom: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
   text-align: left;
+  vertical-align: middle;
+}
+:is(.vault-mdx-table, .vault-mdx-preview) :is(th, td):last-child {
+  border-right: 0;
+}
+.vault-mdx-table tbody tr:last-child td,
+.vault-mdx-preview tbody tr:last-child td {
+  border-bottom: 0;
 }
 .vault-mdx-preview :is(th, td) {
-  padding: 5px 8px;
+  padding: 8px 12px;
 }
 :is(.vault-mdx-table, .vault-mdx-preview) th {
-  background: var(--hover);
+  background: var(--list);
+  font-weight: 600;
+  color: var(--ink);
+}
+.vault-mdx-table tbody tr:hover td,
+.vault-mdx-preview tbody tr:hover td {
+  background: color-mix(in srgb, var(--hover) 40%, transparent);
+}
+.vault-mdx-th-inner {
+  display: flex;
+  align-items: center;
 }
 .vault-mdx-table input {
   display: block;
   width: 100%;
-  padding: 5px 8px;
+  min-width: 0;
+  flex: 1;
+  padding: 8px 10px;
   background: transparent;
+  color: var(--ink);
+}
+.vault-mdx-table th input {
+  font-weight: 600;
 }
 .vault-mdx-table input:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+  background: color-mix(in srgb, var(--selection) 45%, transparent);
+}
+.vault-mdx-table-row-col {
+  width: 32px;
+  min-width: 32px !important;
+  max-width: 32px;
+  padding: 0 2px;
+  text-align: center !important;
+}
+.vault-mdx-table-del {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  margin-inline: 2px;
+  border-radius: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-ink);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    color 120ms ease,
+    background-color 120ms ease;
+}
+.vault-mdx-table th:is(:hover, :focus-within) .vault-mdx-table-del,
+.vault-mdx-table tr:is(:hover, :focus-within) .vault-mdx-table-del {
+  opacity: 1;
+}
+.vault-mdx-table-del:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.vault-mdx-table-del:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  opacity: 1;
 }
 .vault-mdx-table-actions {
   display: flex;
-  gap: 4px;
-  margin-top: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--rule);
+  background: var(--list);
+}
+.vault-mdx-table-meta {
+  padding-inline: 6px;
+  font-size: 11.5px;
+  color: var(--muted-ink);
 }
 .vault-mdx-block textarea::placeholder {
   color: var(--muted-ink);

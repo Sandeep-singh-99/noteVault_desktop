@@ -258,6 +258,169 @@
   padding: 4px 12px 10px;
   color: var(--muted-ink);
 }
+.nv-filetree-stats {
+  font-size: 12px;
+  color: var(--muted-ink);
+  margin-right: 4px;
+}
+.nv-filetree-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.nv-filetree-builder {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 10px;
+}
+.nv-filetree-rows {
+  display: grid;
+  gap: 2px;
+}
+.nv-filetree-row,
+.nv-filetree-preview-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+}
+.nv-filetree-row {
+  min-height: 30px;
+}
+.nv-filetree-row:hover {
+  background: color-mix(in srgb, var(--hover) 55%, transparent);
+}
+.nv-filetree-guides {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+}
+.nv-filetree-guides span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--rule);
+}
+.nv-filetree-kind {
+  display: grid;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0;
+  color: var(--accent-ink);
+}
+.nv-filetree-name {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  padding: 2px 6px;
+  color: var(--ink);
+  font:
+    13px/1.4 Consolas,
+    monospace;
+}
+.nv-filetree-name:hover {
+  border-color: var(--rule);
+  background: var(--paper);
+}
+.nv-filetree-name:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  background: var(--paper);
+}
+.nv-filetree-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.45;
+  transition: opacity 120ms ease;
+}
+.nv-filetree-row:is(:hover, :focus-within) .nv-filetree-row-actions {
+  opacity: 1;
+}
+.nv-filetree-row-actions button {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0;
+  color: var(--muted-ink);
+}
+.nv-filetree-row-actions button:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--hover);
+}
+.nv-filetree-row-actions button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.nv-filetree-addbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 10px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+.nv-filetree-path-input {
+  min-width: 180px;
+  flex: 1;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    12.5px/1 Consolas,
+    monospace;
+}
+.nv-filetree-path-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+.nv-filetree-addbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px !important;
+  border: 1px solid var(--rule) !important;
+  border-radius: 6px !important;
+  background: var(--list);
+  color: var(--ink) !important;
+  font-size: 12px;
+  font-weight: 500;
+}
+.nv-filetree-addbtn:hover:not(:disabled) {
+  background: var(--hover);
+  text-decoration: none;
+}
+.nv-filetree-addbtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.nv-filetree-empty {
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--muted-ink);
+  font-size: 12.5px;
+}
+.nv-filetree-empty code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--list);
+  font-size: 12px;
+}
 .nv-tree-line,
 .nv-command {
   min-width: 100%;

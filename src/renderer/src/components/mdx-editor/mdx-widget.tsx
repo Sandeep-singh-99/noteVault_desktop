@@ -15,6 +15,7 @@ import { ExcalidrawEmbed } from './mdx-excalidraw'
 import { NoteLinkEmbed } from './mdx-note-link'
 import { BookmarkBlock } from './mdx-bookmark'
 import { AttachmentBlock } from './mdx-attachment'
+import { FileTreeBlock } from './mdx-filetree'
 import { tocEntries, readToc, readPanels, writePanels } from './widget-parts'
 import { slashCommands } from './slash-commands'
 import { lazy, Suspense, useContext, useState, type JSX } from 'react'
@@ -218,8 +219,9 @@ export function MdxWidget({
   if (language === 'nv-badge' || language === 'nv-highlight') return <LabelBlock {...props} />
   function render(): JSX.Element {
     switch (language) {
-      case 'nv-terminal':
       case 'nv-filetree':
+        return <FileTreeBlock value={value} onChange={onChange} />
+      case 'nv-terminal':
       case 'nv-diff':
         return <DeveloperBlock {...props} />
       case 'nv-steps':

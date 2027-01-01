@@ -47,6 +47,9 @@ export function EmojiPicker({ finish }: { finish: Finish }): JSX.Element {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
+      <p className="text-xs text-muted-foreground">
+        Tip: type <kbd className="rounded border border-border bg-muted px-1 font-mono text-[11px]">:</kbd> anywhere in a paragraph to open the quick emoji picker.
+      </p>
       <div className="max-h-72 overflow-auto">
         {groups.map(({ name, options }) => (
           <section className="mb-3" key={name}>

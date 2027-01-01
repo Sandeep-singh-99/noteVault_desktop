@@ -121,7 +121,9 @@ export function SlashMenu({
                 >
                   <Icon size={17} aria-hidden="true" />
                   <span>{command.title}</span>
-                  <kbd aria-hidden="true">{command.prefix.trim()}</kbd>
+                  <kbd aria-hidden="true">
+                    {command.id === 'emoji' ? '/emoji or :' : command.prefix.trim()}
+                  </kbd>
                 </button>
               )
             })}

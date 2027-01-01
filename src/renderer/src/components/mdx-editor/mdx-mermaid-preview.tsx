@@ -43,10 +43,12 @@ function loadMermaid(): Promise<typeof import('mermaid').default> {
 
 export function MdxMermaidPreview({
   value,
-  hideFallback
+  hideFallback,
+  onChange
 }: {
   value: string
   hideFallback?: boolean
+  onChange?: (value: string) => void
 }): JSX.Element {
   const [diagram, setDiagram] = useState<MermaidDiagram | null>()
 
@@ -86,7 +88,7 @@ export function MdxMermaidPreview({
 
   return (
     <>
-      <MdxMermaidViewer diagram={diagram} source={value} />
+      <MdxMermaidViewer diagram={diagram} source={value} onChange={onChange} />
       {!hideFallback && diagram === null && <MdxCodeFrame value={value} language="mermaid" />}
     </>
   )

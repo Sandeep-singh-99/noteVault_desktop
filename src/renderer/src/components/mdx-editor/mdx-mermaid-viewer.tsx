@@ -73,10 +73,12 @@ function GraphAction({
 
 export function MdxMermaidViewer({
   diagram,
-  source
+  source,
+  onChange
 }: {
   diagram: MermaidDiagram | null | undefined
   source: string
+  onChange?: (value: string) => void
 }): JSX.Element {
   const viewport = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; x: number; y: number; panX: number; panY: number }>(null)
@@ -304,7 +306,19 @@ export function MdxMermaidViewer({
                 </div>
               </TooltipProvider>
             </div>
-            <MdxCodeFrame value={source} language="mermaid" readOnly />
+            <MdxCodeFrame value={source} language="mermaid" readOnly={!onChange}>
+              {onChange ? (
+                <textarea
+                  aria-label="Mermaid code"
+                  rows={1}
+                  spellCheck={false}
+                  wrap="off"
+                  placeholder={'flowchart LR\n  A[Start] --> B[Finish]'}
+                  value={source}
+                  onChange={(event) => onChange(event.target.value)}
+                />
+              ) : undefined}
+            </MdxCodeFrame>
           </div>
         ) : (
           <ContextMenu>
@@ -342,7 +356,7 @@ export function MdxMermaidViewer({
                   <Workflow size={14} aria-hidden="true" />
                   Mermaid
                 </span>
-                {diagram && (
+                {(diagram || onChange) && (
                   <TooltipProvider delay={250}>
                     <div
                       className="vault-mdx-mermaid-overlay"
@@ -350,7 +364,7 @@ export function MdxMermaidViewer({
                       aria-label="Graph actions"
                     >
                       <GraphAction
-                        label="View source"
+                        label={onChange ? 'Edit source' : 'View source'}
                         icon={Code2}
                         onClick={() => setShowSource(true)}
                       />
@@ -359,7 +373,7 @@ export function MdxMermaidViewer({
                         icon={copied ? Check : Copy}
                         onClick={() => void copyText(source, 'Diagram source')}
                       />
-                      {diagram.svg && (
+                      {diagram?.svg && (
                         <GraphAction label="Download SVG" icon={Download} onClick={downloadSvg} />
                       )}
                       <GraphAction

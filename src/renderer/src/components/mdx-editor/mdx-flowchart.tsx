@@ -14,7 +14,7 @@ export function Flowchart({
   const last = labels.at(-1)
   return (
     <>
-      <MdxMermaidPreview value={value} hideFallback />
+      <MdxMermaidPreview value={value} hideFallback onChange={onChange} />
       {onChange && direction && (
         <div className="nv-tools">
           <button type="button" aria-expanded={editing} onClick={() => setEditing(!editing)}>

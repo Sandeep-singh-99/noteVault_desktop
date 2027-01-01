@@ -1,13 +1,22 @@
 import { useState, type CSSProperties, type JSX } from 'react'
-import { Bold, Code, Italic, Link } from 'lucide-react'
+import { Bold, Code, Highlighter, Italic, Link, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import type { InlineFormat } from './markdown-inline'
+import type { HighlightColor, InlineFormat } from './markdown-inline'
+
+const highlightColors: { id: HighlightColor; label: string }[] = [
+  { id: 'yellow', label: 'Yellow' },
+  { id: 'green', label: 'Green' },
+  { id: 'blue', label: 'Blue' },
+  { id: 'purple', label: 'Purple' },
+  { id: 'red', label: 'Red' }
+]
 
 const tools = [
   { id: 'bold', title: 'Bold', icon: Bold },
   { id: 'italic', title: 'Italic', icon: Italic },
+  { id: 'highlight', title: 'Highlight', icon: Highlighter },
   { id: 'link', title: 'Link', icon: Link },
   { id: 'code', title: 'Inline code', icon: Code }
 ] as const
@@ -22,6 +31,7 @@ export function InlineToolbar({
   onClose: () => void
 }): JSX.Element {
   const [addingLink, setAddingLink] = useState(false)
+  const [pickingColor, setPickingColor] = useState(false)
   const [error, setError] = useState('')
 
   function apply(format: InlineFormat, url?: string): void {
@@ -67,6 +77,31 @@ export function InlineToolbar({
             Apply
           </Button>
         </form>
+      ) : pickingColor ? (
+        <div className="nv-highlight-swatches" role="group" aria-label="Choose highlight color">
+          {highlightColors.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              className="nv-highlight-swatch"
+              data-color={id}
+              title={label}
+              aria-label={`Highlight ${label}`}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => apply('highlight', id)}
+            />
+          ))}
+          <button
+            type="button"
+            className="nv-highlight-clear"
+            title="Remove highlight"
+            aria-label="Remove highlight"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => apply('highlight', 'clear')}
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        </div>
       ) : (
         <TooltipProvider delay={250}>
           {tools.map(({ id, title, icon: Icon }) => (
@@ -79,7 +114,13 @@ export function InlineToolbar({
                     size="icon-sm"
                     aria-label={title}
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => (id === 'link' ? setAddingLink(true) : apply(id))}
+                    onClick={() =>
+                      id === 'link'
+                        ? setAddingLink(true)
+                        : id === 'highlight'
+                          ? setPickingColor(true)
+                          : apply(id)
+                    }
                   />
                 }
               >

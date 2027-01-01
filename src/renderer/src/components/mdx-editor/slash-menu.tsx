@@ -1,7 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type JSX } from 'react'
 import {
   Smile,
-  Highlighter,
   ListChecks,
   PanelTop,
   Tag,
@@ -63,7 +62,6 @@ const icons = {
   bookmark: Bookmark,
   codegroup: Braces,
   emoji: Smile,
-  highlight: Highlighter,
   steps: ListChecks,
   card: PanelTop,
   badge: Tag,

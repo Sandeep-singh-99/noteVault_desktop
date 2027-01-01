@@ -107,14 +107,6 @@ export const slashCommands = [
   },
   { id: 'emoji', title: 'Emoji', search: 'smiley symbols reactions', prefix: '/emoji' },
   {
-    id: 'highlight',
-    title: 'Highlight',
-    search: 'mark emphasis color',
-    prefix: '/highlight',
-    language: 'nv-highlight',
-    body: 'yellow\nHighlighted text'
-  },
-  {
     id: 'steps',
     title: 'Steps',
     search: 'instructions guide process',
@@ -217,8 +209,7 @@ const categories = {
     'divider',
     'callout',
     'date',
-    'emoji',
-    'highlight'
+    'emoji'
   ],
   'Advanced blocks': ['table', 'toc', 'tabs', 'steps', 'card', 'badge', 'progress', 'timeline'],
   'Code & math': ['code-block', 'codegroup', 'mermaid', 'math', 'terminal', 'filetree', 'diff'],

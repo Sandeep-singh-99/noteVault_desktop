@@ -1,6 +1,7 @@
 import { fromMarkdown } from 'mdast-util-from-markdown'
 
-export type InlineFormat = 'bold' | 'italic' | 'link' | 'code'
+export type InlineFormat = 'bold' | 'italic' | 'highlight' | 'link' | 'code'
+export type HighlightColor = 'yellow' | 'green' | 'blue' | 'purple' | 'red'
 
 type InlineNode = {
   type: string
@@ -34,7 +35,7 @@ function markOffsets(node: InlineNode, source: string): [number, number] {
 }
 
 export function inlineHtml(source: string): string {
-  if (!/[`*_[\]]/.test(source)) return escapeHtml(source)
+  if (!/[`*_[\]<]/.test(source)) return escapeHtml(source)
 
   function render(nodes: InlineNode[], start: number, end: number): string {
     let cursor = start
@@ -56,7 +57,14 @@ export function inlineHtml(source: string): string {
     return html + escapeHtml(source.slice(cursor, end))
   }
 
-  return render(paragraph(source), 0, source.length)
+  return render(paragraph(source), 0, source.length).replace(
+    /&lt;mark(?:\s+data-color=&quot;(yellow|green|blue|purple|red)&quot;)?&gt;([\s\S]*?)&lt;\/mark&gt;/gi,
+    (_m, color: string | undefined, inner: string) => {
+      const tone = (color ?? 'yellow').toLowerCase()
+      const open = color ? `&lt;mark data-color=&quot;${tone}&quot;&gt;` : '&lt;mark&gt;'
+      return `<mark data-mdx-format="highlight" data-color="${tone}" data-mdx-open="${open}" data-mdx-close="&lt;/mark&gt;">${inner}</mark>`
+    }
+  )
 }
 
 export function formatInline(
@@ -66,6 +74,45 @@ export function formatInline(
   format: InlineFormat,
   url?: string
 ): { value: string; caret: number } | null {
+  if (format === 'highlight') {
+    const selected = source.slice(start, end)
+    const text = selected.trim()
+    if (!text) return null
+    start += selected.length - selected.trimStart().length
+    end = start + text.length
+    const validColor =
+      url && ['yellow', 'green', 'blue', 'purple', 'red'].includes(url) ? url : 'yellow'
+    const openTag = validColor === 'yellow' ? '<mark>' : `<mark data-color="${validColor}">`
+
+    // Remove highlight explicitly when user picks 'clear'
+    const clearOnly = url === 'clear'
+    const exactMatch = /^<mark(?:\s+data-color="(?:yellow|green|blue|purple|red)")?>([\s\S]*?)<\/mark>$/i.exec(
+      text
+    )
+    if (exactMatch) {
+      const inner = exactMatch[1]
+      const next = clearOnly ? inner : `${openTag}${inner}</mark>`
+      return { value: source.slice(0, start) + next + source.slice(end), caret: start + next.length }
+    }
+    const beforeMatch = /<mark(?:\s+data-color="(?:yellow|green|blue|purple|red)")?>$/i.exec(
+      source.slice(Math.max(0, start - 32), start)
+    )
+    const after = source.slice(end, end + 7)
+    if (beforeMatch && /^<\/mark>$/i.test(after)) {
+      const wrapStart = start - beforeMatch[0].length
+      const next = clearOnly ? text : `${openTag}${text}</mark>`
+      return {
+        value: source.slice(0, wrapStart) + next + source.slice(end + 7),
+        caret: wrapStart + next.length
+      }
+    }
+    if (clearOnly) return { value: source, caret: end }
+    const wrapped = `${openTag}${text}</mark>`
+    return {
+      value: source.slice(0, start) + wrapped + source.slice(end),
+      caret: start + wrapped.length
+    }
+  }
   const matchingType = { bold: 'strong', italic: 'emphasis', link: 'link', code: 'inlineCode' }[
     format
   ]

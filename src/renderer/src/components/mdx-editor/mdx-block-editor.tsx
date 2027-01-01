@@ -39,6 +39,7 @@ import {
   type SlashCommand
 } from './slash-commands'
 import { SlashMenu } from './slash-menu'
+import { allEmojis, emojiGroups, filterEmojis, getEmojiQuery } from './emoji-shortcodes'
 
 interface MenuState {
   query: NonNullable<ReturnType<typeof getSlashQuery>>
@@ -48,6 +49,14 @@ interface MenuState {
 
 interface HtmlMenuState {
   blockStart: number
+  start: number
+  end: number
+  query: string
+  selected: number
+  position: CSSProperties
+}
+
+interface EmojiMenuState {
   start: number
   end: number
   query: string
@@ -111,6 +120,8 @@ export function MdxBlockEditor({
   const dismissed = useRef<number | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [htmlMenu, setHtmlMenu] = useState<HtmlMenuState | null>(null)
+  const [emojiMenu, setEmojiMenu] = useState<EmojiMenuState | null>(null)
+  const [emojiTab, setEmojiTab] = useState<string>(emojiGroups[0][0])
   const [formatting, setFormatting] = useState<FormattingSelection | null>(null)
   const blocks = markdownBlocks(value)
   const chooseInsert = useContext(InsertContext)
@@ -120,6 +131,12 @@ export function MdxBlockEditor({
   const activeCommand = menu && commands[menu.selected]
   const htmlSuggestions = htmlMenu ? filterHtmlTags(htmlMenu.query) : []
   const activeHtmlTag = htmlMenu ? htmlSuggestions[htmlMenu.selected] : undefined
+  const emojiSuggestions = emojiMenu
+    ? emojiMenu.query
+      ? filterEmojis(emojiMenu.query, 24)
+      : allEmojis.filter((entry) => entry.group === emojiTab)
+    : []
+  const activeEmoji = emojiMenu ? emojiSuggestions[emojiMenu.selected] : undefined
   const lineEnding = /\r\n|\n|\r/.exec(value)?.[0] ?? '\n'
 
   useLayoutEffect(() => {
@@ -231,6 +248,53 @@ export function MdxBlockEditor({
     }))
   }
 
+  function refreshEmojiMenu(field: EditorField, block: MarkdownBlock, source: string): void {
+    const area = scrollArea.current
+    if (readOnly || !area || block.kind !== 'text') {
+      setEmojiMenu(null)
+      return
+    }
+    const selection = readEditorField(field)
+    if (selection.start !== selection.end) {
+      setEmojiMenu(null)
+      return
+    }
+    const caret =
+      block.contentStart + sourceOffset(source.slice(block.contentStart), selection.start)
+    const query = getEmojiQuery(source.slice(block.contentStart, caret))
+    if (!query || (query.query && filterEmojis(query.query, 24).length === 0)) {
+      setEmojiMenu(null)
+      return
+    }
+    const bounds = area.getBoundingClientRect()
+    const anchor = selection.rect ?? field.getBoundingClientRect()
+    const gap = 4
+    const spaceBelow = bounds.bottom - anchor.bottom - gap
+    const spaceAbove = anchor.top - bounds.top - gap
+    const below = spaceBelow >= Math.min(240, spaceAbove)
+    setEmojiMenu((previous) => ({
+      start: block.contentStart + query.start,
+      end: caret,
+      query: query.query,
+      selected: previous?.query === query.query ? previous.selected : 0,
+      position: {
+        left: Math.max(4, Math.min(anchor.left - bounds.left, area.clientWidth - 320)),
+        top: (below ? anchor.bottom + gap : anchor.top - gap) - bounds.top + area.scrollTop,
+        transform: below ? undefined : 'translateY(-100%)',
+        width: Math.min(312, bounds.width - 8),
+        maxHeight: Math.max(160, Math.min(300, below ? spaceBelow : spaceAbove))
+      }
+    }))
+  }
+
+  function chooseEmoji(icon: string): void {
+    if (!emojiMenu || readOnly) return
+    const next = value.slice(0, emojiMenu.start) + icon + value.slice(emojiMenu.end)
+    const caret = emojiMenu.start + icon.length
+    setEmojiMenu(null)
+    commit(next, caret)
+  }
+
   function chooseHtmlTag(tag: string): void {
     if (!htmlMenu || readOnly) return
     const { text, caretOffset } = completeHtmlTag(tag)
@@ -245,6 +309,7 @@ export function MdxBlockEditor({
     const query = menu.query
     setMenu(null)
     setHtmlMenu(null)
+    setEmojiMenu(null)
     chooseInsert(command, (payload) => {
       const next = insertSlashCommand(value, query, command, payload)
       commit(next.value, next.caret)
@@ -302,6 +367,7 @@ export function MdxBlockEditor({
       commit(next, caret)
       refreshMenu(field, block, next)
       refreshHtmlMenu(field, block, next)
+      refreshEmojiMenu(field, block, next)
     }
   }
 
@@ -365,6 +431,35 @@ export function MdxBlockEditor({
       setHtmlMenu({
         ...htmlMenu,
         selected: (htmlMenu.selected + direction + htmlSuggestions.length) % htmlSuggestions.length
+      })
+      return
+    }
+    if (emojiMenu && event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      setEmojiMenu(null)
+      return
+    }
+    if (
+      emojiMenu &&
+      activeEmoji &&
+      (event.key === 'Enter' || event.key === 'Tab') &&
+      !event.shiftKey
+    ) {
+      event.preventDefault()
+      chooseEmoji(activeEmoji.icon)
+      return
+    }
+    if (
+      emojiMenu &&
+      emojiSuggestions.length &&
+      (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+    ) {
+      event.preventDefault()
+      const direction = event.key === 'ArrowDown' ? 1 : -1
+      setEmojiMenu({
+        ...emojiMenu,
+        selected: (emojiMenu.selected + direction + emojiSuggestions.length) % emojiSuggestions.length
       })
       return
     }
@@ -705,16 +800,19 @@ export function MdxBlockEditor({
             activeBlock.current = null
             setMenu(null)
             setHtmlMenu(null)
+            setEmojiMenu(null)
           },
           onSelect: (event: React.SyntheticEvent<EditorField>) => {
             if (menu && activeBlock.current) refreshMenu(event.currentTarget, block, value)
             if (htmlMenu && activeBlock.current) refreshHtmlMenu(event.currentTarget, block, value)
+            if (emojiMenu && activeBlock.current) refreshEmojiMenu(event.currentTarget, block, value)
             showFormatting(event.currentTarget, block)
           },
           onKeyDown: (event: KeyboardEvent<EditorField>) => handleKey(event, block, index),
           onCompositionEnd: (event: React.CompositionEvent<EditorField>) => {
             refreshMenu(event.currentTarget, block, value)
             refreshHtmlMenu(event.currentTarget, block, value)
+            refreshEmojiMenu(event.currentTarget, block, value)
           }
         }
         const content =
@@ -843,6 +941,63 @@ export function MdxBlockEditor({
                 <kbd aria-hidden="true">{VOID_HTML_TAGS.has(tag) ? `<${tag} />` : `</${tag}>`}</kbd>
               </button>
             ))}
+          </div>
+        </div>
+      )}
+      {emojiMenu && !menu && !htmlMenu && (
+        <div className="vault-emoji-menu" style={emojiMenu.position}>
+          {emojiMenu.query ? (
+            <div className="vault-emoji-search-bar">
+              <span className="vault-emoji-search-label">Matching “{emojiMenu.query}”</span>
+              <span className="vault-emoji-search-count">
+                {emojiSuggestions.length} {emojiSuggestions.length === 1 ? 'result' : 'results'}
+              </span>
+            </div>
+          ) : (
+            <div className="vault-emoji-tabs" role="tablist" aria-label="Emoji categories">
+              {emojiGroups.map(([name]) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="tab"
+                  aria-selected={emojiTab === name}
+                  tabIndex={-1}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    setEmojiTab(name)
+                    setEmojiMenu((prev) => (prev ? { ...prev, selected: 0 } : null))
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div id={`${id}-emoji`} className="vault-emoji-grid" role="listbox" aria-label="Pick an emoji">
+            {emojiSuggestions.map((entry, index) => (
+              <button
+                key={`${entry.group}-${entry.name}-${entry.icon}`}
+                type="button"
+                role="option"
+                title={entry.name}
+                aria-label={entry.name}
+                aria-selected={index === emojiMenu.selected}
+                tabIndex={-1}
+                onMouseEnter={() =>
+                  setEmojiMenu((prev) => (prev ? { ...prev, selected: index } : null))
+                }
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => chooseEmoji(entry.icon)}
+              >
+                {entry.icon}
+              </button>
+            ))}
+          </div>
+          <div className="vault-emoji-footer">
+            <span className="vault-emoji-preview">
+              {activeEmoji ? `${activeEmoji.icon} ${activeEmoji.name}` : 'Pick an emoji'}
+            </span>
+            <span className="vault-emoji-hints">↵ insert · esc</span>
           </div>
         </div>
       )}

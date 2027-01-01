@@ -23,26 +23,9 @@ import {
 import { Input } from '@/components/ui/input'
 import { imageUrl, readMarkdownImage, writeMarkdownImage } from './markdown-media'
 import { youtubeId } from './mdx-block-data'
+import { emojiGroups } from './emoji-shortcodes'
 
 type Finish = (value: string) => void
-const emojiGroups = [
-  [
-    'Faces',
-    '😀:grin 😃:smile 😄:happy 😁:beam 😆:laugh 😅:sweat 😂:funny 🤣:joy 😊:blush 😇:angel 🙂:slight 🙃:upside 😉:wink 😌:relief 😍:heart-eyes 🥰:love 😘:kiss 😎:cool 🤓:nerd 🥳:party 🤔:thinking 🤗:hug 😴:sleep 😢:sad 😭:cry 😱:scream 😡:angry 🤯:mind-blown 🫡:salute 🥹:tears'
-  ],
-  [
-    'Reactions',
-    '👍:like 👎:dislike 👏:clap 🙌:celebrate 🤝:handshake 🙏:prayer 💪:strong 👋:wave ✌️:peace 👌:ok 🤞:luck 👀:eyes 💯:hundred ❤️:red-heart 🧡:orange-heart 💛:yellow-heart 💚:green-heart 💙:blue-heart 💜:purple-heart 🖤:black-heart'
-  ],
-  [
-    'Notes',
-    '✅:check ❌:cross ⚠️:warning ❗:exclamation ❓:question 💡:idea 📌:pin 📍:location ✏️:pencil 📝:memo 📚:books 📂:folder 📅:calendar 🔗:link 🔒:lock 🔍:search 📊:chart 🎯:target ⏰:alarm 🔔:bell'
-  ],
-  [
-    'Favorites',
-    '⭐:star ✨:sparkles 🔥:fire 🚀:rocket 🎉:party 🏆:trophy 💎:diamond 🌈:rainbow ☀️:sun 🌙:moon 🌱:plant 🌻:flower 🌍:earth ☕:coffee 🍕:pizza 🐱:cat 🐶:dog 💻:laptop 🛠️:tools 🐛:bug'
-  ]
-]
 export function EmojiPicker({ finish }: { finish: Finish }): JSX.Element {
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()

@@ -1377,9 +1377,12 @@ input:focus-visible + .vault-folder-swatch {
   border-inline-start: 3px solid var(--selection-line);
   color: var(--muted-ink);
 }
-.vault-mdx-divider {
-  margin-block: 12px;
-  border-color: var(--rule);
+.vault-mdx-divider,
+.vault-mdx-preview hr {
+  height: 0;
+  margin-block: 14px;
+  border: 0;
+  border-top: 1px solid light-dark(#cbd2dc, var(--rule));
 }
 .vault-inline-toolbar {
   position: absolute;

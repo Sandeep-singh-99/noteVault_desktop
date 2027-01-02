@@ -27,6 +27,9 @@ import {
   Folder,
   FolderPlus,
   Hash,
+  List,
+  PanelLeftClose,
+  Plus,
   KeyRound,
   LibraryBig,
   PenTool,
@@ -271,6 +274,24 @@ export default function Dashboard(): JSX.Element {
   const [newFileExt, setNewFileExt] = useState<NoteFileExt>('.mdx')
   const [folderError, setFolderError] = useState('')
   const [view, setView] = useState<View>('all')
+  const [listPanelHidden, setListPanelHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('notevault.list-panel.hidden') === 'true'
+    } catch {
+      return false
+    }
+  })
+  const toggleListPanel = (): void => {
+    setListPanelHidden((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('notevault.list-panel.hidden', String(next))
+      } catch {
+        // Ignore storage errors.
+      }
+      return next
+    })
+  }
   const [selectedId, setSelectedId] = useState<string>()
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<FileTypeFilter>('all')
@@ -2502,6 +2523,18 @@ export default function Dashboard(): JSX.Element {
         {!showingHome && (
           <header className="vault-topbar">
             <SidebarTrigger className="vault-tool" />
+            {listPanelHidden && !isFolderView && view !== 'all' && view !== 'trash' && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="vault-tool cursor-pointer"
+                aria-label="Show list panel"
+                title="Show list panel"
+                onClick={toggleListPanel}
+              >
+                <List size={15} aria-hidden="true" />
+              </Button>
+            )}
             <div className="vault-breadcrumb">
               <span>{vaultName}</span>
               <ChevronRight size={13} />
@@ -2709,49 +2742,86 @@ export default function Dashboard(): JSX.Element {
         ) : (
           <div
             className="vault-panes"
-            data-folder-view={isFolderView || view === 'all' || undefined}
+            data-folder-view={isFolderView || view === 'all' || listPanelHidden || undefined}
           >
             <section
               className="vault-list"
               aria-label="Notes list"
-              hidden={isFolderView || view === 'all'}
+              data-tag-panel={isTagView || undefined}
+              hidden={isFolderView || view === 'all' || listPanelHidden}
             >
               <div className="vault-list-header">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1>{sectionName}</h1>
-                    {!isFolderView && (
-                      <span className="vault-list-count" aria-live="polite">
-                        {visibleNotes.length}
-                      </span>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {isTagView && activeTag && (
+                    <span className="vault-list-tag-badge" aria-hidden="true">
+                      <Hash size={16} />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h1 className="truncate">{isTagView && activeTag ? activeTag : sectionName}</h1>
+                      {!isFolderView && !isTagView && (
+                        <span className="vault-list-count" aria-live="polite">
+                          {visibleNotes.length}
+                        </span>
+                      )}
+                    </div>
+                    {isTagView && activeTag && (
+                      <p className="vault-list-subtitle" aria-live="polite">
+                        {visibleNotes.length} {visibleNotes.length === 1 ? 'item' : 'items'}
+                      </p>
                     )}
                   </div>
                 </div>
-                {view !== 'recent' && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="vault-tool vault-sort cursor-pointer"
-                          aria-label="Sort notes"
-                          title="Sort notes"
-                        />
-                      }
+                <div className="flex flex-none items-center gap-1.5">
+                  {isTagView && activeTag && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="vault-tool vault-sort cursor-pointer"
+                      aria-label={`New note tagged #${activeTag}`}
+                      title={`New note tagged #${activeTag}`}
+                      onClick={createNote}
                     >
-                      <ArrowDownWideNarrow size={17} />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-36">
-                      <DropdownMenuItem onClick={() => setSort('updated')}>
-                        Last edited {sort === 'updated' && <Check className="ml-auto" />}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => setSort('title')}>
-                        Title {sort === 'title' && <Check className="ml-auto" />}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
+                      <Plus size={16} />
+                    </Button>
+                  )}
+                  {view !== 'recent' && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="vault-tool vault-sort cursor-pointer"
+                            aria-label="Sort notes"
+                            title="Sort notes"
+                          />
+                        }
+                      >
+                        <ArrowDownWideNarrow size={16} />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-36">
+                        <DropdownMenuItem onClick={() => setSort('updated')}>
+                          Last edited {sort === 'updated' && <Check className="ml-auto" />}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setSort('title')}>
+                          Title {sort === 'title' && <Check className="ml-auto" />}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="vault-tool vault-sort cursor-pointer"
+                    aria-label="Hide list panel"
+                    title="Hide list panel"
+                    onClick={toggleListPanel}
+                  >
+                    <PanelLeftClose size={15} />
+                  </Button>
+                </div>
               </div>
               {!isFolderView && (
                 <div className="vault-list-filters" role="tablist" aria-label="Filter by file type">

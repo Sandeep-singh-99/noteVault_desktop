@@ -155,6 +155,11 @@ import {
   tagsStorageKey,
   trashDaysLeft,
   currentTimestamp,
+  hasTag,
+  isTagViewId,
+  normalizeTag,
+  tagFromView,
+  tagView,
   type FolderColor,
   type Folder as NoteFolder,
   type Note,
@@ -243,7 +248,7 @@ function DocumentHeading({
       {note.tags.length > 0 && (
         <div className="vault-tags">
           {note.tags.map((tag) => (
-            <button type="button" key={tag} onClick={() => onNavigate(tag)}>
+            <button type="button" key={tag} onClick={() => onNavigate(tagView(tag))}>
               <Hash size={12} />
               {tag}
             </button>
@@ -449,14 +454,16 @@ export default function Dashboard(): JSX.Element {
     [customFolders]
   )
   const folderOptions = [...folders, ...activeCustomFolders]
-  const isFolderView = folderOptions.some(({ id }) => id === view)
-  const isTagView = !isFolderView && !library.some(({ id }) => id === view)
+  const isTagView = isTagViewId(view)
+  const activeTag = isTagView ? normalizeTag(tagFromView(view)) : undefined
+  const isFolderView = !isTagView && folderOptions.some(({ id }) => id === view)
   const activeTabNote = allTabNotes.find((note) => note.id === activeTabId && !note.trashed)
   const editorOpen = !!activeTabNote
   const editorVisible =
     view !== 'trash' && (editorOpen || (view !== 'all' && (!isMobile || isFolderView)))
-  const sectionName =
-    [...library, ...folderOptions].find(({ id }) => id === view)?.title ?? `#${view}`
+  const sectionName = activeTag
+    ? `#${activeTag}`
+    : ([...library, ...folderOptions].find(({ id }) => id === view)?.title ?? `#${view}`)
   const term = query.trim().toLowerCase()
   const folderTitleMap = useMemo(() => {
     const map = new Map<string, string>()
@@ -1096,13 +1103,20 @@ export default function Dashboard(): JSX.Element {
     setFolderDialog(null)
   }
 
-  const allTags = Array.from(new Set([...customTags, ...notes.flatMap((n) => n.tags)])).sort(
-    (a, b) => a.localeCompare(b)
-  )
+  const allTags = Array.from(
+    new Set(
+      [...customTags, ...notes.flatMap((n) => n.tags)]
+        .map(normalizeTag)
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b))
 
   const createNote = useCallback((): void => {
-    const folder = [...folders, ...customFolders].find(({ id }) => id === view)
-    const tag = customTags.includes(view) || notes.some((note) => note.tags.includes(view))
+    const folder = isTagViewId(view)
+      ? undefined
+      : [...folders, ...customFolders].find(({ id }) => id === view)
+    const activeTagName = isTagViewId(view) ? normalizeTag(tagFromView(view)) : ''
+    const hasActiveTag = activeTagName.length > 0 && allTags.includes(activeTagName)
     const now = Date.now()
     const note: Note = {
       id: crypto.randomUUID(),
@@ -1111,14 +1125,14 @@ export default function Dashboard(): JSX.Element {
       createdAt: now,
       updatedAt: now,
       folder: folder?.id ?? null,
-      tags: tag ? [view] : [],
+      tags: hasActiveTag ? [activeTagName] : [],
       favorite: view === 'favorites'
     }
     if (view === 'trash') setView('all')
     saveNotes([note, ...notes])
     focusNewNote.current = true
     openNoteInTab(note, true)
-  }, [view, notes, customFolders, customTags, saveNotes, openNoteInTab])
+  }, [view, notes, customFolders, allTags, saveNotes, openNoteInTab])
 
   const openSettings = useCallback(
     (tab?: SettingsTab): void => {
@@ -1217,39 +1231,57 @@ export default function Dashboard(): JSX.Element {
   }
 
   function createTag(raw: string, attachToNoteId?: string): void {
-    const clean = raw.trim().replace(/^#/, '').toLowerCase()
+    const clean = normalizeTag(raw)
     if (!clean) return
     if (!allTags.includes(clean)) {
       saveTagsList([...allTags, clean])
     }
     if (attachToNoteId) {
-      const target = notes.find((n) => n.id === attachToNoteId)
-      if (target && !target.tags.includes(clean)) {
+      const target = latestVaultRef.current.notes.find((n) => n.id === attachToNoteId)
+      if (target && !hasTag(target.tags, clean)) {
         updateNote(attachToNoteId, { tags: [...target.tags, clean] })
       }
     }
   }
 
   function deleteTag(tag: string): void {
-    saveTagsList(allTags.filter((t) => t !== tag))
-    saveNotes(notes.map((n) => (n.tags.includes(tag) ? { ...n, tags: n.tags.filter((t) => t !== tag) } : n)))
-    if (view === tag) setView('all')
+    const key = normalizeTag(tag)
+    if (!key) return
+    const { notes: currentNotes } = latestVaultRef.current
+    saveTagsList(allTags.filter((t) => normalizeTag(t) !== key))
+    saveNotes(
+      currentNotes.map((n) =>
+        hasTag(n.tags, key) ? { ...n, tags: n.tags.filter((t) => normalizeTag(t) !== key) } : n
+      )
+    )
+    if (isTagViewId(view) && normalizeTag(tagFromView(view)) === key) setView('all')
   }
 
   function toggleNoteTag(note: Note, tag: string): void {
-    const has = note.tags.includes(tag)
-    const nextTags = has ? note.tags.filter((t) => t !== tag) : [...note.tags, tag]
+    const key = normalizeTag(tag)
+    if (!key) return
+    const current = latestVaultRef.current.notes.find((n) => n.id === note.id) ?? note
+    const has = hasTag(current.tags, key)
+    const nextTags = has
+      ? current.tags.filter((t) => normalizeTag(t) !== key)
+      : [...current.tags, key]
     updateNote(note.id, { tags: nextTags })
   }
 
   function removeNoteTag(id: string, tag: string): void {
+    const key = normalizeTag(tag)
+    if (!key) return
     const { notes: currentNotes, tags } = latestVaultRef.current
-    if (!tags.includes(tag)) saveTagsList([...tags, tag])
-    saveNotes(currentNotes.map((note) =>
-      note.id === id ? { ...note, tags: note.tags.filter((value) => value !== tag) } : note
-    ))
+    if (!tags.some((t) => normalizeTag(t) === key)) saveTagsList([...tags, key])
+    saveNotes(
+      currentNotes.map((note) =>
+        note.id === id ? { ...note, tags: note.tags.filter((value) => normalizeTag(value) !== key) } : note
+      )
+    )
     if (selectedId === id) setSelectedId(undefined)
-    if (activeTabId === id && view === tag) setActiveTabId('home')
+    if (activeTabId === id && isTagViewId(view) && normalizeTag(tagFromView(view)) === key) {
+      setActiveTabId('home')
+    }
   }
 
   const openExternalPayload = useCallback(
@@ -2411,14 +2443,18 @@ export default function Dashboard(): JSX.Element {
           saveNotes(notes.map((n) => (noteIds.has(n.id) ? { ...n, favorite } : n)))
         }}
         onToggleNotesTag={(targetNotes, tag, add) => {
+          const key = normalizeTag(tag)
+          if (!key) return
           const noteIds = new Set(targetNotes.map((n) => n.id))
           saveNotes(
-            notes.map((n) => {
+            latestVaultRef.current.notes.map((n) => {
               if (!noteIds.has(n.id)) return n
               if (add) {
-                return n.tags.includes(tag) ? n : { ...n, tags: [...n.tags, tag] }
+                return hasTag(n.tags, key) ? n : { ...n, tags: [...n.tags, key] }
               }
-              return n.tags.includes(tag) ? { ...n, tags: n.tags.filter((t) => t !== tag) } : n
+              return hasTag(n.tags, key)
+                ? { ...n, tags: n.tags.filter((t) => normalizeTag(t) !== key) }
+                : n
             })
           )
         }}
@@ -2530,7 +2566,7 @@ export default function Dashboard(): JSX.Element {
                           allTags.map((tag) => (
                             <DropdownMenuCheckboxItem
                               key={tag}
-                              checked={selected.tags.includes(tag)}
+                              checked={hasTag(selected.tags, tag)}
                               closeOnClick
                               onCheckedChange={() => toggleNoteTag(selected, tag)}
                             >
@@ -2789,14 +2825,14 @@ export default function Dashboard(): JSX.Element {
                           </span>
                         </span>
                       </button>
-                      {isTagView && (
+                      {isTagView && activeTag && (
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-sm"
                           className="vault-note-remove-tag"
-                          aria-label={`Remove #${view} from ${noteName(note)}`}
-                          title={`Remove from #${view}`}
+                          aria-label={`Remove #${activeTag} from ${noteName(note)}`}
+                          title={`Remove from #${activeTag}`}
                           onClick={(event) => {
                             const row = event.currentTarget.closest('li')
                             const nextAction =
@@ -2804,7 +2840,7 @@ export default function Dashboard(): JSX.Element {
                               row?.previousElementSibling?.querySelector<HTMLButtonElement>('.vault-note-remove-tag')
                             const focusTarget = nextAction ?? noteListRef.current
                             focusTarget?.focus()
-                            removeNoteTag(note.id, view)
+                            removeNoteTag(note.id, activeTag)
                           }}
                         >
                           <X aria-hidden="true" />
@@ -2815,7 +2851,11 @@ export default function Dashboard(): JSX.Element {
                 })}
                 {!isFolderView && !visibleNotes.length && (
                   <li className="vault-list-empty">
-                    {term ? 'No matching notes' : 'No notes in this view'}
+                    {term
+                      ? 'No matching notes'
+                      : isTagView && activeTag
+                        ? `No files tagged #${activeTag}`
+                        : 'No notes in this view'}
                   </li>
                 )}
               </ul>
@@ -2931,7 +2971,7 @@ export default function Dashboard(): JSX.Element {
         onThemeScheduleChange={setThemeSchedule}
         notes={notes}
         folders={customFolders}
-        tags={customTags}
+        tags={allTags}
         initialVaultName={vaultName}
         initialVaultPath={vaultPath}
         flushVault={async () => {

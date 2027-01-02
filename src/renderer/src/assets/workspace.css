@@ -264,25 +264,38 @@
   background-color: var(--sidebar-hover);
   color: var(--sidebar-foreground);
 }
+.vault-tag-item .vault-tag-hash {
+  color: var(--sidebar-muted);
+  opacity: 0.85;
+}
+.vault-tag-item .vault-tag-button[data-active] .vault-tag-hash {
+  color: var(--sidebar-indicator);
+  opacity: 1;
+}
 .vault-tag-delete {
   position: absolute;
-  top: 6px;
-  right: 28px;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
   display: flex;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: 3px;
   color: var(--sidebar-muted);
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    opacity 120ms ease;
+    background-color 100ms ease,
+    color 100ms ease,
+    opacity 100ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .vault-navigation [data-slot='sidebar-menu-item']:not(:hover, :focus-within) .vault-tag-delete {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .vault-navigation .vault-tag-item:is(:hover, :focus-within) [data-slot='sidebar-menu-badge'] {
     opacity: 0;
     pointer-events: none;
   }
@@ -473,7 +486,7 @@
   padding-inline-end: 32px;
 }
 .vault-nav-button:has(~ .vault-tag-delete) {
-  padding-inline-end: 53px;
+  padding-inline-end: 32px;
 }
 .vault-nav-button svg {
   color: var(--sidebar-muted);

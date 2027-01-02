@@ -273,17 +273,42 @@ export function loadNotes(): Note[] {
   })
 }
 
-export function inView(note: Note, view: View): boolean {
-  if (view === 'trash') return !!note.trashed
-  if (note.trashed) return false
-  if (view === 'all') return true
-  if (view === 'recent') return note.updatedAt >= Date.now() - 7 * 86_400_000
-  if (view === 'favorites') return !!note.favorite
-  return note.folder === view || note.tags.some((tag) => tag === view)
-}
 export const library = [
   { id: 'all', title: 'All notes' },
   { id: 'favorites', title: 'Favorites' },
   { id: 'recent', title: 'Recent' },
   { id: 'trash', title: 'Trash' }
 ] as const
+
+export const TAG_VIEW_PREFIX = 'tag:'
+
+export function normalizeTag(tag: string): string {
+  return tag.trim().replace(/^#/, '').toLowerCase()
+}
+
+export function tagView(tag: string): View {
+  return `${TAG_VIEW_PREFIX}${normalizeTag(tag)}`
+}
+
+export function isTagViewId(view: View): boolean {
+  return view.startsWith(TAG_VIEW_PREFIX)
+}
+
+export function tagFromView(view: View): string {
+  return isTagViewId(view) ? view.slice(TAG_VIEW_PREFIX.length) : view
+}
+
+export function hasTag(tags: string[], target: string): boolean {
+  const key = normalizeTag(target)
+  return key.length > 0 && tags.some((tag) => normalizeTag(tag) === key)
+}
+
+export function inView(note: Note, view: View): boolean {
+  if (view === 'trash') return !!note.trashed
+  if (note.trashed) return false
+  if (view === 'all') return true
+  if (view === 'recent') return note.updatedAt >= Date.now() - 7 * 86_400_000
+  if (view === 'favorites') return !!note.favorite
+  if (isTagViewId(view)) return hasTag(note.tags, tagFromView(view))
+  return note.folder === view
+}

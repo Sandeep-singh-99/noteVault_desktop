@@ -15,6 +15,7 @@ import {
   FolderIcon,
   FolderOpen,
   FolderPlus,
+  Hash,
   Info,
   LibraryBig,
   Pencil,
@@ -77,8 +78,13 @@ import type { ExternalFolderNode, OpenedExternalFolder } from '../../../preload/
 import { isInsideAnyFolder, isSamePath } from '../../../shared/path-utils'
 import {
   folderColors,
+  hasTag,
   inView,
+  isTagViewId,
   library,
+  normalizeTag,
+  tagFromView,
+  tagView,
   type Folder,
   type Note,
   type View
@@ -305,7 +311,7 @@ export const AppSidebar = memo(function AppSidebar({
                   <ContextMenuItem disabled>No tags yet</ContextMenuItem>
                 ) : (
                   tags.map((tag) => {
-                    const allHave = selectedNotes.every((n) => n.tags.includes(tag))
+                    const allHave = selectedNotes.every((n) => hasTag(n.tags, tag))
                     return (
                       <ContextMenuCheckboxItem
                         key={tag}
@@ -315,7 +321,7 @@ export const AppSidebar = memo(function AppSidebar({
                             onToggleNotesTag(selectedNotes, tag, !allHave)
                           } else {
                             for (const n of selectedNotes) {
-                              if (n.tags.includes(tag) === allHave) onToggleNoteTag(n, tag)
+                              if (hasTag(n.tags, tag) === allHave) onToggleNoteTag(n, tag)
                             }
                           }
                         }}
@@ -425,7 +431,8 @@ export const AppSidebar = memo(function AppSidebar({
         roots.push(note)
       }
       for (const t of note.tags) {
-        tCounts.set(t, (tCounts.get(t) ?? 0) + 1)
+        const key = normalizeTag(t)
+        if (key) tCounts.set(key, (tCounts.get(key) ?? 0) + 1)
       }
     }
     let trashedFolders = 0
@@ -611,7 +618,7 @@ export const AppSidebar = memo(function AppSidebar({
                     tags.map((tag) => (
                       <ContextMenuCheckboxItem
                         key={tag}
-                        checked={note.tags.includes(tag)}
+                        checked={hasTag(note.tags, tag)}
                         onCheckedChange={() => onToggleNoteTag(note, tag)}
                       >
                         #{tag}
@@ -1216,19 +1223,22 @@ export const AppSidebar = memo(function AppSidebar({
               </div>
             </div>
             <SidebarMenu>
-              {tags.map((tag) => (
-                <SidebarMenuItem key={tag}>
+              {tags.map((tag) => {
+                const tagKey = normalizeTag(tag)
+                const isActive = isTagViewId(view) && normalizeTag(tagFromView(view)) === tagKey
+                return (
+                <SidebarMenuItem key={tag} className="vault-tag-item">
                   <SidebarMenuButton
-                    className="vault-nav-button"
-                    isActive={view === tag}
-                    aria-current={view === tag ? 'page' : undefined}
-                    onClick={() => onNavigate(tag)}
-                    tooltip={tag}
+                    className="vault-nav-button vault-tag-button"
+                    isActive={isActive}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => onNavigate(tagView(tag))}
+                    tooltip={`#${tag}`}
                   >
-                    <Tags />
-                    <span>{tag}</span>
+                    <Hash size={13} className="vault-tag-hash" aria-hidden="true" />
+                    <span className="truncate">{tag}</span>
                   </SidebarMenuButton>
-                  <SidebarMenuBadge>{tagCounts.get(tag) ?? 0}</SidebarMenuBadge>
+                  <SidebarMenuBadge>{tagCounts.get(tagKey) ?? 0}</SidebarMenuBadge>
                   <button
                     type="button"
                     aria-label={`Delete tag ${tag}`}
@@ -1242,7 +1252,8 @@ export const AppSidebar = memo(function AppSidebar({
                     <X size={12} />
                   </button>
                 </SidebarMenuItem>
-              ))}
+                )
+              })}
               {tags.length === 0 && (
                 <li className="px-3 py-1 text-xs" style={{ color: 'var(--sidebar-muted)' }}>
                   No tags yet
@@ -1264,12 +1275,12 @@ export const AppSidebar = memo(function AppSidebar({
                 className="grid gap-4"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  const clean = newTagName.trim().replace(/^#/, '').toLowerCase()
+                  const clean = normalizeTag(newTagName)
                   if (!clean) {
                     setTagError('Enter a tag name.')
                     return
                   }
-                  if (tags.includes(clean)) {
+                  if (tags.some((t) => normalizeTag(t) === clean)) {
                     setTagError('This tag already exists.')
                     return
                   }

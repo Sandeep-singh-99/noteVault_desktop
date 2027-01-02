@@ -29,6 +29,17 @@ import { applyJumpList, registerOsIntegrationIpc } from './os-integration'
 import { extractLaunchActionFromArgv, type LaunchAction } from './os-integration-utils'
 import { registerUpdates } from './updates'
 import { registerArchFlowIpc } from './archflow-service'
+import {
+  clampWindowBounds,
+  isWindowOffScreen,
+  loadWindowState,
+  parseWindowState,
+  saveWindowState,
+  type DetachedWindowState,
+  type DisplayInfo,
+  type PersistedWindowState,
+  type WindowBoundsState
+} from './window-state'
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'nv-media', privileges: { standard: true, secure: true, stream: true } }
@@ -41,6 +52,116 @@ if (process.platform === 'win32') app.setAppUserModelId(appId)
 let pendingExternalFilePath: string | null = extractSupportedFileFromArgv(process.argv)
 let pendingLaunchAction: LaunchAction | null = extractLaunchActionFromArgv(process.argv)
 let mainWindowRef: BrowserWindow | null = null
+const DOCUMENT_WINDOW_PREFIX = 'notevault-document-'
+const MAIN_MIN_SIZE = { width: 860, height: 560 }
+const DETACHED_MIN_SIZE = { width: 520, height: 380 }
+let windowStatePath = ''
+let windowState: PersistedWindowState = parseWindowState(null)
+let restorableDetachedNoteIds: string[] = []
+let saveTimer: NodeJS.Timeout | null = null
+let activeSavePromise: Promise<void> = Promise.resolve()
+let isAppClosing = false
+const detachedWindows = new Map<string, BrowserWindow>()
+
+function getDisplays(): { displays: DisplayInfo[]; primary: DisplayInfo } {
+  const all = screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea }))
+  const rawPrimary = screen.getPrimaryDisplay()
+  const primary: DisplayInfo = { id: rawPrimary.id, workArea: rawPrimary.workArea }
+  return { displays: all.length > 0 ? all : [primary], primary }
+}
+
+function captureWindowBounds(win: BrowserWindow): WindowBoundsState {
+  const isMaximized = win.isMaximized()
+  const bounds = isMaximized || win.isMinimized() ? win.getNormalBounds() : win.getBounds()
+  const display = screen.getDisplayMatching(bounds)
+  return {
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    isMaximized,
+    displayId: display.id
+  }
+}
+
+function parseDetachedNoteId(frameName: string): string | null {
+  if (!frameName.startsWith(DOCUMENT_WINDOW_PREFIX)) return null
+  const rawId = frameName.slice(DOCUMENT_WINDOW_PREFIX.length)
+  if (!rawId) return null
+  try {
+    return decodeURIComponent(rawId)
+  } catch {
+    return rawId
+  }
+}
+
+function upsertDetachedState(noteId: string, bounds: WindowBoundsState): void {
+  const entry: DetachedWindowState = { noteId, ...bounds }
+  const idx = windowState.detached.findIndex((item) => item.noteId === noteId)
+  if (idx >= 0) windowState.detached[idx] = entry
+  else windowState.detached.push(entry)
+}
+
+function snapshotOpenWindows(): void {
+  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+    windowState.main = captureWindowBounds(mainWindowRef)
+  }
+  const openDetached: DetachedWindowState[] = []
+  for (const [noteId, child] of detachedWindows.entries()) {
+    if (!child.isDestroyed()) {
+      openDetached.push({ noteId, ...captureWindowBounds(child) })
+    }
+  }
+  if (openDetached.length > 0 || isAppClosing) {
+    windowState.detached = openDetached
+  }
+}
+
+function flushWindowStateSave(): Promise<void> {
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
+  if (!windowStatePath) return Promise.resolve()
+  const snapshot: PersistedWindowState = {
+    main: { ...windowState.main },
+    detached: windowState.detached.map((entry) => ({ ...entry }))
+  }
+  activeSavePromise = activeSavePromise
+    .catch(() => undefined)
+    .then(() => saveWindowState(windowStatePath, snapshot))
+  return activeSavePromise
+}
+
+function scheduleWindowStateSave(): void {
+  if (!windowStatePath) return
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    saveTimer = null
+    void flushWindowStateSave().catch(() => undefined)
+  }, 250)
+}
+
+function ensureWindowVisible(
+  win: BrowserWindow,
+  minSize: { width: number; height: number }
+): void {
+  if (win.isDestroyed() || win.isMaximized() || win.isMinimized()) return
+  const { displays, primary } = getDisplays()
+  const current = win.getBounds()
+  if (!isWindowOffScreen(current, displays)) return
+  const clamped = clampWindowBounds(current, displays, primary, minSize, {
+    width: current.width,
+    height: current.height
+  })
+  win.setBounds({
+    x: clamped.x,
+    y: clamped.y,
+    width: clamped.width,
+    height: clamped.height
+  })
+  scheduleWindowStateSave()
+}
 
 function deliverLaunchActionToWindow(action: LaunchAction): void {
   const targetWindow = mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : null
@@ -97,15 +218,23 @@ function applyWindowMaterial(win: BrowserWindow): boolean {
 }
 
 function createWindow(): void {
-  const { width, height } = screen.getPrimaryDisplay().workAreaSize
+  const { displays, primary } = getDisplays()
+  const restored = clampWindowBounds(
+    windowState.main,
+    displays,
+    primary,
+    MAIN_MIN_SIZE,
+    { width: 1280, height: 820 }
+  )
   const windowIconPath = resolveWindowIconPath()
   const windowIcon = nativeImage.createFromPath(windowIconPath)
   const mainWindow = new BrowserWindow({
-    width: Math.min(1280, width),
-    height: Math.min(820, height),
-    minWidth: 860,
-    minHeight: 560,
-    center: true,
+    x: restored.x,
+    y: restored.y,
+    width: restored.width,
+    height: restored.height,
+    minWidth: MAIN_MIN_SIZE.width,
+    minHeight: MAIN_MIN_SIZE.height,
     show: false,
     frame: false,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
@@ -130,13 +259,21 @@ function createWindow(): void {
   }
   mainWindowRef = mainWindow
 
+  const persistMainBounds = (): void => {
+    if (mainWindow.isDestroyed()) return
+    windowState.main = captureWindowBounds(mainWindow)
+    scheduleWindowStateSave()
+  }
   const emitMaximized = (): void => {
+    persistMainBounds()
     if (!mainWindow.isDestroyed()) {
       mainWindow.webContents.send('window:maximized-changed', mainWindow.isMaximized())
     }
   }
   mainWindow.on('maximize', emitMaximized)
   mainWindow.on('unmaximize', emitMaximized)
+  mainWindow.on('resize', persistMainBounds)
+  mainWindow.on('move', persistMainBounds)
 
   let waitingForCloseFlush = false
   let closeFlushDone = false
@@ -145,10 +282,15 @@ function createWindow(): void {
     event.preventDefault()
     if (waitingForCloseFlush) return
     waitingForCloseFlush = true
-    // Let renderer beforeunload queue any final save before draining both queues.
+    isAppClosing = true
+    snapshotOpenWindows()
+    // Let renderer beforeunload queue any final save before draining all queues.
     void Promise.resolve().then(() =>
       Promise.all([
         waitForVaultWrites().then(() => ({ ok: true as const })),
+        flushWindowStateSave()
+          .then(() => ({ ok: true as const }))
+          .catch(() => ({ ok: true as const })),
         ...pendingExternalWrites()
       ])
     ).then((results) => {
@@ -156,12 +298,15 @@ function createWindow(): void {
       if (results.every(({ ok }) => ok) && !mainWindow.isDestroyed()) {
         closeFlushDone = true
         mainWindow.close()
+      } else {
+        isAppClosing = false
       }
     })
   })
 
   mainWindow.once('ready-to-show', () => {
     if (!mainWindow.isDestroyed()) {
+      if (restored.isMaximized) mainWindow.maximize()
       mainWindow.show()
     }
   })
@@ -170,16 +315,75 @@ function createWindow(): void {
     if (mainWindowRef === mainWindow) mainWindowRef = null
   })
 
-  mainWindow.webContents.on('did-create-window', (child) => {
+  mainWindow.webContents.on('did-create-window', (child, details) => {
     if (workspaceMaterial !== 'none') applyWindowMaterial(child)
     child.webContents.on('will-navigate', (event) => event.preventDefault())
     child.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//i.test(url)) void shell.openExternal(url).catch(() => undefined)
       return { action: 'deny' }
     })
+
+    const noteId = parseDetachedNoteId(details.frameName)
+    if (!noteId) return
+    detachedWindows.set(noteId, child)
+    const saved = windowState.detached.find((item) => item.noteId === noteId)
+    if (saved?.isMaximized && !child.isDestroyed()) {
+      child.maximize()
+    }
+    const persistChildBounds = (): void => {
+      if (child.isDestroyed() || isAppClosing) return
+      upsertDetachedState(noteId, captureWindowBounds(child))
+      scheduleWindowStateSave()
+    }
+    child.on('resize', persistChildBounds)
+    child.on('move', persistChildBounds)
+    child.on('maximize', persistChildBounds)
+    child.on('unmaximize', persistChildBounds)
+    child.on('close', () => {
+      if (isAppClosing) {
+        if (!child.isDestroyed()) {
+          upsertDetachedState(noteId, captureWindowBounds(child))
+        }
+        return
+      }
+      detachedWindows.delete(noteId)
+      windowState.detached = windowState.detached.filter((item) => item.noteId !== noteId)
+      scheduleWindowStateSave()
+    })
+    child.on('closed', () => {
+      detachedWindows.delete(noteId)
+    })
   })
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    if (details.url === 'about:blank' && details.frameName.startsWith('notevault-document-')) {
+    if (details.url === 'about:blank' && details.frameName.startsWith(DOCUMENT_WINDOW_PREFIX)) {
+      const noteId = parseDetachedNoteId(details.frameName)
+      const saved = noteId
+        ? windowState.detached.find((item) => item.noteId === noteId)
+        : undefined
+      const { displays: currentDisplays, primary: currentPrimary } = getDisplays()
+      if (saved) {
+        const clamped = clampWindowBounds(
+          saved,
+          currentDisplays,
+          currentPrimary,
+          DETACHED_MIN_SIZE,
+          { width: 1000, height: 760 }
+        )
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            width: clamped.width,
+            height: clamped.height,
+            x: clamped.x,
+            y: clamped.y,
+            minWidth: DETACHED_MIN_SIZE.width,
+            minHeight: DETACHED_MIN_SIZE.height,
+            frame: true,
+            autoHideMenuBar: true,
+            icon: windowIcon
+          }
+        }
+      }
       const point = screen.getCursorScreenPoint()
       const area = screen.getDisplayNearestPoint(point).workArea
       const width = Math.min(1000, area.width)
@@ -187,7 +391,13 @@ function createWindow(): void {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          width, height, frame: true, autoHideMenuBar: true, icon: windowIcon,
+          width,
+          height,
+          minWidth: Math.min(DETACHED_MIN_SIZE.width, area.width),
+          minHeight: Math.min(DETACHED_MIN_SIZE.height, area.height),
+          frame: true,
+          autoHideMenuBar: true,
+          icon: windowIcon,
           x: Math.max(area.x, Math.min(point.x - Math.floor(width / 2), area.x + area.width - width)),
           y: Math.max(area.y, Math.min(point.y - 20, area.y + area.height - height))
         }
@@ -244,8 +454,21 @@ if (!hasSingleInstanceLock) {
   // This method will be called when Electron has finished
   // initialization and is ready to create browser windows.
   // Some APIs can only be used after this event occurs.
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     if (process.platform === 'darwin' && is.dev) app.dock?.setIcon(icon)
+
+    windowStatePath = join(app.getPath('userData'), 'window-state.json')
+    windowState = await loadWindowState(windowStatePath)
+    restorableDetachedNoteIds = windowState.detached.map((entry) => entry.noteId)
+
+    const reclampAllWindows = (): void => {
+      if (mainWindowRef) ensureWindowVisible(mainWindowRef, MAIN_MIN_SIZE)
+      for (const child of detachedWindows.values()) {
+        ensureWindowVisible(child, DETACHED_MIN_SIZE)
+      }
+    }
+    screen.on('display-removed', reclampAllWindows)
+    screen.on('display-metrics-changed', reclampAllWindows)
 
     // Default open or close DevTools by F12 in development
     // and ignore CommandOrControl + R in production.
@@ -280,6 +503,11 @@ if (!hasSingleInstanceLock) {
       getActiveWindow()?.close()
     })
     ipcMain.handle('window:is-maximized', () => getActiveWindow()?.isMaximized() ?? false)
+    ipcMain.handle('window:get-detached-windows', () => {
+      const ids = restorableDetachedNoteIds
+      restorableDetachedNoteIds = []
+      return ids
+    })
     protocol.handle('nv-media', async (request) =>
       mediaResponse((await getVaultConfig()).vaultPath, request)
     )

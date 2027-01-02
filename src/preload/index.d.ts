@@ -143,6 +143,7 @@ export interface NoteVaultAPI {
     toggleMaximize: () => Promise<boolean>
     close: () => Promise<void>
     isMaximized: () => Promise<boolean>
+    getDetachedWindows?: () => Promise<string[]>
     onMaximizedChange: (listener: (maximized: boolean) => void) => () => void
   }
   updates?: {

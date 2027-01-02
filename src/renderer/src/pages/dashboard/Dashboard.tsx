@@ -281,6 +281,7 @@ export default function Dashboard(): JSX.Element {
   const [icons, setIcons] = useState<Record<string, string>>({})
   const [windows, setWindows] = useState<DocumentWindow[]>([])
   const windowMap = useRef(new Map<string, DocumentWindow>())
+  const restoredDetachedRef = useRef(false)
   const [sessionKey, setSessionKey] = useState('')
   const [zoom, setZoom] = useState(100)
   const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme())
@@ -377,6 +378,36 @@ export default function Dashboard(): JSX.Element {
     setFolderPins(saved.folders)
     setIcons(saved.icons)
     setSessionKey(key)
+
+    if (!restoredDetachedRef.current && window.api?.window?.getDetachedWindows) {
+      restoredDetachedRef.current = true
+      const validIds = new Set(files.filter((file) => !file.trashed).map((file) => file.id))
+      void window.api.window
+        .getDetachedWindows()
+        .then((ids) => {
+          const toOpen = ids.filter((id) => validIds.has(id) && !windowMap.current.has(id))
+          if (toOpen.length === 0) return
+          const opened: string[] = []
+          for (const id of toOpen) {
+            const win = openDocumentWindow(id, () => {
+              if (!windowMap.current.delete(id)) return
+              setWindows([...windowMap.current.values()])
+            })
+            if (!win) continue
+            windowMap.current.set(id, win)
+            opened.push(id)
+          }
+          if (opened.length === 0) return
+          setWindows([...windowMap.current.values()])
+          setOpenTabIds((prev) => [...prev, ...opened.filter((id) => !prev.includes(id))])
+          setActiveTabId((prev) =>
+            opened.includes(prev)
+              ? (saved.tabs.find((tab) => !windowMap.current.has(tab)) ?? 'home')
+              : prev
+          )
+        })
+        .catch(() => undefined)
+    }
   }, [])
 
   useEffect(() => {

@@ -116,14 +116,25 @@ export function TitleBar({
   }
 
   useEffect(() => {
-    function cancel(event: KeyboardEvent): void {
-      if (event.key !== 'Escape' || !drag.current) return
-      event.stopPropagation()
+    function clearDrag(): void {
       drag.current = null
       setDragging(undefined)
     }
+    function cancel(event: KeyboardEvent): void {
+      if (event.key !== 'Escape' || !drag.current) return
+      event.stopPropagation()
+      clearDrag()
+    }
     window.addEventListener('keydown', cancel, true)
-    return () => window.removeEventListener('keydown', cancel, true)
+    window.addEventListener('blur', clearDrag)
+    window.addEventListener('pointerup', clearDrag)
+    window.addEventListener('pointercancel', clearDrag)
+    return () => {
+      window.removeEventListener('keydown', cancel, true)
+      window.removeEventListener('blur', clearDrag)
+      window.removeEventListener('pointerup', clearDrag)
+      window.removeEventListener('pointercancel', clearDrag)
+    }
   }, [])
 
   useEffect(() => {
@@ -148,7 +159,11 @@ export function TitleBar({
         void window.api?.window?.toggleMaximize()
       }}
     >
-      <div ref={ghost} hidden={!dragging} className="nv-tab-ghost">
+      <div
+        ref={ghost}
+        hidden={!dragging || !openTabs.some((item) => item.id === dragging.id)}
+        className="nv-tab-ghost"
+      >
         {dragging?.detach ? <ExternalLink size={15} /> : <AppWindow size={15} />}
         <span className="truncate">{dragging?.label}</span>
         <small>{dragging?.detach ? 'Release to open a window' : 'Drag down to detach'}</small>
@@ -269,6 +284,10 @@ export function TitleBar({
                         }
                       }
                     }}
+                    onPointerCancel={() => {
+                      drag.current = null
+                      setDragging(undefined)
+                    }}
                     onLostPointerCapture={() => {
                       drag.current = null
                       setDragging(undefined)
@@ -276,7 +295,9 @@ export function TitleBar({
                     onPointerUp={(event) => {
                       const start = drag.current
                       drag.current = null
+                      setDragging(undefined)
                       if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+                      event.currentTarget.releasePointerCapture(event.pointerId)
                       const { clientX: x, clientY: y } = event
                       if (Math.hypot(x - start.x, y - start.y) < 6) onSelectTab(tab.id)
                       else {

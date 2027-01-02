@@ -1,5 +1,10 @@
 import { folderIcons as iconChoices } from '@/pages/dashboard/desktop-session'
-import { memo, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
+import { memo, useMemo, useRef, useState, type CSSProperties, type JSX, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import {
+  applySidebarWidth,
+  clampSidebarWidth,
+  setStoredSidebarWidth
+} from '@/lib/sidebar-prefs'
 import {
   ChevronRight,
   ChevronsDownUp,
@@ -1055,6 +1060,33 @@ export const AppSidebar = memo(function AppSidebar({
       })
   }
 
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const handle = event.currentTarget
+    const sidebarEl = handle.closest<HTMLElement>('[data-slot="sidebar-container"]')
+    const startX = event.clientX
+    const startWidth = sidebarEl?.getBoundingClientRect().width ?? 232
+    let latestWidth = clampSidebarWidth(startWidth)
+    document.body.dataset.resizingSidebar = 'true'
+    handle.setPointerCapture(event.pointerId)
+
+    const onMove = (moveEvent: PointerEvent): void => {
+      latestWidth = clampSidebarWidth(startWidth + (moveEvent.clientX - startX))
+      applySidebarWidth(latestWidth)
+    }
+    const onEnd = (): void => {
+      handle.removeEventListener('pointermove', onMove)
+      handle.removeEventListener('pointerup', onEnd)
+      handle.removeEventListener('pointercancel', onEnd)
+      delete document.body.dataset.resizingSidebar
+      setStoredSidebarWidth(latestWidth)
+    }
+    handle.addEventListener('pointermove', onMove)
+    handle.addEventListener('pointerup', onEnd)
+    handle.addEventListener('pointercancel', onEnd)
+  }
+
   return (
     <Sidebar collapsible="icon">
       <div className="vault-sidebar flex min-h-0 flex-1 flex-col">
@@ -1413,6 +1445,18 @@ export const AppSidebar = memo(function AppSidebar({
           </div>
         </SidebarFooter>
       </div>
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        title="Drag to resize sidebar (double-click to reset)"
+        className="vault-sidebar-resizer group-data-[collapsible=icon]:hidden"
+        onPointerDown={startResize}
+        onDoubleClick={() => {
+          applySidebarWidth(null)
+          setStoredSidebarWidth(null)
+        }}
+      />
     </Sidebar>
   )
 })

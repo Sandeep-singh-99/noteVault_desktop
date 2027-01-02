@@ -2,7 +2,7 @@ import { createRef } from 'react'
 
 // The opener renders the editor through a portal. Only it owns the vault and save queue.
 export function openDocumentWindow(id: string, onClose: () => void) {
-  const child = window.open('about:blank', 'notevault-document-' + crypto.randomUUID())
+  const child = window.open('about:blank', 'notevault-document-' + encodeURIComponent(id))
   if (!child) return
   const doc = child.document
   const base = doc.createElement('base')

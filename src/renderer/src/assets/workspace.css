@@ -3644,6 +3644,31 @@ input:focus-visible + .vault-folder-swatch {
   outline-offset: 1px;
 }
 
+.vault-sidebar-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 6px;
+  z-index: 20;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+.vault-sidebar-resizer:hover,
+body[data-resizing-sidebar='true'] .vault-sidebar-resizer {
+  background: color-mix(in srgb, var(--sidebar-indicator) 45%, transparent);
+}
+body[data-resizing-sidebar='true'] {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+body[data-resizing-sidebar='true'] [data-slot='sidebar-gap'],
+body[data-resizing-sidebar='true'] [data-slot='sidebar-container'] {
+  transition: none !important;
+}
+
 @media (min-width: 1200px) {
   .vault-shell {
     --vault-sidebar-width: 14.5rem;

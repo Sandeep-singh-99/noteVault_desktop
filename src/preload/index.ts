@@ -16,6 +16,7 @@ const api = {
     toggleMaximize: () => ipcRenderer.invoke('window:maximize-toggle'),
     close: () => ipcRenderer.invoke('window:close'),
     isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+    getDetachedWindows: () => ipcRenderer.invoke('window:get-detached-windows'),
     onMaximizedChange: (listener: (maximized: boolean) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, maximized: boolean): void =>
         listener(maximized)

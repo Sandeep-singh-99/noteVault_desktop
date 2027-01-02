@@ -29,7 +29,6 @@ import { applyJumpList, registerOsIntegrationIpc } from './os-integration'
 import { extractLaunchActionFromArgv, type LaunchAction } from './os-integration-utils'
 import { registerUpdates } from './updates'
 import { registerArchFlowIpc } from './archflow-service'
-import { registerDiagnosticsIpc } from './diagnostics'
 import {
   clampWindowBounds,
   isWindowOffScreen,
@@ -527,7 +526,6 @@ if (!hasSingleInstanceLock) {
       mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : null
     registerVaultIpc(getMainWindowRef)
     registerArchFlowIpc(getActiveWindow)
-    registerDiagnosticsIpc()
     registerExternalFileIpc(getMainWindowRef, () => {
       const next = pendingExternalFilePath
       pendingExternalFilePath = null

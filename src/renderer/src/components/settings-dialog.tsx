@@ -6,7 +6,6 @@ import {
 } from './desktop-preferences'
 import { useEffect, useState, type JSX } from 'react'
 import {
-  Activity,
   Check,
   Clock,
   ExternalLink,
@@ -46,7 +45,6 @@ import type { Folder, Note } from '@/pages/dashboard/notes'
 import type { AppUpdateState } from '../../../preload/index.d'
 import { toast } from 'sonner'
 import { StorageManagement } from './storage-management'
-import { DiagnosticsPanel } from './diagnostics-panel'
 
 export type SettingsTab =
   | 'general'
@@ -56,7 +54,6 @@ export type SettingsTab =
   | 'storage'
   | 'shortcuts'
   | 'updates'
-  | 'diagnostics'
   | 'about'
 
 const tabs: { id: SettingsTab; label: string; icon: typeof SlidersHorizontal }[] = [
@@ -67,7 +64,6 @@ const tabs: { id: SettingsTab; label: string; icon: typeof SlidersHorizontal }[]
   { id: 'storage', label: 'Storage', icon: HardDrive },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
   { id: 'updates', label: 'Updates', icon: RefreshCw },
-  { id: 'diagnostics', label: 'Diagnostics', icon: Activity },
   { id: 'about', label: 'About', icon: Info }
 ]
 
@@ -567,14 +563,6 @@ export function SettingsDialog({
                     <span className="font-medium">10 days</span>
                   </div>
                 </div>
-              </Tabs.Panel>
-
-              <Tabs.Panel value="diagnostics" className="space-y-5">
-                <DiagnosticsPanel
-                  vaultPath={vaultPath}
-                  noteCount={notes.filter((n) => !n.trashed).length}
-                  folderCount={folders.filter((f) => !f.trashed).length}
-                />
               </Tabs.Panel>
 
               <Tabs.Panel value="about" className="space-y-5">

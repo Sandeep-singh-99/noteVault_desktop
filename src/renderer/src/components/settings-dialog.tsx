@@ -6,6 +6,7 @@ import {
 } from './desktop-preferences'
 import { useEffect, useState, type JSX } from 'react'
 import {
+  Activity,
   Check,
   Clock,
   ExternalLink,
@@ -45,6 +46,7 @@ import type { Folder, Note } from '@/pages/dashboard/notes'
 import type { AppUpdateState } from '../../../preload/index.d'
 import { toast } from 'sonner'
 import { StorageManagement } from './storage-management'
+import { DiagnosticsPanel } from './diagnostics-panel'
 
 export type SettingsTab =
   | 'general'
@@ -54,6 +56,7 @@ export type SettingsTab =
   | 'storage'
   | 'shortcuts'
   | 'updates'
+  | 'diagnostics'
   | 'about'
 
 const tabs: { id: SettingsTab; label: string; icon: typeof SlidersHorizontal }[] = [
@@ -64,6 +67,7 @@ const tabs: { id: SettingsTab; label: string; icon: typeof SlidersHorizontal }[]
   { id: 'storage', label: 'Storage', icon: HardDrive },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
   { id: 'updates', label: 'Updates', icon: RefreshCw },
+  { id: 'diagnostics', label: 'Diagnostics', icon: Activity },
   { id: 'about', label: 'About', icon: Info }
 ]
 
@@ -330,12 +334,12 @@ export function SettingsDialog({
           className={`flex min-h-0 min-w-0 w-full flex-col md:flex-row ${
             activeTab === 'appearance' || activeTab === 'storage'
               ? 'h-[min(41rem,calc(100dvh-2rem))]'
-              : 'h-[min(29rem,calc(100dvh-2rem))]'
+              : 'h-[min(34rem,calc(100dvh-2rem))]'
           }`}
         >
           {/* Left Navigation Rail */}
-          <aside className="vault-settings-sidebar flex shrink-0 flex-col gap-3 p-3 md:w-46 md:gap-5 md:p-4">
-            <div className="flex items-center gap-2.5 px-1 pt-1">
+          <aside className="vault-settings-sidebar flex min-h-0 shrink-0 flex-col gap-3 p-3 md:w-46 md:gap-4 md:p-4">
+            <div className="flex shrink-0 items-center gap-2.5 px-1 pt-1">
               <span className="vault-brand-icon" aria-hidden="true" />
               <div className="leading-tight">
                 <h2 className="text-sm font-semibold">Settings</h2>
@@ -345,7 +349,7 @@ export function SettingsDialog({
 
             <Tabs.List
               aria-label="Settings sections"
-              className="grid grid-cols-3 gap-1 md:flex md:flex-col"
+              className="grid grid-cols-3 gap-1 overflow-y-auto md:flex md:min-h-0 md:flex-1 md:flex-col md:pr-0.5"
             >
               {tabs.map(({ id, label, icon: Icon }) => (
                 <Tabs.Tab key={id} value={id} disabled={installing} className="vault-settings-tab">
@@ -563,6 +567,14 @@ export function SettingsDialog({
                     <span className="font-medium">10 days</span>
                   </div>
                 </div>
+              </Tabs.Panel>
+
+              <Tabs.Panel value="diagnostics" className="space-y-5">
+                <DiagnosticsPanel
+                  vaultPath={vaultPath}
+                  noteCount={notes.filter((n) => !n.trashed).length}
+                  folderCount={folders.filter((f) => !f.trashed).length}
+                />
               </Tabs.Panel>
 
               <Tabs.Panel value="about" className="space-y-5">

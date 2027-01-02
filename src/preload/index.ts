@@ -145,6 +145,10 @@ const api = {
     remove: (folderPath: string) => ipcRenderer.invoke('external-folder:remove', folderPath),
     openFile: (filePath: string) => ipcRenderer.invoke('external-folder:open-file', filePath),
     reveal: (folderPath: string) => ipcRenderer.invoke('external-folder:reveal', folderPath)
+  },
+  diagnostics: {
+    getInfo: (vaultPath?: string) => ipcRenderer.invoke('diagnostics:get-info', vaultPath),
+    openLogsFolder: () => ipcRenderer.invoke('diagnostics:open-logs-folder')
   }
 }
 

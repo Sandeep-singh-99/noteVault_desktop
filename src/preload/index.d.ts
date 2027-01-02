@@ -136,6 +136,35 @@ export interface AppUpdateState {
   error?: string
 }
 
+export interface DiagnosticsInfo {
+  appVersion: string
+  electronVersion: string
+  chromeVersion: string
+  nodeVersion: string
+  platform: string
+  arch: string
+  osRelease: string
+  logsPath: string
+  userDataPath: string
+  gpu: {
+    name: string
+    active: boolean
+    hardwareAcceleration: string
+  }
+  memoryBytes: {
+    rss: number
+    heapUsed: number
+    totalSystem: number
+    freeSystem: number
+  }
+  uptimeSeconds: number
+  vault?: {
+    path: string
+    fileCount: number
+    totalBytes: number
+  }
+}
+
 export interface NoteVaultAPI {
   window?: {
     setMaterial: (material: 'none' | 'mica' | 'acrylic') => Promise<boolean>
@@ -299,6 +328,10 @@ export interface NoteVaultAPI {
     remove: (folderPath: string) => Promise<{ ok: boolean; missing?: boolean; error?: string }>
     openFile: (filePath: string) => Promise<ExternalFilePayload>
     reveal: (folderPath: string) => Promise<string>
+  }
+  diagnostics?: {
+    getInfo: (vaultPath?: string) => Promise<DiagnosticsInfo>
+    openLogsFolder: () => Promise<string>
   }
 }
 

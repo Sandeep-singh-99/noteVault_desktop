@@ -11,9 +11,13 @@ The latest version in this checkout is **v1.6.2**, with installers and auto-upda
   - Change your vault folder anytime in **Settings → General** (with native folder picker and **Open in File Explorer**), with built-in **vault backup and restore**.
   - **Open File…** opens supported local files directly in NoteVault.
   - **Open Folder…** mounts existing folders right inside the **Files** sidebar without changing your default vault location. Opened-folder files stay out of `vault.json` and **Files** root, with **Refresh folder**, **Reveal in Explorer**, and **Remove from sidebar** in the folder's right-click menu.
-- **Sidebar Tree, Multi-Select, Tabs & 10-Day Trash**
-  - Nested color-coded folders with optional folder icons, pinning, drag-and-drop, multi-selection with batch context-menu actions, clearer properties display, tags, favorites, and instant search (`Ctrl+K`).
-  - Tab bar with pinning, detach-to-window support, focus/zen modes, and **Trash** with **10-day recovery**, preview, restore, delete forever, and **Empty Trash**.
+- **Sidebar Tree, Multi-Select, Tabs, Tags & 10-Day Trash**
+  - VS Code-style edge-to-edge sidebar with crisp `1px` border, draggable resize sash (double-click to reset), clean icon-only collapsed mode, and persisted width/collapse state.
+  - Nested color-coded folders with optional folder icons, pinning, drag-and-drop, multi-selection with batch context-menu actions, clearer properties display, normalized `#tag` views (`tag:` prefix prevents folder-ID collisions) with hideable list panel, favorites, and instant search (`Ctrl+K`).
+  - Tab bar with pinning, detach-to-window support with multi-window state restore, focus/zen modes, and **Trash** with **10-day recovery**, preview, restore, delete forever, and **Empty Trash**.
+- **Window State & Fault Isolation**
+  - Persists and restores main and detached window bounds, maximized state, active display, sidebar width/collapse state, and open tabs across restarts, clamping windows cleanly onto a visible screen when a monitor disconnects.
+  - Four-layer crash isolation: keyed React `ErrorBoundary` around each editor tab and secondary panel, global renderer `error`/`unhandledrejection` toasts, main-process crash logging (`crash.log`) + `safeHandle` IPC wrapper + detached-window recovery, and JSON validation with a read-only raw file viewer for corrupt `.excalidraw`, `.archflow`, and `.json` files.
 - **Word Documents (`.docx`)**
   - Rich-text editor with headings, font family and point-size selection, syntax-highlighted code blocks, page setup, lists, tables with merged cells, embedded and linked images, comments, and Find & Replace.
   - External Word files support confirmation-gated **Replace original** with SHA-256 source revision checks so external edits aren't silently overwritten.

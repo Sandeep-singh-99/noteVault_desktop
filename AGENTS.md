@@ -10,11 +10,11 @@ The public repository is [Sandeep-singh-99/noteVault_desktop](https://github.com
 
 | Area                                         | Files                                                                                                                                                                                          |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App startup, window sizing, file-open events | [src/main/index.ts](src/main/index.ts)                                                                                                                                                         |
+| App startup, window sizing, file-open events | [src/main/index.ts](src/main/index.ts), [src/main/window-state.ts](src/main/window-state.ts), [src/main/crash-guard.ts](src/main/crash-guard.ts)                                               |
 | Vault persistence and external files         | [src/main/vault-storage.ts](src/main/vault-storage.ts), [src/main/external-files.ts](src/main/external-files.ts)                                                                               |
 | Main-to-renderer APIs                        | [src/preload/index.ts](src/preload/index.ts), [src/preload/index.d.ts](src/preload/index.d.ts)                                                                                                 |
-| Dashboard, search, and note actions          | [Dashboard.tsx](src/renderer/src/pages/dashboard/Dashboard.tsx), [notes.ts](src/renderer/src/pages/dashboard/notes.ts)                                                                         |
-| Sidebar, settings, and shared styles         | [app-sidebar.tsx](src/renderer/src/components/app-sidebar.tsx), [settings-dialog.tsx](src/renderer/src/components/settings-dialog.tsx), [workspace.css](src/renderer/src/assets/workspace.css) |
+| Dashboard, search, and note actions          | [Dashboard.tsx](src/renderer/src/pages/dashboard/Dashboard.tsx), [notes.ts](src/renderer/src/pages/dashboard/notes.ts), [error-boundary.tsx](src/renderer/src/components/error-boundary.tsx), [safe-parse.ts](src/renderer/src/lib/safe-parse.ts) |
+| Sidebar, settings, and shared styles         | [app-sidebar.tsx](src/renderer/src/components/app-sidebar.tsx), [sidebar-prefs.ts](src/renderer/src/lib/sidebar-prefs.ts), [settings-dialog.tsx](src/renderer/src/components/settings-dialog.tsx), [workspace.css](src/renderer/src/assets/workspace.css) |
 | Word import, export, and editor              | [docx-service.ts](src/main/docx-service.ts), [docx-metadata.ts](src/main/docx-metadata.ts), [docx-document.tsx](src/renderer/src/components/docx-editor/docx-document.tsx)                     |
 | Automatic updates and release packaging      | [updates.ts](src/main/updates.ts), [electron-builder.yml](electron-builder.yml), [release.yml](.github/workflows/release.yml)                                                                  |
 
@@ -27,6 +27,9 @@ Prefer the smallest complete change. Trace the normal app entry point, reuse exi
 - External Word documents open as vault copies. **Replace original** requires explicit confirmation and checks the source revision before writing. Reopening refreshes a clean imported copy. When both the source and the vault copy have changed, preserve the edits in a separate copy and open the newer source. Keep external PowerPoint originals protected from the lossy export path.
 - The DOCX editor preserves supported Word titles, code formatting and indentation, page setup, lists, table spans, and embedded or linked images. Web images keep their URLs unless explicitly embedded. Find and Replace edits visible text through editor transactions. Keep editor view access guarded during mounting, deletion, and file switching.
 - **Restart to update** flushes pending drawing and vault saves, waits for external file writes, and keeps the app open when a save fails. Save pending vault settings before restarting.
+- Window bounds, maximized state, active display, and detached document windows persist atomically in `window-state.json` (user data) with disconnected-monitor clamping back onto a visible display. Sidebar width and collapse state persist in `localStorage`.
+- Tag views use the `tag:` view prefix (`tag:<normalized>`) so tags never collide with folder IDs or built-in views (`all`, `favorites`, `recent`, `trash`). All tag comparisons use `normalizeTag()` / `hasTag()` from `notes.ts`.
+- Fault isolation uses `ErrorBoundary` around `<App />`, every editor tab (main and detached), and secondary panels, plus global renderer `error`/`unhandledrejection` handlers, main-process `crash-guard.ts` (`crash.log` + `safeHandle`), and JSON validation (`validateDocumentBody`) with a read-only raw preview so corrupt files are never overwritten.
 
 ## Verify locally
 
@@ -38,7 +41,7 @@ npm test
 npm run build
 ```
 
-Use `npm run dev` for interactive checks. An app build, a packaged installer, and an installed-app upgrade are separate checks. Report which ones passed. The 105-test suite (28 test files), release assets, and update manifests were verified at v1.6.2. A live upgrade and the appearance of an existing pinned Windows icon remain unverified.
+Use `npm run dev` for interactive checks. An app build, a packaged installer, and an installed-app upgrade are separate checks. Report which ones passed. The 143-test suite and production build were verified on the current checkout (release assets and update manifests were verified at v1.6.2). A live upgrade, multi-monitor disconnect test, and the appearance of an existing pinned Windows icon remain unverified.
 
 ## Commit and release
 

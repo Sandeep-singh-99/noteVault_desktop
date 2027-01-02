@@ -67,6 +67,7 @@ import {
   SidebarMenuItem
 } from '@/components/ui/sidebar'
 import { OpenVaultMenuItems } from '@/components/open-vault-menu'
+import { useVirtualWindow } from '@/hooks/use-virtual-window'
 import type { ExternalFolderNode, OpenedExternalFolder } from '../../../preload/index.d'
 import { isInsideAnyFolder, isSamePath } from '../../../shared/path-utils'
 import {
@@ -129,6 +130,39 @@ interface AppSidebarProps {
   onRemoveExternalFolder?: (folderPath: string) => void
   onRefreshExternalFolder?: (folderPath: string) => void
   onRevealExternalFolder?: (folderPath: string) => void
+}
+
+const TREE_ROW_HEIGHT = 28
+const TREE_VIRTUAL_THRESHOLD = 60
+
+function VirtualFileSlice({
+  notes,
+  renderNode
+}: {
+  notes: Note[]
+  renderNode: (note: Note) => JSX.Element
+}): JSX.Element {
+  const listRef = useRef<HTMLLIElement>(null)
+  const enabled = notes.length > TREE_VIRTUAL_THRESHOLD
+  const range = useVirtualWindow(listRef, notes.length, TREE_ROW_HEIGHT, enabled, 12)
+
+  if (!enabled) {
+    return <>{notes.map(renderNode)}</>
+  }
+
+  return (
+    <li ref={listRef} className="vault-tree-node" role="presentation">
+      <ul role="group" className="m-0 list-none p-0">
+        {range.topSpacer > 0 && (
+          <li aria-hidden="true" style={{ height: range.topSpacer }} />
+        )}
+        {notes.slice(range.start, range.end).map(renderNode)}
+        {range.bottomSpacer > 0 && (
+          <li aria-hidden="true" style={{ height: range.bottomSpacer }} />
+        )}
+      </ul>
+    </li>
+  )
 }
 
 export const AppSidebar = memo(function AppSidebar({
@@ -1008,7 +1042,10 @@ export const AppSidebar = memo(function AppSidebar({
                     style={{ '--tree-depth': depth } as CSSProperties}
                   >
                     {subfolders}
-                    {folderNotes.map((note) => renderFileNode(note, depth + 1, folder.id))}
+                    <VirtualFileSlice
+                      notes={folderNotes}
+                      renderNode={(note) => renderFileNode(note, depth + 1, folder.id)}
+                    />
                   </ul>
                 </CollapsibleContent>
               )}
@@ -1121,7 +1158,10 @@ export const AppSidebar = memo(function AppSidebar({
             >
               {renderFolders()}
               {renderOpenedFolders()}
-              {rootFiles.map((note) => renderFileNode(note, 0, 'all'))}
+              <VirtualFileSlice
+                notes={rootFiles}
+                renderNode={(note) => renderFileNode(note, 0, 'all')}
+              />
             </ul>
           </SidebarGroup>
           <SidebarGroup className="vault-folders-group">

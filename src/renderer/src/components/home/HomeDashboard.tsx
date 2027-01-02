@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useMemo, useState, type JSX, type Ref } from 'react'
+import { memo, useDeferredValue, useMemo, useRef, useState, type JSX, type Ref } from 'react'
 import {
   ArrowDownWideNarrow,
   Check,
@@ -45,6 +45,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { useVirtualWindow } from '@/hooks/use-virtual-window'
+import { VaultSearchIndex } from '@/pages/dashboard/search-index'
 import { folderColors, type Note, type NoteFileExt } from '@/pages/dashboard/notes'
 
 export type HomeCategoryFilter =
@@ -229,23 +231,35 @@ export const HomeDashboard = memo(function HomeDashboard({
   const [layout, setLayout] = useState<'list' | 'grid'>('list')
   const [showAllFiles, setShowAllFiles] = useState(false)
   const deferredSearch = useDeferredValue(searchTerm)
+  const listBodyRef = useRef<HTMLTableSectionElement>(null)
+  const searchIndexRef = useRef<VaultSearchIndex | null>(null)
+  if (!searchIndexRef.current) searchIndexRef.current = new VaultSearchIndex()
 
   const folderById = useMemo(
     () => new Map<string, FolderOption>(folders.map((f) => [f.id, f])),
     [folders]
   )
 
+  const folderTitleMap = useMemo(
+    () => new Map<string, string>(folders.map((f) => [f.id, f.title])),
+    [folders]
+  )
+
   const filteredFiles = useMemo(() => {
     const term = deferredSearch.trim().toLowerCase()
+    let matchedIds: Set<string> | null = null
+    if (term) {
+      const index = searchIndexRef.current
+      if (index) {
+        index.sync(files, folderTitleMap)
+        matchedIds = index.matchIds(term)
+      }
+    }
     return files
       .filter((note) => {
         if (!matchesHomeCategory(note, category)) return false
         if (!term) return true
-        const folderTitle = note.folder ? (folderById.get(note.folder)?.title ?? '') : ''
-        const metaMatch = `${note.fileName ?? note.title} ${note.tags.join(' ')} ${folderTitle}`
-          .toLowerCase()
-          .includes(term)
-        return metaMatch || note.body.toLowerCase().includes(term)
+        return matchedIds ? matchedIds.has(note.id) : false
       })
       .sort((a, b) => {
         if (sort === 'title') {
@@ -256,12 +270,17 @@ export const HomeDashboard = memo(function HomeDashboard({
         }
         return b.updatedAt - a.updatedAt
       })
-  }, [files, category, deferredSearch, sort, folderById])
+  }, [files, category, deferredSearch, sort, folderTitleMap])
 
-  const visibleFiles = useMemo(
-    () => (showAllFiles || filteredFiles.length <= 120 ? filteredFiles : filteredFiles.slice(0, 120)),
-    [filteredFiles, showAllFiles]
-  )
+  const shouldVirtualizeList = layout === 'list' && filteredFiles.length > 60
+  const listWindow = useVirtualWindow(listBodyRef, filteredFiles.length, 40, shouldVirtualizeList, 10)
+
+  const visibleFiles = useMemo(() => {
+    if (shouldVirtualizeList) {
+      return filteredFiles.slice(listWindow.start, listWindow.end)
+    }
+    return showAllFiles || filteredFiles.length <= 120 ? filteredFiles : filteredFiles.slice(0, 120)
+  }, [filteredFiles, showAllFiles, shouldVirtualizeList, listWindow.start, listWindow.end])
 
   const sortLabel = sort === 'title' ? 'Name' : sort === 'type' ? 'Type' : 'Modified'
 
@@ -433,7 +452,12 @@ export const HomeDashboard = memo(function HomeDashboard({
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={listBodyRef}>
+                {shouldVirtualizeList && listWindow.topSpacer > 0 && (
+                  <tr aria-hidden="true">
+                    <td colSpan={6} style={{ height: listWindow.topSpacer, padding: 0, border: 0 }} />
+                  </tr>
+                )}
                 {visibleFiles.map((file) => {
                   const ext = getFileExtension(file.fileName)
                   const folder = file.folder ? folderById.get(file.folder) : undefined
@@ -536,6 +560,11 @@ export const HomeDashboard = memo(function HomeDashboard({
                     </ContextMenu>
                   )
                 })}
+                {shouldVirtualizeList && listWindow.bottomSpacer > 0 && (
+                  <tr aria-hidden="true">
+                    <td colSpan={6} style={{ height: listWindow.bottomSpacer, padding: 0, border: 0 }} />
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -587,7 +616,7 @@ export const HomeDashboard = memo(function HomeDashboard({
             })}
           </div>
         )}
-        {!showAllFiles && filteredFiles.length > 120 && (
+        {!shouldVirtualizeList && !showAllFiles && filteredFiles.length > 120 && (
           <div className="flex justify-center py-3">
             <Button size="sm" variant="outline" onClick={() => setShowAllFiles(true)}>
               Show all {filteredFiles.length} items

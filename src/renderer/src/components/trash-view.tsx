@@ -1,4 +1,4 @@
-import { useMemo, useState, type JSX } from 'react'
+import { lazy, Suspense, useMemo, useState, type JSX } from 'react'
 import { Clock, Eye, FileCode, FileText, Folder, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,7 +17,11 @@ import {
   type Folder as NoteFolder,
   type Note
 } from '@/pages/dashboard/notes'
-import { MdxPreviewContent } from './mdx-editor/mdx-preview-content'
+import { Skeleton } from '@/components/ui/skeleton'
+
+const MdxPreviewContent = lazy(() =>
+  import('./mdx-editor/mdx-preview-content').then((m) => ({ default: m.MdxPreviewContent }))
+)
 
 type TrashFilter = 'all' | 'folders' | 'notes'
 const batchSize = 50
@@ -409,7 +413,17 @@ export function TrashView({
             {previewNote &&
               (previewNote.fileName ? (
                 <div className="vault-mdx-preview">
-                  <MdxPreviewContent value={previewNote.body} />
+                  <Suspense
+                    fallback={
+                      <div className="space-y-2 py-2">
+                        <Skeleton className="h-4 w-3/4" />
+                        <Skeleton className="h-4 w-full" />
+                        <Skeleton className="h-4 w-2/3" />
+                      </div>
+                    }
+                  >
+                    <MdxPreviewContent value={previewNote.body} />
+                  </Suspense>
                 </div>
               ) : (
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">

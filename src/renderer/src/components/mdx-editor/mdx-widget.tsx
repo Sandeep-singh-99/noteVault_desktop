@@ -19,8 +19,7 @@ import { FileTreeBlock } from './mdx-filetree'
 import { tocEntries, readToc, readPanels, writePanels } from './widget-parts'
 import { slashCommands } from './slash-commands'
 import { lazy, Suspense, useContext, useState, type JSX } from 'react'
-import katex from 'katex'
-import 'katex/dist/katex.min.css'
+import { LazyKatex } from '@/lib/katex-render'
 import { VaultContext, InsertContext } from './mdx-context'
 import { MdxCodeFrame } from './mdx-code-frame'
 import { markdownPreview } from './markdown-preview'
@@ -287,16 +286,11 @@ export function MdxWidget({
             </Suspense>
           )
         return (
-          <div
+          <LazyKatex
             className="overflow-x-auto"
-            dangerouslySetInnerHTML={{
-              __html: katex.renderToString(value, {
-                throwOnError: false,
-                displayMode: true,
-                trust: false,
-                maxSize: 20
-              })
-            }}
+            value={value}
+            displayMode
+            maxSize={20}
           />
         )
       case 'nv-toggle': {

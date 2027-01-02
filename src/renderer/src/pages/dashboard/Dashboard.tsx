@@ -67,7 +67,11 @@ import {
 } from '../../../../shared/archflow'
 import { SettingsDialog, type SettingsTab } from '@/components/settings-dialog'
 import { FolderView } from '@/components/folder-view'
-import { TrashView } from '@/components/trash-view'
+import { VaultSearchIndex } from './search-index'
+
+const TrashView = lazy(() =>
+  import('@/components/trash-view').then((m) => ({ default: m.TrashView }))
+)
 
 const CodeDataDocument = lazy(() =>
   import('@/components/code-data-editor/code-data-document').then((m) => ({
@@ -109,7 +113,6 @@ const XlsxDocument = lazy(() =>
     default: m.XlsxDocument
   }))
 )
-const searchTextCache = new WeakMap<Note, string>()
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -420,6 +423,20 @@ export default function Dashboard(): JSX.Element {
   const sectionName =
     [...library, ...folderOptions].find(({ id }) => id === view)?.title ?? `#${view}`
   const term = query.trim().toLowerCase()
+  const folderTitleMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const f of folderOptions) map.set(f.id, f.title)
+    return map
+  }, [folderOptions])
+  const searchIndexRef = useRef<VaultSearchIndex | null>(null)
+  if (!searchIndexRef.current) searchIndexRef.current = new VaultSearchIndex()
+  const matchedSearchIds = useMemo(() => {
+    if (!term || view === 'trash') return null
+    const index = searchIndexRef.current
+    if (!index) return null
+    index.sync(notes, folderTitleMap)
+    return index.matchIds(term)
+  }, [notes, folderTitleMap, term, view])
   // Trash handles its own search and ordering.
   const visibleNotes = (view === 'trash' ? [] : notes)
     .filter((note) => inView(note, view))
@@ -440,12 +457,7 @@ export default function Dashboard(): JSX.Element {
     })
     .filter((note) => {
       if (!term) return true
-      let text = searchTextCache.get(note)
-      if (text === undefined) {
-        text = `${noteName(note)} ${note.body} ${note.tags.join(' ')}`.toLowerCase()
-        searchTextCache.set(note, text)
-      }
-      return text.includes(term)
+      return matchedSearchIds ? matchedSearchIds.has(note.id) : false
     })
     .sort((a, b) =>
       sort === 'title' && view !== 'recent'
@@ -2479,17 +2491,27 @@ export default function Dashboard(): JSX.Element {
             {vaultLoadError}
           </p>
         ) : view === 'trash' ? (
-          <TrashView
-            trashedFolders={trashedFolders}
-            allNotes={notes}
-            allFolders={customFolders}
-            searchTerm={query}
-            onRestoreNote={restoreNote}
-            onDeleteNoteForever={permanentlyDeleteNote}
-            onRestoreFolder={restoreFolder}
-            onDeleteFolderForever={permanentlyDeleteFolder}
-            onEmptyTrash={emptyTrash}
-          />
+          <Suspense
+            fallback={
+              <div className="space-y-3 p-6">
+                <Skeleton className="h-7 w-40" />
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+              </div>
+            }
+          >
+            <TrashView
+              trashedFolders={trashedFolders}
+              allNotes={notes}
+              allFolders={customFolders}
+              searchTerm={query}
+              onRestoreNote={restoreNote}
+              onDeleteNoteForever={permanentlyDeleteNote}
+              onRestoreFolder={restoreFolder}
+              onDeleteFolderForever={permanentlyDeleteFolder}
+              onEmptyTrash={emptyTrash}
+            />
+          </Suspense>
         ) : showingFolder && activeFolderOption ? (
           <FolderView
             icons={icons}
@@ -2807,6 +2829,7 @@ export default function Dashboard(): JSX.Element {
         open={commandOpen}
         onOpenChange={setCommandOpen}
         notes={notes}
+        folderTitles={folderTitleMap}
         theme={resolvedTheme}
         onOpenNote={openFolderNote}
         onNavigate={navigate}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
-import katex from 'katex'
+import { LazyKatex } from '@/lib/katex-render'
 import { MdxMermaidPreview } from '../mdx-editor/mdx-mermaid-preview'
 import { Color } from '@tiptap/extension-color'
 import { FontFamily } from '@tiptap/extension-font-family'
@@ -316,29 +316,11 @@ const ManualPageBreak = Node.create({
 function RichBlockView({ node }: { node: { attrs: Record<string, string> } }): JSX.Element {
   const kind = node.attrs.kind || 'math'
   const code = node.attrs.code || ''
-  const mathHtml = useMemo(() => {
-    if (kind !== 'math') return null
-    try {
-      return katex.renderToString(code, {
-        displayMode: true,
-        throwOnError: false,
-        trust: false,
-        maxSize: 20,
-        maxExpand: 500
-      })
-    } catch {
-      return null
-    }
-  }, [kind, code])
 
   return (
     <NodeViewWrapper className="my-2 rounded border border-border bg-muted/30 p-2 text-center select-none" contentEditable={false}>
       {kind === 'math' ? (
-        mathHtml !== null ? (
-          <div dangerouslySetInnerHTML={{ __html: mathHtml }} />
-        ) : (
-          <pre className="text-left text-xs text-muted-foreground">{code}</pre>
-        )
+        <LazyKatex value={code} displayMode maxSize={20} maxExpand={500} />
       ) : (
         <MdxMermaidPreview value={code} />
       )}

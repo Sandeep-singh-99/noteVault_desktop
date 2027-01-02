@@ -1,6 +1,5 @@
 import type { PointerEvent, JSX } from 'react'
-import katex from 'katex'
-import 'katex/dist/katex.min.css'
+import { LazyKatex } from '@/lib/katex-render'
 import { icons, timeline } from './slide-style'
 import { highlightCode } from '../mdx-editor/code-highlighting'
 import { PptxChartSvg, PptxMediaView } from './pptx-elements'
@@ -61,15 +60,12 @@ function Content({
   }
   if (o.kind === 'math')
     return (
-      <span
-        dangerouslySetInnerHTML={{
-          __html: katex.renderToString(text, {
-            trust: false,
-            throwOnError: false,
-            maxSize: 15,
-            maxExpand: 500
-          })
-        }}
+      <LazyKatex
+        inline
+        value={text}
+        displayMode={false}
+        maxSize={15}
+        maxExpand={500}
       />
     )
   if (o.kind === 'chart' && o.chart) return <PptxChartSvg chart={o.chart} />

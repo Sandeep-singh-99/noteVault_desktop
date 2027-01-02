@@ -36,6 +36,7 @@ export const codeFonts = {
   System: 'ui-monospace, monospace'
 }
 export interface Appearance {
+  transparentChrome: boolean
   wallpaperBlur: number
   wallpaperBrightness: number
   wallpaperOpacity: number
@@ -50,6 +51,7 @@ export interface Appearance {
   codeSize: number
 }
 export const defaultAppearance: Appearance = {
+  transparentChrome: false,
   wallpaperBlur: 4,
   wallpaperBrightness: 100,
   wallpaperOpacity: 30,
@@ -70,6 +72,7 @@ function readAppearance(raw?: Partial<Appearance>): Appearance {
       ? value
       : fallback
   return {
+    transparentChrome: raw?.transparentChrome === true,
     wallpaperBlur: number(raw?.wallpaperBlur, 0, 40, defaultAppearance.wallpaperBlur),
     wallpaperBrightness: number(
       raw?.wallpaperBrightness,

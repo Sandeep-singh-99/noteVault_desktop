@@ -7668,6 +7668,217 @@ input:focus-visible + .vault-folder-swatch {
 :root:is([data-workspace-effect='Transparent'], [data-workspace-effect='Frosted']) .vault-settings-sidebar {
   background: color-mix(in srgb, var(--sidebar) calc(92% - var(--workspace-amount) * 28%), transparent);
 }
+/* Theme-adaptive transparent chrome: only sidebar, top bar, and related dialogs/menus. */
+:root[data-transparent-chrome] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='sidebar'][data-mobile='true'],
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content'],
+  .vault-sidebar-menu
+) {
+  --chrome-tint: color-mix(in srgb, var(--workspace-tint) 18%, var(--list));
+  --chrome-bg: color-mix(in srgb, var(--chrome-tint) 50%, transparent);
+  --chrome-dialog-bg: color-mix(in srgb, color-mix(in srgb, var(--workspace-tint) 10%, var(--paper)) 72%, transparent);
+  --chrome-dialog-rail-bg: color-mix(in srgb, var(--chrome-tint) 56%, transparent);
+  --chrome-blur: blur(22px) saturate(150%);
+  --chrome-dialog-blur: blur(24px) saturate(155%);
+  --chrome-border: color-mix(in srgb, var(--ink) 12%, transparent);
+  --chrome-highlight: rgb(255 255 255 / 7%);
+  --chrome-hover: color-mix(in srgb, var(--ink) 9%, transparent);
+  --chrome-selected: color-mix(in srgb, var(--theme-accent) 22%, transparent);
+  --chrome-selected-line: color-mix(in srgb, var(--theme-accent) 36%, transparent);
+  --chrome-shadow:
+    inset 0 1px 0 var(--chrome-highlight),
+    0 18px 44px rgb(0 0 0 / 34%),
+    0 2px 8px rgb(0 0 0 / 18%);
+}
+:root[data-theme='light'][data-transparent-chrome] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='sidebar'][data-mobile='true'],
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content'],
+  .vault-sidebar-menu
+) {
+  --chrome-tint: color-mix(in srgb, var(--workspace-tint) 8%, #f8fafc);
+  --chrome-bg: color-mix(in srgb, var(--chrome-tint) 80%, transparent);
+  --chrome-dialog-bg: color-mix(in srgb, color-mix(in srgb, var(--workspace-tint) 5%, #ffffff) 88%, transparent);
+  --chrome-dialog-rail-bg: color-mix(in srgb, var(--chrome-tint) 82%, transparent);
+  --chrome-blur: blur(24px) saturate(112%);
+  --chrome-dialog-blur: blur(26px) saturate(115%);
+  --chrome-border: color-mix(in srgb, #0f172a 11%, transparent);
+  --chrome-highlight: rgb(255 255 255 / 85%);
+  --chrome-hover: color-mix(in srgb, #0f172a 6%, transparent);
+  --chrome-selected: color-mix(in srgb, var(--theme-accent) 12%, #ffffff);
+  --chrome-selected-line: color-mix(in srgb, var(--theme-accent) 28%, transparent);
+  --muted-ink: #475569;
+  --sidebar-muted: #475569;
+  --chrome-shadow:
+    inset 0 1px 0 var(--chrome-highlight),
+    0 18px 42px rgb(15 23 42 / 14%),
+    0 2px 8px rgb(15 23 42 / 6%);
+}
+:root[data-theme='dark'][data-palette='Pure Black'][data-transparent-chrome] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='sidebar'][data-mobile='true'],
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content'],
+  .vault-sidebar-menu
+) {
+  --chrome-tint: #050505;
+  --chrome-bg: rgb(0 0 0 / 56%);
+  --chrome-dialog-bg: rgb(10 10 10 / 76%);
+  --chrome-dialog-rail-bg: rgb(0 0 0 / 64%);
+  --chrome-blur: blur(24px) saturate(120%);
+  --chrome-dialog-blur: blur(26px) saturate(120%);
+  --chrome-border: rgb(255 255 255 / 12%);
+  --chrome-highlight: rgb(255 255 255 / 8%);
+  --chrome-hover: rgb(255 255 255 / 10%);
+  --chrome-selected: color-mix(in srgb, var(--theme-accent) 20%, rgb(255 255 255 / 6%));
+  --chrome-selected-line: color-mix(in srgb, var(--theme-accent) 34%, rgb(255 255 255 / 12%));
+  --chrome-shadow:
+    inset 0 1px 0 var(--chrome-highlight),
+    0 20px 48px rgb(0 0 0 / 52%),
+    0 2px 8px rgb(0 0 0 / 28%);
+}
+:root[data-transparent-chrome] body:not(.vault-shell),
+:root[data-transparent-chrome] .vault-shell,
+:root[data-transparent-chrome] .wps-shell-root,
+:root[data-transparent-chrome] .wps-shell-body,
+:root[data-transparent-chrome] .vault-main {
+  background: transparent;
+}
+:root[data-transparent-chrome] :is(
+  .vault-sidebar,
+  [data-slot='sidebar-inner'],
+  [data-slot='sidebar'][data-mobile='true']
+) {
+  background: transparent;
+}
+:root[data-transparent-chrome] :is(
+  .wps-titlebar,
+  .vault-topbar,
+  [data-slot='sidebar-container'],
+  [data-slot='sidebar'][data-mobile='true']
+) {
+  background: var(--chrome-bg);
+  backdrop-filter: var(--chrome-blur);
+  border-color: var(--chrome-border);
+}
+:root[data-transparent-chrome] .wps-titlebar {
+  box-shadow: inset 0 1px 0 var(--chrome-highlight);
+}
+:root[data-transparent-chrome] .vault-sidebar {
+  box-shadow: inset -1px 0 0 var(--chrome-border);
+}
+:root[data-transparent-chrome] .vault-navigation [data-slot='sidebar-group'] + [data-slot='sidebar-group'],
+:root[data-transparent-chrome] .vault-sidebar-footer {
+  border-color: var(--chrome-border);
+}
+:root[data-transparent-chrome] :is(.vault-tree-row, .vault-nav-button):hover {
+  background-color: var(--chrome-hover);
+}
+:root[data-transparent-chrome] :is(.vault-tree-row, .vault-nav-button)[data-active] {
+  background-color: var(--chrome-selected);
+  box-shadow: inset 0 0 0 1px var(--chrome-selected-line);
+}
+:root[data-theme='light'][data-native-material][data-transparent-chrome] .vault-shell {
+  background: color-mix(in srgb, var(--chrome-tint) 48%, transparent);
+}
+:root[data-transparent-chrome] .vault-topbar .vault-search-field {
+  background: color-mix(in srgb, var(--paper) 42%, transparent);
+  border-color: var(--chrome-border);
+}
+:root[data-theme='light'][data-transparent-chrome] .vault-topbar .vault-search-field {
+  background: color-mix(in srgb, #ffffff 82%, transparent);
+  border-color: var(--chrome-border);
+}
+:root[data-transparent-chrome] .vault-topbar .vault-search-field:has(input:focus) {
+  background: color-mix(in srgb, var(--paper) 78%, transparent);
+  border-color: var(--focus);
+}
+:root[data-theme='light'][data-transparent-chrome] .vault-topbar .vault-search-field:has(input:focus) {
+  background: #ffffff;
+  border-color: var(--focus);
+}
+:root[data-transparent-chrome]:not([data-native-material]) :is(.vault-shell, .wps-shell-root) {
+  background:
+    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--workspace-tint) 22%, transparent), transparent 45%),
+    var(--desk);
+}
+:root[data-theme='light'][data-transparent-chrome]:not([data-native-material]) :is(.vault-shell, .wps-shell-root) {
+  background:
+    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--workspace-tint) 10%, transparent), transparent 48%),
+    var(--desk);
+}
+:root[data-transparent-chrome]:is([data-workspace-effect='Solid'], [data-workspace-effect='Gradient']) :is(
+  .vault-panes,
+  .wps-home,
+  .vault-editor,
+  .vault-files-view,
+  .vault-trash,
+  .wps-statusbar
+) {
+  background: var(--desk);
+}
+:root[data-transparent-chrome]:is([data-workspace-effect='Solid'], [data-workspace-effect='Gradient']) .vault-list {
+  background: var(--list);
+}
+:root[data-transparent-chrome] :is(
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='context-menu-content'],
+  [data-slot='context-menu-sub-content'],
+  [data-slot='tooltip-content'],
+  .vault-sidebar-menu
+) {
+  background: var(--chrome-dialog-bg);
+  backdrop-filter: var(--chrome-dialog-blur);
+  border-color: var(--chrome-border);
+  box-shadow: var(--chrome-shadow);
+}
+:root[data-transparent-chrome] .vault-settings-sidebar {
+  background: var(--chrome-dialog-rail-bg);
+  border-color: var(--chrome-border);
+}
+:root[data-transparent-chrome] .vault-settings-tab[aria-selected='true'] {
+  background: color-mix(in srgb, var(--paper) 64%, transparent);
+  border-color: var(--chrome-border);
+  box-shadow: inset 0 1px 0 var(--chrome-highlight);
+}
+:root[data-theme='light'][data-transparent-chrome] .vault-settings-tab[aria-selected='true'] {
+  background: color-mix(in srgb, #ffffff 88%, transparent);
+  border-color: var(--chrome-border);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 1px 3px rgb(15 23 42 / 6%);
+}
+:root[data-transparent-chrome] :is(
+  [data-slot='dialog-content'] [data-slot='dialog-footer'],
+  .vault-settings .border-t
+) {
+  border-color: var(--chrome-border);
+}
 :root[data-native-material] body:not(.vault-shell) { background: transparent; }
 :root[data-native-material] .vault-shell { --surface-base: transparent; }
 :root[data-workspace-effect]:not([data-workspace-effect='Solid']) .vault-shell {

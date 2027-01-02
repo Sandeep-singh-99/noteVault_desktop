@@ -95,9 +95,11 @@ function FontPicker<T extends string>({
 
 export function AdvancedAppearance({
   value,
+  disableGlass = false,
   change
 }: {
   value: Appearance
+  disableGlass?: boolean
   change: (patch: Partial<Appearance>) => void
 }): JSX.Element {
   const { glass, radius, motion, density, uiFont, editorFont, codeFont, editorSize, codeSize } =
@@ -173,20 +175,21 @@ export function AdvancedAppearance({
         </div>
       )}
       <div className="nv-geometry">
-        <label className="nv-effect-slider">
+        <label className={`nv-effect-slider${disableGlass ? ' nv-effects-disabled' : ''}`}>
           <strong>
             <Layers size={14} />
             Glassmorphism
           </strong>
-          <span>{glass ? glass + '%' : 'Off'}</span>
+          <span>{disableGlass || !glass ? 'Off' : glass + '%'}</span>
           <input
             type="range"
             aria-label="Glassmorphism"
+            disabled={disableGlass}
             min={0}
             max={100}
-            value={glass}
-            style={{ backgroundSize: glass + '% 100%' }}
-            aria-valuetext={glass ? glass + '%' : 'Off'}
+            value={disableGlass ? 0 : glass}
+            style={{ backgroundSize: (disableGlass ? 0 : glass) + '% 100%' }}
+            aria-valuetext={disableGlass || !glass ? 'Off' : glass + '%'}
             onChange={(e) => change({ glass: e.target.valueAsNumber })}
           />
         </label>

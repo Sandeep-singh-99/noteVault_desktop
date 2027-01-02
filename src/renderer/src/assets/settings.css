@@ -211,6 +211,64 @@ body:has(.vault-settings[data-open]) [data-slot='dialog-overlay'] {
   border-color: currentColor;
   font-weight: 650;
 }
+.nv-chrome-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--nv-radius, 8px);
+  background: var(--desk);
+}
+.nv-chrome-toggle strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.nv-chrome-toggle p {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted-ink);
+}
+.nv-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--hover);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+.nv-switch span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+  transition: transform 140ms ease;
+}
+.nv-switch[aria-checked='true'] {
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+}
+.nv-switch[aria-checked='true'] span {
+  background: var(--primary-foreground, #ffffff);
+  transform: translateX(16px);
+}
+.nv-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
 .nv-schedule-card {
   display: grid;
   gap: 10px;
@@ -307,6 +365,15 @@ body:has(.vault-settings[data-open]) [data-slot='dialog-overlay'] {
   border-top: 1px solid var(--rule);
 }
 .nv-effects-heading span { color: var(--muted-ink); font-size: 11px; }
+.nv-effects-note {
+  margin-top: -6px;
+  font-size: 11.5px;
+  color: var(--muted-ink);
+}
+.nv-effects-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
 .nv-effect-preview {
   clip-path: inset(0 round 10px);
   border: 1px solid var(--rule);

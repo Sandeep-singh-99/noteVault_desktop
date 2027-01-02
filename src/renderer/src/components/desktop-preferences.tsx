@@ -70,16 +70,19 @@ function applyColors(): void {
   const { tint, strength, palette, accent, appearance } = preferences
   const { glass, radius, density, motion, uiFont, editorFont, codeFont, editorSize, codeSize } =
     appearance
+  const transparentChrome = appearance.transparentChrome
+  const activeGlass = transparentChrome ? 0 : glass
   root.dataset.density = density
   root.dataset.motion = motion
-  root.toggleAttribute('data-glass', glass > 0)
+  root.toggleAttribute('data-transparent-chrome', transparentChrome)
+  root.toggleAttribute('data-glass', activeGlass > 0)
   root.toggleAttribute('data-radius', radius !== null)
   root.toggleAttribute('data-ui-font', uiFont !== 'Default')
   root.toggleAttribute('data-note-font', editorFont !== 'Default')
   root.toggleAttribute('data-code-font', codeFont !== 'Default')
   root.toggleAttribute('data-note-size', editorSize !== defaultAppearance.editorSize)
   root.toggleAttribute('data-code-size', codeSize !== defaultAppearance.codeSize)
-  root.style.setProperty('--nv-glass', String(glass / 100))
+  root.style.setProperty('--nv-glass', String(activeGlass / 100))
   root.style.setProperty('--nv-wallpaper-blur', appearance.wallpaperBlur + 'px')
   root.style.setProperty('--nv-wallpaper-brightness', appearance.wallpaperBrightness + '%')
   root.style.setProperty('--nv-wallpaper-opacity', String(appearance.wallpaperOpacity / 100))
@@ -90,12 +93,18 @@ function applyColors(): void {
   root.style.setProperty('--nv-editor-size', editorSize + 'px')
   root.style.setProperty('--nv-code-size', codeSize + 'px')
   const { workspaceEffect, accentEffect, workspaceAmount, accentAmount } = preferences
-  root.dataset.workspaceEffect = workspaceEffect
-  root.dataset.accentEffect = accentEffect
+  const activeWorkspaceEffect = transparentChrome ? 'Solid' : workspaceEffect
+  const activeAccentEffect = transparentChrome ? 'Solid' : accentEffect
+  root.dataset.workspaceEffect = activeWorkspaceEffect
+  root.dataset.accentEffect = activeAccentEffect
   root.style.setProperty('--workspace-amount', String(workspaceAmount / 100))
   root.style.setProperty('--accent-amount', String(accentAmount / 100))
   const material =
-    workspaceEffect === 'Transparent' ? 'acrylic' : workspaceEffect === 'Frosted' ? 'mica' : 'none'
+    transparentChrome || activeWorkspaceEffect === 'Transparent'
+      ? 'acrylic'
+      : activeWorkspaceEffect === 'Frosted'
+        ? 'mica'
+        : 'none'
   if (material !== lastMaterial) {
     lastMaterial = material
     root.removeAttribute('data-native-material')
@@ -343,6 +352,44 @@ function EffectControl<T extends string>({
   )
 }
 
+export function TransparentChromeToggle({ disabled = false }: { disabled?: boolean }): JSX.Element {
+  const { appearance } = usePreferences()
+  const enabled = appearance.transparentChrome
+  return (
+    <div className="nv-chrome-toggle">
+      <div>
+        <strong>Transparent sidebar &amp; top bar</strong>
+        <p>
+          Makes only the sidebar, top bar, and related dialogs transparent while keeping note
+          content solid. Colors &amp; effects are disabled while enabled.
+        </p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        aria-label="Transparent sidebar and top bar"
+        disabled={disabled}
+        className="nv-switch"
+        onClick={() => {
+          const next = !enabled
+          save(
+            next
+              ? {
+                  workspaceEffect: 'Solid',
+                  accentEffect: 'Solid',
+                  appearance: { ...appearance, transparentChrome: true, glass: 0 }
+                }
+              : { appearance: { ...appearance, transparentChrome: false } }
+          )
+        }}
+      >
+        <span aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
 export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
   const {
     palette,
@@ -402,6 +449,7 @@ export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
           <WorkspacePreview />
           <AdvancedAppearance
             value={appearance}
+            disableGlass={appearance.transparentChrome}
             change={(patch) => save({ appearance: { ...appearance, ...patch } })}
           />
         </>
@@ -448,10 +496,23 @@ export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
           </div>
           <div className="nv-effects-heading">
             <strong>Colors & effects</strong>
-            <span>Live preview</span>
+            <span>{appearance.transparentChrome ? 'Disabled' : 'Live preview'}</span>
           </div>
+          {appearance.transparentChrome && (
+            <p className="nv-effects-note" role="status">
+              Disabled while Transparent sidebar &amp; top bar is enabled.
+            </p>
+          )}
           <WorkspacePreview />
-          <div className="nv-color-fields">
+          <fieldset
+            disabled={appearance.transparentChrome}
+            aria-label="Colors and effects"
+            className={
+              appearance.transparentChrome
+                ? 'nv-color-fields nv-effects-disabled'
+                : 'nv-color-fields'
+            }
+          >
             <section className="nv-effect-card" aria-label="Workspace tint">
               <ColorField
                 label="Workspace tint"
@@ -469,7 +530,7 @@ export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
               <EffectControl
                 label="Workspace"
                 options={workspaceEffects}
-                effect={workspaceEffect}
+                effect={appearance.transparentChrome ? 'Solid' : workspaceEffect}
                 amount={workspaceAmount}
                 change={(workspaceEffect) => save({ workspaceEffect })}
                 adjust={(workspaceAmount) => save({ workspaceAmount })}
@@ -506,13 +567,13 @@ export function ColorSettings({ onDark }: { onDark: () => void }): JSX.Element {
               <EffectControl
                 label="Accent"
                 options={accentEffects}
-                effect={accentEffect}
+                effect={appearance.transparentChrome ? 'Solid' : accentEffect}
                 amount={accentAmount}
                 change={(accentEffect) => save({ accentEffect })}
                 adjust={(accentAmount) => save({ accentAmount })}
               />
             </section>
-          </div>
+          </fieldset>
         </>
       )}
       <div className="nv-save-row">

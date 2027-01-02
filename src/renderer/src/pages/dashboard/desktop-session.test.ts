@@ -60,6 +60,7 @@ test('advanced appearance survives theme saves and rejects unsupported settings'
     new URL('../../lib/desktop-colors.ts', import.meta.url).href
   )
   const appearance = {
+    transparentChrome: true,
     wallpaperBlur: 0,
     wallpaperBrightness: 150,
     wallpaperOpacity: 65,
@@ -78,6 +79,7 @@ test('advanced appearance survives theme saves and rejects unsupported settings'
   assert.deepEqual(
     readColors({
       appearance: {
+        transparentChrome: 'yes',
         wallpaperBlur: -1,
         wallpaperBrightness: 201,
         wallpaperOpacity: 101,

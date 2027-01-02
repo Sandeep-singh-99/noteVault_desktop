@@ -74,6 +74,8 @@ import {
 } from '../../../../shared/archflow'
 import { SettingsDialog, type SettingsTab } from '@/components/settings-dialog'
 import { FolderView } from '@/components/folder-view'
+import { ErrorBoundary } from '@/components/error-boundary'
+import { validateDocumentBody } from '@/lib/safe-parse'
 import { VaultSearchIndex } from './search-index'
 
 const TrashView = lazy(() =>
@@ -274,6 +276,7 @@ export default function Dashboard(): JSX.Element {
   const [newFileExt, setNewFileExt] = useState<NoteFileExt>('.mdx')
   const [folderError, setFolderError] = useState('')
   const [view, setView] = useState<View>('all')
+  const [rawViewIds, setRawViewIds] = useState<Set<string>>(() => new Set())
   const [listPanelHidden, setListPanelHidden] = useState<boolean>(() => {
     try {
       return localStorage.getItem('notevault.list-panel.hidden') === 'true'
@@ -2179,8 +2182,99 @@ export default function Dashboard(): JSX.Element {
         onNavigate={navigate}
       />
     )
+    const validation = validateDocumentBody(selected.fileName, selected.body)
+    if (!validation.ok && !rawViewIds.has(selected.id)) {
+      return (
+        <div
+          role="alert"
+          className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-3 p-6 text-center"
+        >
+          <div className="max-w-md space-y-1">
+            <h3 className="text-sm font-semibold text-foreground">
+              Could not parse this {validation.format}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              The file on disk was not modified. Open it as raw text to inspect or recover it.
+            </p>
+            <pre className="mt-2 max-h-24 overflow-auto rounded-md border border-border bg-muted/40 p-2 text-left font-mono text-[10.5px] whitespace-pre-wrap text-foreground">
+              {validation.error}
+            </pre>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="cursor-pointer"
+              onClick={() =>
+                setRawViewIds((prev) => {
+                  const next = new Set(prev)
+                  next.add(selected.id)
+                  return next
+                })
+              }
+            >
+              Open raw file
+            </Button>
+            {vaultPath && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="cursor-pointer"
+                onClick={revealCurrentVault}
+              >
+                Open in folder
+              </Button>
+            )}
+          </div>
+        </div>
+      )
+    }
+
+    if (!validation.ok && rawViewIds.has(selected.id)) {
+      return (
+        <div className="flex h-full min-h-0 w-full flex-col gap-2 p-4">
+          <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+            <span className="text-muted-foreground">
+              Read-only raw preview of <strong className="text-foreground">{selected.fileName}</strong>
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="cursor-pointer"
+              onClick={() =>
+                setRawViewIds((prev) => {
+                  const next = new Set(prev)
+                  next.delete(selected.id)
+                  return next
+                })
+              }
+            >
+              Back
+            </Button>
+          </div>
+          <textarea
+            readOnly
+            aria-label="Raw file preview"
+            className="min-h-0 flex-1 resize-none rounded-md border border-border bg-background p-3 font-mono text-xs text-foreground"
+            value={selected.body}
+          />
+        </div>
+      )
+    }
+
     return (
-      <div className="vault-paper-scroll" key={selected.id} style={{ zoom: `${zoom}%` }}>
+      <ErrorBoundary
+        key={selected.id}
+        resetKey={selected.id}
+        title="Could not render this document"
+        onSecondaryAction={detached ? () => dock(selected.id) : () => selectTab('home')}
+        secondaryActionLabel={detached ? 'Return to tab bar' : 'Switch to Home'}
+        onOpenFolder={vaultPath ? revealCurrentVault : undefined}
+      >
+      <div className="vault-paper-scroll" style={{ zoom: `${zoom}%` }}>
         <Suspense
           fallback={
             <div className="space-y-4 p-5" role="status" aria-label="Loading editor">
@@ -2295,6 +2389,7 @@ export default function Dashboard(): JSX.Element {
           )}
         </Suspense>
       </div>
+      </ErrorBoundary>
     )
   }
 
@@ -2377,6 +2472,7 @@ export default function Dashboard(): JSX.Element {
         onRevealVault={vaultPath ? revealCurrentVault : undefined}
       />
       <div className="wps-shell-body">
+      <ErrorBoundary title="Sidebar error" compact>
       <AppSidebar
         view={view}
         notes={notes}
@@ -2515,6 +2611,7 @@ export default function Dashboard(): JSX.Element {
         onRefreshExternalFolder={refreshExternalFolder}
         onRevealExternalFolder={revealExternalFolder}
       />
+      </ErrorBoundary>
       <main
         className="vault-main"
         data-editor-open={editorOpen}
@@ -2651,6 +2748,7 @@ export default function Dashboard(): JSX.Element {
               </div>
             }
           >
+            <ErrorBoundary title="Could not render Trash" onSecondaryAction={() => navigate('all')}>
             <TrashView
               trashedFolders={trashedFolders}
               allNotes={notes}
@@ -2662,8 +2760,10 @@ export default function Dashboard(): JSX.Element {
               onDeleteFolderForever={permanentlyDeleteFolder}
               onEmptyTrash={emptyTrash}
             />
+            </ErrorBoundary>
           </Suspense>
         ) : showingFolder && activeFolderOption ? (
+          <ErrorBoundary title="Could not render folder" onSecondaryAction={() => navigate('all')}>
           <FolderView
             icons={icons}
             folder={activeFolderOption}
@@ -2706,7 +2806,9 @@ export default function Dashboard(): JSX.Element {
               if (openTabIds.includes(note.id)) closeTab(note.id)
             }}
           />
+          </ErrorBoundary>
         ) : showingHome ? (
+          <ErrorBoundary title="Could not render Home dashboard">
           <HomeDashboard
             vaultName={vaultName}
             files={homeFiles}
@@ -2739,6 +2841,7 @@ export default function Dashboard(): JSX.Element {
               if (openTabIds.includes(note.id)) closeTab(note.id)
             }}
           />
+          </ErrorBoundary>
         ) : (
           <div
             className="vault-panes"
@@ -3017,6 +3120,7 @@ export default function Dashboard(): JSX.Element {
         zoom={zoom}
         onZoomChange={setZoom}
       />
+      <ErrorBoundary title="Command palette error" compact resetKey={String(commandOpen)}>
       <CommandPalette
         open={commandOpen}
         onOpenChange={setCommandOpen}
@@ -3033,6 +3137,8 @@ export default function Dashboard(): JSX.Element {
         onToggleTheme={toggleThemeMode}
         onOpenSettings={() => openSettings()}
       />
+      </ErrorBoundary>
+      <ErrorBoundary title="Settings error" compact resetKey={String(settingsOpen)}>
       <SettingsDialog
         open={settingsOpen}
         initialTab={settingsTab}
@@ -3060,6 +3166,7 @@ export default function Dashboard(): JSX.Element {
         beforeVaultChange={flushBeforeVaultChange}
         onVaultChanged={applyVaultState}
       />
+      </ErrorBoundary>
     </div>
   )
 }

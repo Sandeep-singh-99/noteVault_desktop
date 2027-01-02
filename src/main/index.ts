@@ -29,6 +29,7 @@ import { applyJumpList, registerOsIntegrationIpc } from './os-integration'
 import { extractLaunchActionFromArgv, type LaunchAction } from './os-integration-utils'
 import { registerUpdates } from './updates'
 import { registerArchFlowIpc } from './archflow-service'
+import { installMainCrashGuards, safeExecuteIpc } from './crash-guard'
 import {
   clampWindowBounds,
   isWindowOffScreen,
@@ -420,6 +421,8 @@ function createWindow(): void {
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 
+installMainCrashGuards(app, () => (mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : null))
+
 if (!hasSingleInstanceLock) {
   app.quit()
 } else {
@@ -477,9 +480,14 @@ if (!hasSingleInstanceLock) {
       optimizer.watchWindowShortcuts(window)
     })
 
+    const safeHandle = <T>(channel: string, handler: (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => Promise<T> | T): void => {
+      ipcMain.handle(channel, (event, ...args) =>
+        safeExecuteIpc(channel, app.getPath('logs'), () => handler(event, ...args))
+      )
+    }
     const getActiveWindow = (): BrowserWindow | null =>
       BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
-    ipcMain.handle('window:material', (event, material: unknown) => {
+    safeHandle('window:material', (event, material: unknown) => {
       if (event.sender !== mainWindowRef?.webContents) return false
       if (material !== 'none' && material !== 'mica' && material !== 'acrylic') return false
       workspaceMaterial = material
@@ -489,21 +497,21 @@ if (!hasSingleInstanceLock) {
       }
       return enabled
     })
-    ipcMain.handle('window:minimize', () => {
+    safeHandle('window:minimize', () => {
       getActiveWindow()?.minimize()
     })
-    ipcMain.handle('window:maximize-toggle', () => {
+    safeHandle('window:maximize-toggle', () => {
       const win = getActiveWindow()
       if (!win) return false
       if (win.isMaximized()) win.unmaximize()
       else win.maximize()
       return win.isMaximized()
     })
-    ipcMain.handle('window:close', () => {
+    safeHandle('window:close', () => {
       getActiveWindow()?.close()
     })
-    ipcMain.handle('window:is-maximized', () => getActiveWindow()?.isMaximized() ?? false)
-    ipcMain.handle('window:get-detached-windows', () => {
+    safeHandle('window:is-maximized', () => getActiveWindow()?.isMaximized() ?? false)
+    safeHandle('window:get-detached-windows', () => {
       const ids = restorableDetachedNoteIds
       restorableDetachedNoteIds = []
       return ids

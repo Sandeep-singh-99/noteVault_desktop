@@ -14,13 +14,27 @@ test('vault and external file operations preserve existing data', async (t) => {
   const originalIndex = join(original, '.notevault', 'vault.json')
   const configFile = join(root, 'vault-config.json')
   const mockElectron = `data:text/javascript,${encodeURIComponent(`
-    export const app = { getPath: () => ${JSON.stringify(root)} };
+    export const app = {
+      getPath: () => ${JSON.stringify(root)},
+      addRecentDocument: () => {},
+      setJumpList: () => {}
+    };
     export const handlers = new Map();
     export const ipcMain = { handle: (name, handler) => handlers.set(name, handler) };
     export const dialog = {
       showMessageBox: async () => ({ response: 0 })
     };
     export const shell = {};
+    export const nativeTheme = {
+      shouldUseHighContrastColors: false,
+      on: () => {},
+      removeListener: () => {}
+    };
+    export const systemPreferences = {
+      getAccentColor: () => '2563ebff',
+      on: () => {},
+      removeListener: () => {}
+    };
     export class BrowserWindow {}
   `)}`
   const hook = registerHooks({

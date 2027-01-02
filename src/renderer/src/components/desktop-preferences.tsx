@@ -65,16 +65,32 @@ try {
 }
 
 let lastMaterial: 'none' | 'mica' | 'acrylic' | undefined
+let systemAccentColor: string | null = null
+let systemHighContrast = false
+let mediaContrastMore = false
+
 function applyColors(): void {
   const root = document.documentElement
   const { tint, strength, palette, accent, appearance } = preferences
-  const { glass, radius, density, motion, uiFont, editorFont, codeFont, editorSize, codeSize } =
-    appearance
+  const {
+    glass,
+    radius,
+    density,
+    motion,
+    uiFont,
+    editorFont,
+    codeFont,
+    editorSize,
+    codeSize,
+    syncSystemAccent,
+    syncHighContrast
+  } = appearance
   const transparentChrome = appearance.transparentChrome
   const activeGlass = transparentChrome ? 0 : glass
   root.dataset.density = density
   root.dataset.motion = motion
   root.toggleAttribute('data-transparent-chrome', transparentChrome)
+  root.toggleAttribute('data-high-contrast', syncHighContrast && (systemHighContrast || mediaContrastMore))
   root.toggleAttribute('data-glass', activeGlass > 0)
   root.toggleAttribute('data-radius', radius !== null)
   root.toggleAttribute('data-ui-font', uiFont !== 'Default')
@@ -118,14 +134,41 @@ function applyColors(): void {
       })
   }
   const [surface, primary] = themes[palette]
+  const resolvedSystemAccent =
+    syncSystemAccent && systemAccentColor && validColor(systemAccentColor) ? systemAccentColor : ''
+  const effectiveAccent = resolvedSystemAccent || accent
   root.dataset.palette = (tint || surface) === '#000000' ? 'Pure Black' : tint ? 'Custom' : palette
-  root.toggleAttribute('data-white-accent', (accent || primary).toLowerCase() === '#ffffff')
+  root.toggleAttribute('data-white-accent', (effectiveAccent || primary).toLowerCase() === '#ffffff')
   root.style.setProperty('--workspace-tint', tint || surface)
   root.style.setProperty('--tint-level', strength + '%')
-  root.style.setProperty('--theme-accent', accent || primary)
-  root.toggleAttribute('data-accent', !!preferences.accent)
+  root.style.setProperty('--theme-accent', effectiveAccent || primary)
+  root.toggleAttribute('data-accent', !!effectiveAccent)
 }
+
+function initSystemAppearanceSync(): void {
+  if (typeof window === 'undefined') return
+  const contrastQuery = window.matchMedia?.('(prefers-contrast: more)')
+  if (contrastQuery) {
+    mediaContrastMore = contrastQuery.matches
+    const onContrastChange = (event: MediaQueryListEvent): void => {
+      mediaContrastMore = event.matches
+      applyColors()
+    }
+    contrastQuery.addEventListener?.('change', onContrastChange)
+  }
+  const osApi = window.api?.os
+  if (!osApi) return
+  const applyInfo = (info: { accentColor: string | null; highContrast: boolean }): void => {
+    systemAccentColor = info.accentColor
+    systemHighContrast = info.highContrast
+    applyColors()
+  }
+  void osApi.getSystemAppearance().then(applyInfo).catch(() => undefined)
+  osApi.onSystemAppearanceChange(applyInfo)
+}
+
 applyColors()
+initSystemAppearanceSync()
 void setWallpaper()
 
 const listeners = new Set<() => void>()
@@ -386,6 +429,58 @@ export function TransparentChromeToggle({ disabled = false }: { disabled?: boole
       >
         <span aria-hidden="true" />
       </button>
+    </div>
+  )
+}
+
+export function SystemAppearanceToggles({ disabled = false }: { disabled?: boolean }): JSX.Element {
+  const { appearance } = usePreferences()
+  return (
+    <div className="space-y-2">
+      <div className="nv-chrome-toggle">
+        <div>
+          <strong>Sync system accent color</strong>
+          <p>Use your OS accent color for highlights, focus rings, and active controls.</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={appearance.syncSystemAccent}
+          aria-label="Sync system accent color"
+          disabled={disabled}
+          className="nv-switch"
+          onClick={() =>
+            save({
+              appearance: { ...appearance, syncSystemAccent: !appearance.syncSystemAccent }
+            })
+          }
+        >
+          <span aria-hidden="true" />
+        </button>
+      </div>
+      <div className="nv-chrome-toggle">
+        <div>
+          <strong>Sync system high contrast</strong>
+          <p>
+            Increase borders, text contrast, and focus indicators when OS high contrast is enabled.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={appearance.syncHighContrast}
+          aria-label="Sync system high contrast"
+          disabled={disabled}
+          className="nv-switch"
+          onClick={() =>
+            save({
+              appearance: { ...appearance, syncHighContrast: !appearance.syncHighContrast }
+            })
+          }
+        >
+          <span aria-hidden="true" />
+        </button>
+      </div>
     </div>
   )
 }

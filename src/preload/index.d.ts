@@ -107,6 +107,19 @@ export interface ExternalFilePayload {
   error?: string
 }
 
+export interface SystemAppearanceInfo {
+  accentColor: string | null
+  highContrast: boolean
+}
+
+export type OsLaunchAction = { type: 'new-note' } | { type: 'open-note'; noteId: string }
+
+export interface RecentNoteSummary {
+  id: string
+  title: string
+  updatedAt: number
+}
+
 export interface AppUpdateState {
   status:
     | 'unavailable'
@@ -266,6 +279,13 @@ export interface NoteVaultAPI {
       revision: string
     }) => Promise<{ ok: boolean; canceled?: boolean; error?: string; revision?: string }>
     onOpened: (listener: (payload: ExternalFilePayload) => void) => () => void
+  }
+  os?: {
+    getSystemAppearance: () => Promise<SystemAppearanceInfo>
+    onSystemAppearanceChange: (listener: (info: SystemAppearanceInfo) => void) => () => void
+    consumeLaunchAction: () => Promise<OsLaunchAction | null>
+    onLaunchAction: (listener: (action: OsLaunchAction) => void) => () => void
+    setRecentNotes: (notes: RecentNoteSummary[]) => Promise<void>
   }
   externalFolder?: {
     list: (folderPath?: string) => Promise<OpenedExternalFolder[]>

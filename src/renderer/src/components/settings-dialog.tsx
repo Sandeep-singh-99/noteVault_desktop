@@ -1,4 +1,9 @@
-import { ColorSettings, ShortcutSettings, TransparentChromeToggle } from './desktop-preferences'
+import {
+  ColorSettings,
+  ShortcutSettings,
+  SystemAppearanceToggles,
+  TransparentChromeToggle
+} from './desktop-preferences'
 import { useEffect, useState, type JSX } from 'react'
 import {
   Check,
@@ -495,6 +500,7 @@ export function SettingsDialog({
                   </section>
                 )}
                 <TransparentChromeToggle disabled={installing} />
+                <SystemAppearanceToggles disabled={installing} />
                 <ColorSettings onDark={() => chooseMode('dark')} />
               </Tabs.Panel>
 

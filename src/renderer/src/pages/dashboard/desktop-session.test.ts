@@ -61,6 +61,8 @@ test('advanced appearance survives theme saves and rejects unsupported settings'
   )
   const appearance = {
     transparentChrome: true,
+    syncSystemAccent: true,
+    syncHighContrast: true,
     wallpaperBlur: 0,
     wallpaperBrightness: 150,
     wallpaperOpacity: 65,
@@ -80,6 +82,8 @@ test('advanced appearance survives theme saves and rejects unsupported settings'
     readColors({
       appearance: {
         transparentChrome: 'yes',
+        syncSystemAccent: 'yes',
+        syncHighContrast: 1,
         wallpaperBlur: -1,
         wallpaperBrightness: 201,
         wallpaperOpacity: 101,

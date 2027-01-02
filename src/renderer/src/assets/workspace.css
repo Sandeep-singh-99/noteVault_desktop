@@ -8386,3 +8386,43 @@ input:focus-visible + .vault-folder-swatch {
     animation-duration: 0s !important;
   }
 }
+
+:root[data-high-contrast] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='context-menu-content']
+) {
+  --ink: #000000;
+  --body-ink: #000000;
+  --muted-ink: #1f2937;
+  --rule: #1f2937;
+  --sidebar-border: #1f2937;
+  --sidebar-muted: #1f2937;
+  --selection-line: #000000;
+}
+:root[data-theme='dark'][data-high-contrast] :is(
+  .vault-shell,
+  .vault-settings,
+  [data-slot='dialog-content'],
+  [data-slot='sheet-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='context-menu-content']
+) {
+  --ink: #ffffff;
+  --body-ink: #ffffff;
+  --muted-ink: #e5e7eb;
+  --rule: #d1d5db;
+  --sidebar-border: #d1d5db;
+  --sidebar-muted: #e5e7eb;
+  --selection-line: #ffffff;
+}
+:root[data-high-contrast] :is(
+  .vault-shell,
+  .vault-settings
+) :focus-visible {
+  outline: 2px solid var(--focus) !important;
+  outline-offset: 2px !important;
+}

@@ -37,6 +37,8 @@ export const codeFonts = {
 }
 export interface Appearance {
   transparentChrome: boolean
+  syncSystemAccent: boolean
+  syncHighContrast: boolean
   wallpaperBlur: number
   wallpaperBrightness: number
   wallpaperOpacity: number
@@ -52,6 +54,8 @@ export interface Appearance {
 }
 export const defaultAppearance: Appearance = {
   transparentChrome: false,
+  syncSystemAccent: false,
+  syncHighContrast: false,
   wallpaperBlur: 4,
   wallpaperBrightness: 100,
   wallpaperOpacity: 30,
@@ -73,6 +77,8 @@ function readAppearance(raw?: Partial<Appearance>): Appearance {
       : fallback
   return {
     transparentChrome: raw?.transparentChrome === true,
+    syncSystemAccent: raw?.syncSystemAccent === true,
+    syncHighContrast: raw?.syncHighContrast === true,
     wallpaperBlur: number(raw?.wallpaperBlur, 0, 40, defaultAppearance.wallpaperBlur),
     wallpaperBrightness: number(
       raw?.wallpaperBrightness,

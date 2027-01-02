@@ -9,6 +9,7 @@ import { replaceFile } from './atomic-file'
 import { buildDocxBuffer, importDocxFromBuffer } from './docx-service'
 import { findVaultNoteIdByDiskPath, getVaultConfig, updateOpenedFolders } from './vault-storage'
 import { buildXlsxBuffer, importXlsxFromBuffer } from './xlsx-service'
+import { addRecentFile } from './os-integration'
 import { isInsideFolder, isSamePath, normalizePath } from '../shared/path-utils'
 
 export const SUPPORTED_EXTERNAL_EXTS = new Set([
@@ -115,6 +116,7 @@ export async function readExternalFilePayload(filePath: string): Promise<Externa
       body = await readFile(approvedPath, 'utf-8')
     }
     approvedFiles.set(resolved, approvedPath)
+    addRecentFile(resolved)
     return { ok: true, filePath: resolved, fileName, body, matchedNoteId, revision }
   } catch (error) {
     return {

@@ -4,7 +4,11 @@ import { shortcutFor, usePreferences } from '@/components/desktop-preferences'
 import { restoreSession } from './desktop-session'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react'
 import { toast } from 'sonner'
-import type { ExternalFilePayload, OpenedExternalFolder } from '../../../../preload/index.d'
+import type {
+  ExternalFilePayload,
+  OpenedExternalFolder,
+  OsLaunchAction
+} from '../../../../preload/index.d'
 import {
   isInsideAnyFolder,
   isSamePath,
@@ -1382,6 +1386,53 @@ export default function Dashboard(): JSX.Element {
       }
     }
   }, [flushDiskSave, openExternalPayload, restoreDesktop])
+
+  const handleLaunchAction = useCallback(
+    (action: OsLaunchAction): void => {
+      if (action.type === 'new-note') {
+        createNote()
+        return
+      }
+      const match = latestVaultRef.current.notes.find(
+        (n) => n.id === action.noteId && !n.trashed
+      )
+      if (match) openNoteInTab(match)
+    },
+    [createNote, openNoteInTab]
+  )
+
+  useEffect(() => {
+    if (!vaultPath) return
+    const osApi = window.api?.os
+    if (!osApi) return
+    let active = true
+    void osApi.consumeLaunchAction().then((action) => {
+      if (active && action) handleLaunchAction(action)
+    })
+    const unsubscribe = osApi.onLaunchAction((action) => {
+      handleLaunchAction(action)
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [vaultPath, handleLaunchAction])
+
+  useEffect(() => {
+    if (!vaultPath) return
+    const osApi = window.api?.os
+    if (!osApi) return
+    const recent = notes
+      .filter((note) => !note.trashed)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 8)
+      .map((note) => ({
+        id: note.id,
+        title: note.title || 'Untitled note',
+        updatedAt: note.updatedAt
+      }))
+    void osApi.setRecentNotes(recent).catch(() => undefined)
+  }, [notes, vaultPath])
 
   useEffect(() => {
     const externalApi = window.api?.externalFile

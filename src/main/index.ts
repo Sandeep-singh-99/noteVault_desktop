@@ -25,6 +25,8 @@ import {
   registerExternalFileIpc
 } from './external-files'
 import { registerWindowsFileAssociations } from './windows-associations'
+import { applyJumpList, registerOsIntegrationIpc } from './os-integration'
+import { extractLaunchActionFromArgv, type LaunchAction } from './os-integration-utils'
 import { registerUpdates } from './updates'
 import { registerArchFlowIpc } from './archflow-service'
 
@@ -37,7 +39,23 @@ const appId = app.isPackaged ? 'com.electron.app' : 'com.notevault.desktop.dev'
 if (process.platform === 'win32') app.setAppUserModelId(appId)
 
 let pendingExternalFilePath: string | null = extractSupportedFileFromArgv(process.argv)
+let pendingLaunchAction: LaunchAction | null = extractLaunchActionFromArgv(process.argv)
 let mainWindowRef: BrowserWindow | null = null
+
+function deliverLaunchActionToWindow(action: LaunchAction): void {
+  const targetWindow = mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : null
+  if (!targetWindow) {
+    pendingLaunchAction = action
+    return
+  }
+  if (targetWindow.isMinimized()) targetWindow.restore()
+  targetWindow.focus()
+  if (targetWindow.webContents.isLoading()) {
+    pendingLaunchAction = action
+    return
+  }
+  targetWindow.webContents.send('os:launch-action', action)
+}
 
 function deliverExternalFileToWindow(filePath: string): void {
   const targetWindow = mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : null
@@ -201,6 +219,11 @@ if (!hasSingleInstanceLock) {
       deliverExternalFileToWindow(filePath)
       return
     }
+    const action = extractLaunchActionFromArgv(commandLine)
+    if (action) {
+      deliverLaunchActionToWindow(action)
+      return
+    }
     const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
     if (win) {
       if (win.isMinimized()) win.restore()
@@ -280,6 +303,12 @@ if (!hasSingleInstanceLock) {
       pendingExternalFilePath = null
       return next
     })
+    registerOsIntegrationIpc(getMainWindowRef, () => {
+      const next = pendingLaunchAction
+      pendingLaunchAction = null
+      return next
+    })
+    applyJumpList([])
     void registerWindowsFileAssociations().catch(() => undefined)
 
     const checkForUpdates = registerUpdates(

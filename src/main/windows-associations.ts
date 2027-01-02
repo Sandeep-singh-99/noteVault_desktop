@@ -26,6 +26,12 @@ const ASSOCIATIONS: FileAssociationSpec[] = [
     label: 'NoteVault Whiteboard',
     iconFile: 'excalidraw.ico'
   },
+  {
+    ext: 'archflow',
+    progId: 'NoteVault.archflow',
+    label: 'NoteVault ArchFlow Schema',
+    iconFile: 'archflow.ico'
+  },
   { ext: 'json', progId: 'NoteVault.json', label: 'NoteVault JSON', iconFile: 'json.ico' },
   { ext: 'yaml', progId: 'NoteVault.yaml', label: 'NoteVault YAML', iconFile: 'yaml.ico' },
   { ext: 'yml', progId: 'NoteVault.yaml', label: 'NoteVault YAML', iconFile: 'yaml.ico' },
@@ -118,9 +124,14 @@ export async function registerWindowsFileAssociations(): Promise<void> {
   )
   const envIcon = await readRegValue('HKCU\\Software\\Classes\\NoteVault.env\\DefaultIcon', null)
   const mdxIcon = await readRegValue('HKCU\\Software\\Classes\\NoteVault.mdx\\DefaultIcon', null)
+  const archflowCmd = await readRegValue(
+    'HKCU\\Software\\Classes\\NoteVault.archflow\\shell\\open\\command',
+    null
+  )
   if (
     envIcon === join(iconsDir, 'env.ico') &&
     mdxIcon === join(iconsDir, 'mdx.ico') &&
+    archflowCmd === openCommand &&
     sentinelIcon === appIconPath &&
     sentinelAppIcon === appIconPath &&
     sentinelMuiName === 'NoteVault' &&
@@ -141,7 +152,8 @@ export async function registerWindowsFileAssociations(): Promise<void> {
 
   const registeredProgIds = new Set<string>()
   for (const spec of ASSOCIATIONS) {
-    const iconPath = join(iconsDir, spec.iconFile)
+    const candidateIcon = join(iconsDir, spec.iconFile)
+    const iconPath = existsSync(candidateIcon) ? candidateIcon : appIconPath
     if (!existsSync(iconPath)) continue
 
     if (!registeredProgIds.has(spec.progId)) {

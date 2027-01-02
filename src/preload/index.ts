@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AppUpdateState, ExternalFilePayload } from './index.d'
+import type {
+  AppUpdateState,
+  ExternalFilePayload,
+  OsLaunchAction,
+  RecentNoteSummary,
+  SystemAppearanceInfo
+} from './index.d'
 
 // Custom APIs for renderer
 const api = {
@@ -114,6 +120,23 @@ const api = {
       ipcRenderer.on('external-file:opened', handler)
       return () => ipcRenderer.removeListener('external-file:opened', handler)
     }
+  },
+  os: {
+    getSystemAppearance: () => ipcRenderer.invoke('os:get-system-appearance'),
+    onSystemAppearanceChange: (listener: (info: SystemAppearanceInfo) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, info: SystemAppearanceInfo): void =>
+        listener(info)
+      ipcRenderer.on('os:system-appearance-changed', handler)
+      return () => ipcRenderer.removeListener('os:system-appearance-changed', handler)
+    },
+    consumeLaunchAction: () => ipcRenderer.invoke('os:consume-launch-action'),
+    onLaunchAction: (listener: (action: OsLaunchAction) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, action: OsLaunchAction): void =>
+        listener(action)
+      ipcRenderer.on('os:launch-action', handler)
+      return () => ipcRenderer.removeListener('os:launch-action', handler)
+    },
+    setRecentNotes: (notes: RecentNoteSummary[]) => ipcRenderer.invoke('os:set-recent-notes', notes)
   },
   externalFolder: {
     list: (folderPath?: string) => ipcRenderer.invoke('external-folder:list', folderPath),

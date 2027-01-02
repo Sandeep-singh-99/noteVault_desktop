@@ -54,6 +54,11 @@ fileAssociations:
     description: Excalidraw Drawing
     role: Editor
     icon: build/icons/excalidraw.ico
+  - ext: archflow
+    name: NoteVault ArchFlow Schema
+    description: ArchFlow Architecture Diagram
+    role: Editor
+    icon: resources/icon.ico
   - ext: json
     name: NoteVault JSON
     description: JSON Data File
@@ -96,6 +101,13 @@ dmg:
 linux:
   syncDesktopName: true
   icon: build/icon.png
+  desktop:
+    entry:
+      Actions: NewNote;
+    desktopActions:
+      NewNote:
+        Name: New Note
+        Exec: notevault-desktop --new-note
   target:
     - AppImage
     - snap
